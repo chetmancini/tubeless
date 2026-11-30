@@ -64,7 +64,7 @@ export const STUDIO_GRAPH_STYLE = String.raw`
     .graph-run-frame.selected { stroke: var(--accent); stroke-width: 2; }
     .graph-run-header rect { fill: var(--surface-subtle); }
     .graph-run-header:focus-visible rect, .graph-run-header:hover rect { fill: var(--amber-soft); }
-    .graph-run-header text { fill: var(--muted); font: 600 11px var(--mono); }
+    .graph-run-label { padding-block: 3px; overflow: hidden; color: var(--muted); font: 600 11px/16px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
     .graph-sequence { fill: none; stroke: var(--line-strong); stroke-dasharray: 2 3; }
     .graph-more { fill: var(--muted); font: 11px var(--mono); text-anchor: middle; }
     .graph-inspector h3 { margin: 0; overflow-wrap: anywhere; font: 600 13px var(--mono); }
