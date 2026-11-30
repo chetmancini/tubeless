@@ -1,7 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
-import { RunDetail, RunList, type RunDetailProps, type StepView } from "./runs.js";
+import { RunDetail, type RunDetailProps, type StepView } from "./run-detail.js";
+import { RunList } from "./runs.js";
 
 interface RunsViewProps extends RunDetailProps {
   roots: readonly StoredRunSummary[];

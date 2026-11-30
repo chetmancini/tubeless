@@ -328,7 +328,8 @@ manifest decoder for data-only inspection.
   `implementationVersion` on `definePipeline` to a release/source identity; a
   structural fingerprint alone never proves code equality.
 - Studio (`tubeless ui`) launches only checked-in project commands, never modules
-  inferred from history. Keep loopback binding locally; for deployed Studio follow
+  inferred from history. **Run again** reviews compatible recorded inputs before a
+  new launch with the current command. Keep loopback binding locally. For deployed Studio follow
   the [gateway contract](./studio.md#host-studio-behind-an-application-gateway).
 
 ## Failure and safety

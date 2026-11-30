@@ -174,8 +174,6 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .step-description { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.45; }
     .step-skip-reason { margin-top: 4px; color: var(--amber); font-size: 12px; line-height: 1.45; }
     .step-retries { padding: 1px 6px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); font: 11px var(--mono); }
-    .step.focused { animation: step-focus 1.6s ease-out; }
-    @keyframes step-focus { from { background: var(--selected); } to { background: transparent; } }
     .artifact-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: var(--muted); }
     .artifact-filter select { max-width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); }
     .artifact-detail { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
@@ -188,7 +186,6 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .progress > i { display: block; height: 100%; width: 0; background: var(--accent); }
     ${progressWidths}
     .progress-copy { margin-top: 5px; color: var(--faint); font-size: 11px; }
-    .step .plan-nested { margin-top: 8px; }
     .progress-details { margin-top: 8px; display: grid; gap: 3px; }
     .progress-detail { min-width: 0; display: flex; align-items: baseline; gap: 6px; color: var(--muted); font: 11px/1.4 var(--mono); }
     .progress-detail b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -365,6 +362,9 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .run-outcome.cancelled { color: var(--muted); }
     .run-outcome.running { color: var(--accent); }
     .run-meta { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .run-diagnostics { margin-top: 12px; }
+    .run-diagnostics > summary { width: fit-content; padding: 4px 0; color: var(--red); cursor: pointer; font-size: 13px; font-weight: 600; }
+    .run-diagnostics > .error-card { margin-top: 4px; }
     .run-tabs { margin: 20px 0 4px; display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); }
     .run-tabs button { min-height: var(--control-height); margin-bottom: -1px; padding: 4px 12px; border: 0; border-bottom: 2px solid transparent; border-radius: var(--radius-control) var(--radius-control) 0 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 600; }
     .run-tabs button:hover { color: var(--ink); background: var(--surface-subtle); }
@@ -385,8 +385,7 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .graph-inspector { min-width: 0; padding: var(--panel-inset); display: grid; gap: 12px; overflow-wrap: anywhere; }
     .graph-inspector > .graph-kicker { padding-right: 36px; }
     .graph-inspector .logs { max-height: 240px; }
-    .step-drawer .step-head code { display: none; }
-    .step-drawer .step-head strong { white-space: normal; overflow-wrap: anywhere; }
+    .step-telemetry:empty { display: none; }
     .step.selectable { cursor: pointer; }
     .step.selectable:hover { background: var(--surface-subtle); }
     .step.selected { background: var(--selected); box-shadow: inset 3px 0 var(--gold); }
@@ -398,6 +397,23 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
       .steps-layout.has-drawer { grid-template-columns: minmax(0, 1fr); }
       .drawer-slot { position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 40; width: min(380px, calc(100vw - 24px)); }
       .step-drawer { height: 100%; max-height: 100%; box-shadow: var(--shadow); }
+    }
+    .run-investigation .steps-layout.has-drawer { grid-template-columns: minmax(0, 1fr); }
+    .run-investigation .drawer-slot { position: static; width: auto; z-index: auto; }
+    .run-investigation .step-drawer { height: auto; max-height: none; overflow: visible; box-shadow: none; }
+    .run-investigation :is(.steps-layout > .step-list, .graph-canvas) { max-height: min(36dvh, 400px); overflow: auto; }
+    @container (width < 640px) {
+      .run-investigation .has-drawer :is(.steps-layout > .step-list, .graph-canvas) { max-height: clamp(128px, 24dvh, 230px); }
+    }
+    @container (max-width: 440px) {
+      .detail .run-tabs { flex-wrap: nowrap; gap: 0; overflow-x: auto; }
+      .detail .run-tabs button { flex: none; margin-bottom: 0; padding-inline: 8px; white-space: nowrap; }
+      .detail .run-tabs button:focus-visible { outline-offset: -2px; }
+      .run-investigation .step-counts { display: none; }
+    }
+    @container (min-width: 640px) {
+      .run-investigation .steps-layout.has-drawer { grid-template-columns: minmax(0, 1fr) minmax(272px, 42%); }
+      .run-investigation :is(.steps-layout > .step-list, .graph-canvas, .step-drawer) { max-height: min(62dvh, 640px); overflow: auto; }
     }
     @media (max-width: 1020px) {
       .shell { grid-template-columns: 196px minmax(0, 1fr); }

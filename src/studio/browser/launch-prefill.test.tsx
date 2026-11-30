@@ -3,11 +3,13 @@ import { renderToString } from "preact-render-to-string";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
 import type { CliParameterDescriptor } from "../../cli/cli.js";
-import { createStudioLaunchForm, serializeLaunchValues } from "./launch-form.js";
+import { createStudioLaunchForm, runAgainTarget, serializeLaunchValues } from "./launch-form.js";
 import { LaunchHistory } from "./components/launch-history.js";
 import { CommandFields, LaunchModal } from "./components/launch.js";
 import { createStudioApi } from "./transport.js";
 import { defineCommand } from "../../cli/cli.js";
+import { studioRunDetail } from "../server/listener.test-support.js";
+import { run } from "./graph/graph.test-support.js";
 
 const parameter = (
   key: string,
@@ -58,6 +60,35 @@ const launch: StudioLaunchMetadata = {
 };
 
 describe("Studio rerun review", () => {
+  it("offers reruns only for finished runs with a matching registered command", () => {
+    const failed = studioRunDetail(run({ status: "failed", pipelineId: command.id }));
+    expect(runAgainTarget(failed, [command])).toEqual({ command, previous: null });
+    expect(runAgainTarget({ ...failed, launch }, [command])).toEqual({ command, previous: launch });
+    expect(runAgainTarget(failed, [])).toBeUndefined();
+    expect(
+      runAgainTarget({ ...failed, launch: { ...launch, commandId: "removed" } }, [command])
+    ).toBeUndefined();
+    expect(
+      runAgainTarget(studioRunDetail(run({ pipelineId: command.id })), [command])
+    ).toBeUndefined();
+  });
+
+  it("explains when a rerun uses current inputs because previous inputs are unavailable", () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const markup = renderToString(
+      <LaunchModal
+        api={createStudioApi(fetcher)}
+        commandId={command.id}
+        commands={[command]}
+        previousLaunch={null}
+        onClose={() => {}}
+        onLaunched={() => {}}
+      />
+    );
+    expect(markup).toContain("previous run's inputs are unavailable");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it.each([false, true])(
     "preserves a restored %s boolean against an opposite environment fallback",
     (saved) => {
@@ -211,15 +242,13 @@ describe("Studio rerun review", () => {
   });
 
   it("escapes metadata and explains omitted, absent and empty values and removed commands", () => {
-    const html = renderToString(
-      <LaunchHistory launch={launch} commands={[]} onRunAgain={() => {}} />
-    );
+    const html = renderToString(<LaunchHistory launch={launch} commandAvailable={false} />);
     expect(html).toContain("&lt;script");
     expect(html).not.toContain("<script>");
     expect(html).toContain("Not supplied");
     expect(html).toContain("&quot;&quot;");
     expect(html).toContain("secret");
-    expect(html).toContain("disabled");
+    expect(html).toContain("This command is no longer available");
     expect(renderToString(<LaunchHistory launch={null} />)).toContain("not recorded");
   });
 

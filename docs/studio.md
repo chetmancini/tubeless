@@ -60,13 +60,18 @@ Studio reads top-down: pick a pipeline, open a run, select a step.
   steps from the latest recorded definition, or the current plan if it never ran),
   **Versions** (recorded definitions and comparison), and **Run** (the launch form,
   when a command is registered).
-- A **run page** leads with a one-line outcome and error diagnostics, then **Steps**,
-  **Logs**, **Nested runs**, and **Details** (IDs, event count, definition identity).
-  A breadcrumb walks from the top-level run through nested runs. On narrow screens,
-  **Run history** opens the searchable list of other runs.
-- Selecting a step opens the **inspector**: outcome, skip explanation, timing,
-  retries, inputs and consumers, artifacts, progress items, the step's logs, and the
-  nested runs it started.
+- A **run page** leads with the outcome. Failed runs open on the timeline's first
+  failed step unless the link specifies a step. A breadcrumb walks from the
+  top-level run through nested runs. On narrow screens, **Run history** opens
+  the searchable list of other runs.
+- The **inspector** shows the selected step's logs and diagnostics beside the
+  compact timeline or graph. On narrow screens it appears below the steps. It
+  also shows timing, retries, inputs, consumers, artifacts, progress, and nested runs.
+- **Logs** shows the full run's logs, **Nested runs** lists child runs, and
+  **Details** shows identifiers and recorded launch inputs. **Run again** opens
+  a review form from the run header when a finished run's command is still registered.
+  The form restores compatible recorded inputs when available and explains when
+  you need to enter them again.
 
 Errors name the failing steps and show validation issue paths, expandable cause
 chains, and failed fan-out items. Skipped steps say why they did not run. Logs can be

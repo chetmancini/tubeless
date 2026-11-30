@@ -1,34 +1,20 @@
 import type { StudioLaunchMetadata } from "../../shared/launch-metadata.js";
-import type { PipelineRunStudioCommand } from "../../shared/protocol.js";
 
 export function LaunchHistory({
   launch,
-  commands,
-  onRunAgain,
+  commandAvailable,
 }: {
   launch: StudioLaunchMetadata | null;
-  commands?: readonly PipelineRunStudioCommand[];
-  onRunAgain?(launch: StudioLaunchMetadata): void;
+  commandAvailable?: boolean;
 }) {
   if (!launch)
     return <p class="form-empty">Launch attribution and inputs were not recorded for this run.</p>;
-  const available = commands?.some((command) => command.id === launch.commandId);
   return (
     <section class="launch-history">
       <div class="section-title">
         <span>Launch</span>
-        {onRunAgain && (
-          <button
-            class="secondary-button"
-            type="button"
-            disabled={!available}
-            onClick={() => onRunAgain(launch)}
-          >
-            Run again
-          </button>
-        )}
       </div>
-      {onRunAgain && !available && (
+      {commandAvailable === false && (
         <p>This command is no longer available. Choose a current command to start a new run.</p>
       )}
       <dl class="run-definition-facts">
@@ -96,8 +82,7 @@ export function LaunchHistory({
       <p class="field-hint">
         {launch.inputs.omitted.length
           ? `Input values not recorded: ${launch.inputs.omitted.join(", ")}.`
-          : "All declared inputs were permitted in history."}{" "}
-        Run again opens a form for review using the current command.
+          : "All declared inputs were permitted in history."}
       </p>
     </section>
   );

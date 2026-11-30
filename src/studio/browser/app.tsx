@@ -10,6 +10,7 @@ import { RunCrumbs, RunList } from "./components/runs.js";
 import { RunsView } from "./components/run-page.js";
 import { ActivityOverview } from "./components/activity-overview.js";
 import { LaunchModal } from "./components/launch.js";
+import { runAgainTarget } from "./launch-form.js";
 import { PipelinePage } from "./components/pipeline.js";
 import { latestStatus, Rail, railPipelines, type RailPipeline } from "./components/rail.js";
 import { parseStudioRoute, studioPage, studioRouteUrl, type StudioRoute } from "../shared/route.js";
@@ -180,7 +181,7 @@ function StudioApp({ api }: { api: StudioApi }) {
   const [cancelling, setCancelling] = useState(false);
   const [launch, setLaunch] = useState<{
     commandId: string;
-    previous?: StudioLaunchMetadata;
+    previous?: StudioLaunchMetadata | null;
   } | null>(null);
   const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -311,7 +312,8 @@ function StudioApp({ api }: { api: StudioApi }) {
     detail?.run.pipelineId ??
     (selection.status === "loading" ? selection.summary?.pipelineId : undefined);
   const runPipeline = entries.find((entry) => entry.pipelineId === runPipelineId);
-  const launchTarget = (page === "run" ? runPipeline : pipeline)?.command;
+  const rerun = runAgainTarget(detail, commands);
+  const launchTarget = rerun?.command ?? (page === "run" ? runPipeline : pipeline)?.command;
   const listCurrent = data.snapshotQuery === historyQuery;
   const roots = (listCurrent && snapshot?.runs) || [];
   const matchingRuns = listCurrent ? (snapshot?.matchingRootCount ?? 0) : 0;
@@ -450,10 +452,12 @@ function StudioApp({ api }: { api: StudioApi }) {
               {launchTarget ? (
                 <button
                   class="primary-button"
-                  title={`Run ${launchTarget.name}`}
-                  onClick={() => setLaunch({ commandId: launchTarget.id })}
+                  title={`Run ${launchTarget.name}${rerun ? " again" : ""}`}
+                  onClick={() =>
+                    setLaunch({ commandId: launchTarget.id, previous: rerun?.previous })
+                  }
                 >
-                  Run
+                  {rerun ? "Run again" : "Run"}
                 </button>
               ) : (
                 commands.length > 0 && (
@@ -529,7 +533,6 @@ function StudioApp({ api }: { api: StudioApi }) {
           {snapshot && page === "run" && (
             <RunsView
               commands={commands}
-              onRunAgain={(previous) => setLaunch({ commandId: previous.commandId, previous })}
               api={api}
               pipelineId={route.pipelineId}
               pipelineName={pipelineName}
