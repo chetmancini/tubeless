@@ -200,8 +200,8 @@ that must own delivery and retries should invoke the whole pipeline instead (see
 [remote steps](./remote-step-composition.md)).
 
 For dependency, failure, and selection behavior, read [core concepts](./concepts.md).
-For commands, read [the CLI](./cli.md). To inspect failed steps and review a rerun,
-use the [Studio browser controls](./studio.md#use-the-browser-controls).
+For commands, read [the CLI](./cli.md). To see live work or jump from a failed
+pipeline to its failing step, use the [Studio Activity overview](./studio.md#use-the-browser-controls).
 To tie historical runs to a compiled graph and handler
 release, set `implementationVersion` as in [tracing](../examples/tracing.ts);
 Studio's [definition history](./studio.md#definition-history-and-comparison)

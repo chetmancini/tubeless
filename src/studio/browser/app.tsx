@@ -6,9 +6,9 @@ import { MUTATION_VISIBILITY_DELAY_MS, StudioDataController } from "./data-contr
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import { commandDescription, errorMessage } from "./components/common.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
-import { RunCrumbs, RunList } from "./components/runs.js";
+import { RunCrumbs } from "./components/runs.js";
 import { RunsView } from "./components/run-page.js";
-import { ActivityOverview } from "./components/activity-overview.js";
+import { ActivityPage } from "./components/activity-overview.js";
 import { LaunchModal } from "./components/launch.js";
 import { runAgainTarget } from "./launch-form.js";
 import { PipelinePage } from "./components/pipeline.js";
@@ -317,8 +317,6 @@ function StudioApp({ api }: { api: StudioApi }) {
   const listCurrent = data.snapshotQuery === historyQuery;
   const roots = (listCurrent && snapshot?.runs) || [];
   const matchingRuns = listCurrent ? (snapshot?.matchingRootCount ?? 0) : 0;
-  const listEmpty = (empty: { title: string; copy: string }) =>
-    listCurrent ? empty : { title: "Loading runs", copy: "Loading this list." };
   const runsInView = [...roots, ...(detail ? [...detail.ancestors, ...detail.children] : [])];
   const pipelineName = (pipelineId: string) =>
     entries.find((entry) => entry.pipelineId === pipelineId)?.name ?? pipelineId;
@@ -429,7 +427,8 @@ function StudioApp({ api }: { api: StudioApi }) {
               {heading.lede && <p class="lede">{heading.lede}</p>}
             </div>
             <div class="toolbar">
-              {(page === "activity" || (page === "pipeline" && !route.tab)) && search}
+              {((page === "activity" && route.history) || (page === "pipeline" && !route.tab)) &&
+                search}
               <button
                 class={`icon-button${manualRefreshing ? " spinning" : ""}`}
                 type="button"
@@ -471,25 +470,17 @@ function StudioApp({ api }: { api: StudioApi }) {
               )}
             </div>
           </header>
-          {snapshot && page === "activity" && <ActivityOverview snapshot={snapshot} />}
           {snapshot && page === "activity" && (
-            <RunList
-              runs={roots}
+            <ActivityPage
+              snapshot={snapshot}
+              pipelines={pipelines}
+              history={route.history === true}
+              listCurrent={listCurrent}
+              filtering={historyQuery.query !== ""}
               nowMs={nowMs}
-              onSelect={(runId) => navigate({ runId })}
-              showPipeline
               pipelineName={pipelineName}
-              title="Recent runs"
-              subtitle="Across all pipelines"
-              count={`${matchingRuns.toLocaleString()} top-level ${matchingRuns === 1 ? "run" : "runs"}`}
-              empty={listEmpty({
-                title: "No recorded runs",
-                copy: commands.length
-                  ? "Open a pipeline in the sidebar and choose Run to record its history."
-                  : "Record a run with --store, then open it here.",
-              })}
-              matchingCount={matchingRuns}
-              offset={snapshot.offset}
+              href={window.location.href}
+              onNavigate={(next) => navigate(next)}
               onPage={(offset) =>
                 dataController.setHistoryQuery({ query: historyQuery.query, offset })
               }

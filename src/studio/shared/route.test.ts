@@ -6,6 +6,7 @@ const base = "https://example.test/admin/pipelines/";
 describe("Studio routes", () => {
   it.each([
     ["", {}, "activity"],
+    ["?tab=history", { history: true }, "activity"],
     ["?pipeline=import", { pipelineId: "import" }, "pipeline"],
     ["?pipeline=import&tab=graph", { pipelineId: "import", tab: "graph" }, "pipeline"],
     ["?run=r1", { runId: "r1" }, "run"],
@@ -18,6 +19,8 @@ describe("Studio routes", () => {
   it("drops parameters that do not apply to the page", () => {
     expect(parseStudioRoute(base + "?step=s&tab=graph")).toEqual({});
     expect(parseStudioRoute(base + "?run=r1&tab=versions")).toEqual({ runId: "r1" });
+    expect(parseStudioRoute(base + "?run=r1&tab=history")).toEqual({ runId: "r1" });
+    expect(parseStudioRoute(base + "?pipeline=p&tab=history")).toEqual({ pipelineId: "p" });
     expect(parseStudioRoute(base + "?pipeline=p&tab=other")).toEqual({ pipelineId: "p" });
     expect(parseStudioRoute(base + "?pipeline=&run=")).toEqual({});
   });
@@ -32,5 +35,8 @@ describe("Studio routes", () => {
     expect(parseStudioRoute(href)).toEqual({ pipelineId: "a b", runId: "r/1", stepId: "s" });
     expect(studioRouteUrl(base + "?pipeline=p&tab=graph", {})).toBe(base);
     expect(studioRouteUrl(base, { stepId: "s", tab: "graph" })).toBe(base);
+    expect(studioRouteUrl(base + "?pipeline=p&tab=graph&keep=1", { history: true })).toBe(
+      base + "?keep=1&tab=history"
+    );
   });
 });

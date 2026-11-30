@@ -49,10 +49,16 @@ disabled while one is attached, and the API never exposes its path. See
 
 Studio reads top-down: pick a pipeline, open a run, select a step.
 
-- **Activity** shows running work, recorded runs, and success rate above recent
-  top-level runs. The history shows status, duration, and start time, with active
+- **Activity** opens with **Overview**. Live runs show up to six active top-level
+  runs, their recorded step activity, and elapsed time. The pipeline board lists
+  registered commands and pipelines with top-level history. Each row links to
+  its last ten recorded outcomes and highlights the newest finished result.
+  **Needs attention** filters to pipelines whose latest finished outcome failed.
+  Runs started outside Studio appear as their event writer flushes recorded events.
+- **Run history** in Activity lists top-level runs across pipelines, with active
   runs first and 50 runs per page. Search matches run IDs, pipeline IDs, and
-  correlation IDs anywhere in a run's subtree.
+  correlation IDs anywhere in a run's subtree. History filters leave the live
+  overview unfiltered.
 - The **sidebar** lists registered commands and pipelines with recorded top-level
   runs, with each one's latest outcome and recent runs. Pipelines that only ran as
   children are grouped under **Nested pipelines**.
@@ -78,7 +84,7 @@ chains, and failed fan-out items. Skipped steps say why they did not run. Logs c
 searched and filtered by level and step. Diagnostics are limited to the selected run;
 open a nested run to see its own.
 
-The URL records where you are (`?pipeline=<id>`, `&tab=graph|versions`,
+The URL records where you are (`?tab=history`, `?pipeline=<id>`, `&tab=graph|versions`,
 `?run=<run-id>`, `&step=<step-id>`), and the copy icon on a run copies a link to it.
 Links work only with the same Studio mount and run store.
 
@@ -286,7 +292,7 @@ For every page and API request, before contacting Studio:
 For trusted self-hosted Cloudflare code, use the
 [programmatic launch capability](./deploy-cloudflare.md#launch-from-application-code)
 with an idempotency key instead. Self-hosted Cloudflare Studio also records launch
-attribution and allowlisted inputs, and **Run again** in a run's Details tab opens a
+attribution and allowlisted inputs, and **Run again** in the run header opens a
 prefilled form for a fresh launch; see
 [Cloudflare launch history](./deploy-cloudflare.md#attribution-input-history-and-run-again).
 

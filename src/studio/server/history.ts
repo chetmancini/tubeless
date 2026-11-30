@@ -11,6 +11,7 @@ import {
 } from "../../run-store/run-history.js";
 import { pageDirectChildren } from "./children.js";
 import {
+  STUDIO_ACTIVITY_LIVE_LIMIT,
   STUDIO_HISTORY_PAGE_SIZE,
   STUDIO_PIPELINE_LIMIT,
   STUDIO_PIPELINE_RECENT_RUNS,
@@ -104,6 +105,10 @@ export class StudioHistory {
     const source = this.source;
     return {
       activeRunCount: source.activeRunCount,
+      activeRootRuns: this.#roots
+        .slice(0, STUDIO_ACTIVITY_LIVE_LIMIT)
+        .filter((run) => run.subtreeIsRunning),
+      hasMoreActiveRootRuns: this.#roots[STUDIO_ACTIVITY_LIVE_LIMIT]?.subtreeIsRunning ?? false,
       completedRunCount: source.completedRunCount,
       failedRunCount: source.failedRunCount,
       generatedAtMs: source.generatedAtMs,

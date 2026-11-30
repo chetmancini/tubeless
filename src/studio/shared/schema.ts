@@ -1,4 +1,5 @@
 import {
+  STUDIO_ACTIVITY_LIVE_LIMIT,
   STUDIO_HISTORY_PAGE_SIZE,
   STUDIO_PIPELINE_LIMIT,
   STUDIO_PIPELINE_RECENT_RUNS,
@@ -172,6 +173,8 @@ export const studioPipelineSummarySchema = wireObject({
 });
 export const studioSnapshotSchema = wireObject({
   activeRunCount: count,
+  activeRootRuns: wireArray(storedRunSummarySchema, { maxItems: STUDIO_ACTIVITY_LIVE_LIMIT }),
+  hasMoreActiveRootRuns: wireBoolean(),
   completedRunCount: count,
   failedRunCount: count,
   generatedAtMs: number,

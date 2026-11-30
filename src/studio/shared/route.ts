@@ -12,6 +12,8 @@ export interface StudioRoute {
   stepId?: string;
   /** Pipeline page tab; absent for the default run list. */
   tab?: StudioPipelineTab;
+  /** Run history within Activity; absent for its overview. */
+  history?: true;
 }
 
 export type StudioPage = "activity" | "pipeline" | "run";
@@ -35,6 +37,8 @@ function normalizeStudioRoute(raw: {
     if (raw.stepId) route.stepId = raw.stepId;
   } else if (raw.pipelineId && (raw.tab === "graph" || raw.tab === "versions")) {
     route.tab = raw.tab;
+  } else if (!raw.pipelineId && raw.tab === "history") {
+    route.history = true;
   }
   return route;
 }
@@ -53,10 +57,14 @@ export function parseStudioRoute(href: string): StudioRoute {
 export function studioRouteUrl(href: string, route: StudioRoute): string {
   const url = new URL(href);
   for (const key of ROUTE_KEYS) url.searchParams.delete(key);
-  const { pipelineId, runId, stepId, tab } = normalizeStudioRoute(route);
+  const { pipelineId, runId, stepId, tab, history } = normalizeStudioRoute({
+    ...route,
+    tab: route.tab ?? (route.history ? "history" : undefined),
+  });
   if (pipelineId) url.searchParams.set("pipeline", pipelineId);
   if (runId) url.searchParams.set("run", runId);
   if (stepId) url.searchParams.set("step", stepId);
   if (tab) url.searchParams.set("tab", tab);
+  if (history) url.searchParams.set("tab", "history");
   return url.href;
 }
