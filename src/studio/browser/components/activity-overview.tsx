@@ -168,8 +168,7 @@ function PipelineBoard({
       pipelines
         .map((pipeline) => {
           const recent = pipeline.summary?.recent ?? [];
-          // The rail's latest status can belong to a nested run even when the ticks are top-level.
-          const outcome = recent.find((run) => run.status !== "running") ?? recent[0];
+          const outcome = pipeline.summary?.latestFinished ?? recent[0];
           return {
             pipeline,
             recent,

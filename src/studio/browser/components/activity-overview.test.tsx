@@ -1,6 +1,7 @@
 import { renderToString } from "preact-render-to-string";
 import { expect, it } from "vitest";
 import { studioSnapshot } from "../../server/listener.test-support.js";
+import { STUDIO_PIPELINE_RECENT_RUNS } from "../../shared/limits.js";
 import { run, step } from "../graph/graph.test-support.js";
 import { ActivityPage } from "./activity-overview.js";
 import { railPipelines } from "./rail.js";
@@ -20,6 +21,9 @@ const records = [
       }),
     ],
   }),
+  ...Array.from({ length: STUDIO_PIPELINE_RECENT_RUNS - 1 }, (_, index) =>
+    run({ runId: `active-${index}`, pipelineId: "z-failing", startedAtMs: index + 5 })
+  ),
 ];
 const snapshot = studioSnapshot(records);
 const { pipelines } = railPipelines([], snapshot.pipelines);
@@ -41,7 +45,7 @@ function activity(history: boolean) {
   );
 }
 
-it("shows global live work and the most recent finished failure despite a filtered history", () => {
+it("shows global live work and links to a failure older than the visible runs", () => {
   const markup = activity(false);
   expect(markup).toContain("Fetch records");
   expect(markup).toContain("East region");
@@ -51,6 +55,7 @@ it("shows global live work and the most recent finished failure despite a filter
     'href="https://example.test/admin/studio/?keep=1&amp;pipeline=z-failing&amp;run=failing"'
   );
   expect(markup).toContain('aria-label="Open latest failed run for z-failing"');
+  expect(markup).not.toContain('aria-label="Open z-failing run failing: failed"');
   expect(markup).not.toContain('aria-label="Open latest failed run for a-healthy"');
   expect(markup.indexOf("Open latest failed run")).toBeLessThan(
     markup.indexOf("Open latest completed run")

@@ -247,8 +247,9 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
       const latest = all.reduce((newest, run) =>
         run.startedAtMs > newest.startedAtMs ? run : newest
       );
-      const recent = (topLevel.length ? topLevel : nested)
-        .sort(newestFirst)
+      const runs = (topLevel.length ? topLevel : nested).sort(newestFirst);
+      const latestFinished = runs.find((run) => run.status !== "running");
+      const recent = runs
         .slice(0, STUDIO_PIPELINE_RECENT_RUNS)
         .map(({ runId, status }) => ({ runId, status }));
       return {
@@ -258,6 +259,10 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
         runningCount: all.filter((run) => run.status === "running").length,
         latestStartedAtMs: latest.startedAtMs,
         latestStatus: latest.status,
+        latestFinished: latestFinished && {
+          runId: latestFinished.runId,
+          status: latestFinished.status,
+        },
         recent,
       };
     })
