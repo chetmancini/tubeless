@@ -56,6 +56,24 @@ const init = (io: ReturnType<typeof workspace>["io"], target = "cloudflare") =>
   runInit([target, "--project", "tubeless.project.mjs"], io);
 
 describe("tubeless init", () => {
+  it("scaffolds Railway from a custom catalog without touching the app Dockerfile", async () => {
+    const { cwd, io, out } = workspace();
+    writeFileSync(join(cwd, "Dockerfile"), "# application Dockerfile");
+    mkdirSync(join(cwd, "config"));
+    writeFileSync(join(cwd, "config/railway catalog.mjs"), projectSource(true));
+    expect(await runInit(["railway", "-p", "config/railway catalog.mjs"], io)).toBe(0);
+    expect(readFileSync(join(cwd, "Dockerfile"), "utf8")).toBe("# application Dockerfile");
+    expect(readFileSync(join(cwd, "railway/Dockerfile"), "utf8")).toContain(
+      'CMD ["bun","./node_modules/.bin/tubeless","ui","--railway","./config/railway catalog.mjs"]'
+    );
+    expect(existsSync(join(cwd, "railway/Dockerfile.dockerignore"))).toBe(true);
+    expect(readFileSync(join(cwd, "railway/railway.ts"), "utf8")).toContain(
+      'TUBELESS_BUCKET: ref(artifacts, "BUCKET")'
+    );
+    expect(out.join("")).toContain("/docs/deploy-railway");
+    expect(await init(io, "railway")).toBe(1);
+  });
+
   it("writes the Cloudflare files and next steps", async () => {
     const { cwd, io, out } = workspace();
     expect(await init(io)).toBe(0);

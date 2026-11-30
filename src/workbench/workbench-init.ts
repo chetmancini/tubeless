@@ -4,6 +4,7 @@ import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { cloudflareScaffold } from "./workbench-init-cloudflare.js";
 import { projectScaffold } from "./workbench-init-project.js";
+import { railwayScaffold } from "./railway/scaffold.js";
 import {
   DEFAULT_PIPELINE_PROJECT_FILE,
   loadPipelineProjectFile,
@@ -39,7 +40,7 @@ export interface ProjectScaffold extends ScaffoldTarget {
   files(): readonly ScaffoldFile[];
 }
 
-/** One deploy target's scaffold. Runtime ports live in its public entrypoint, not here. */
+/** Generated files for one deploy target. */
 export interface DeployTargetScaffold extends ScaffoldTarget {
   /** The project is loaded, and every command derived, before anything is written. */
   readonly loadsProject: true;
@@ -54,6 +55,7 @@ export interface DeployTargetScaffold extends ScaffoldTarget {
 const TARGETS = new Map<string, ProjectScaffold | DeployTargetScaffold>([
   [projectScaffold.id, projectScaffold],
   [cloudflareScaffold.id, cloudflareScaffold],
+  [railwayScaffold.id, railwayScaffold],
 ]);
 
 const INIT_USAGE = renderWorkbenchUsage(WORKBENCH_SPECS.init);

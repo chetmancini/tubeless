@@ -399,6 +399,7 @@ rather than upgrading it mid-job.
 ```sh
 tubeless init [project]
 tubeless init cloudflare [-p, --project <path>]
+tubeless init railway [-p, --project <path>]
 ```
 
 `tubeless init` writes `tubeless.project.ts` and `pipelines/import.ts` (identical to
@@ -419,6 +420,11 @@ is accepted only by deployment targets.
 
 `init` never overwrites: if any target file exists it names the conflicts and writes
 nothing. An unknown or repeated target is a usage error.
+
+`tubeless init railway` scaffolds a Bun Dockerfile and Railway IaC for the selected
+project. The generated service runs `tubeless ui --railway` with a single Studio
+instance, SQLite on a volume, and a private Railway Bucket. Follow the
+[Railway setup guide](./deploy-railway.md).
 
 ## Exit codes
 
@@ -591,6 +597,8 @@ conversation to retain it. See [`agent-repl-model.ts`](../examples/agent-repl-mo
 
 Use the same commands for a **Tubeless Cloud** workspace and a **self-hosted
 Cloudflare** deployment. Select a provider when prompted.
+See [remote hosting options](./comparison.md#compare-remote-hosting-options) for
+runtimes, costs, storage, and setup.
 
 ```sh
 bunx tubeless remote connect

@@ -245,7 +245,8 @@ command execution. Your application owns login, sessions, admin permission check
 TLS, private networking, and which commands are registered. Every admitted user sees
 the whole store and command catalog: this is one admin trust domain with no per-user
 isolation or audit trail. To host Studio on Cloudflare without your own gateway, see
-[Deploy to Cloudflare](./deploy-cloudflare.md).
+[Deploy to Cloudflare](./deploy-cloudflare.md). For a Bun container with a
+private bucket, see [Deploy Studio to Railway](./deploy-railway.md).
 
 Provision `TUBELESS_STUDIO_GATEWAY_TOKEN` as 32 random bytes encoded as 64 hex
 characters, shared only between the gateway and Studio. Never put it in argv,

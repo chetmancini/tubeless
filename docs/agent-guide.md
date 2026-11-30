@@ -293,6 +293,15 @@ manifest decoder for data-only inspection.
 - Never put secrets in `cloudflare.config.ts` text bindings. Every user Access
   admits sees all history and commands.
 
+## Railway
+
+- Use `tubeless init railway` for a Bun project you want to launch from hosted
+  Studio. Give the deployment a catalog of commands appropriate for that team's
+  credentials. The Dockerfile and IaC scaffold supply a volume and a private
+  S3-compatible bucket. See the [Railway setup guide](./deploy-railway.md).
+- Keep bucket credentials in service variables and include `dryRun: "skip"` on
+  publication steps. Plan for process-bound runs during deployments and restarts.
+
 ## Runtime rules
 
 - Library entrypoints are ESM-only and need Node.js 22.18+; the `tubeless` CLI
