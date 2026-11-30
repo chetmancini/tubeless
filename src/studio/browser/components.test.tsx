@@ -11,7 +11,8 @@ import { CommandFields } from "./components/launch.js";
 import { preferredScrollBehavior } from "./components/common.js";
 import { PlanView } from "./components/pipelines.js";
 import { Rail, railPipelines } from "./components/rail.js";
-import { isoTime, NestedRuns, RunDetails, RunsView, runOutcome } from "./components/runs.js";
+import { isoTime, NestedRuns, RunDetails, runOutcome } from "./components/runs.js";
+import { RunsView } from "./components/run-page.js";
 import { Status, skipExplanation } from "./components/steps.js";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 

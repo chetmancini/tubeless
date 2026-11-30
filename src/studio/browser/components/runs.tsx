@@ -6,6 +6,7 @@ import { Status, StepRow, duration, shortId } from "./steps.js";
 import { RunGraph } from "../graph/graph.js";
 import { ErrorDiagnostics, RunLogs } from "./debugging.js";
 import { Drawer, StepInspector } from "../graph/inspector.js";
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { StoredPipelineRun } from "../../../run-store/run-store.js";
 import type { StudioApi } from "../transport.js";
@@ -76,12 +77,17 @@ function RunRow({ label, nowMs, onSelect, run, selected }: RunRowProps) {
   return (
     <button
       class={`run-row ${run.status} ${selected ? "selected" : ""}`}
+      type="button"
+      aria-current={selected ? "true" : undefined}
       data-run-id={run.runId}
       onClick={() => onSelect(run.runId)}
     >
-      <div class="run-primary">
-        <Status value={run.status} />
-        <strong>{label}</strong>
+      <strong class="run-name" title={label}>
+        {label}
+      </strong>
+      <Status value={run.status} />
+      <span class="run-timing">
+        <span class="run-duration">{duration(run.durationMs)}</span>
         <time
           class="run-time"
           datetime={isoTime(run.startedAtMs)}
@@ -89,36 +95,20 @@ function RunRow({ label, nowMs, onSelect, run, selected }: RunRowProps) {
         >
           {relativeTime(run.startedAtMs, nowMs)}
         </time>
-      </div>
-      <div class="run-secondary">
-        <code>{shortId(run.runId)}</code>
-        <i class="dot" />
+      </span>
+      <span class="run-secondary">
+        <code title={run.runId}>{shortId(run.runId)}</code>
         {run.correlationId && (
-          <>
-            <span>correlation {run.correlationId}</span>
-            <i class="dot" />
-          </>
+          <span class="run-correlation" title={run.correlationId}>
+            Correlation {run.correlationId}
+          </span>
         )}
-        <span>{duration(run.durationMs)}</span>
-        <i class="dot" />
         <span>{plural(run.stepCount, "step")}</span>
-        {nestedCount > 0 && (
-          <>
-            <i class="dot" />
-            <span>
-              {nestedCount} nested run{nestedCount === 1 ? "" : "s"}
-            </span>
-          </>
-        )}
-        {run.dryRun && (
-          <>
-            <i class="dot" />
-            <span>dry run</span>
-          </>
-        )}
-      </div>
+        {nestedCount > 0 && <span>{plural(nestedCount, "nested run")}</span>}
+        {run.dryRun && <span>Dry run</span>}
+      </span>
       {run.status === "running" && (
-        <div class="run-activity">
+        <span class="run-activity">
           <strong>
             {activeSteps.count > 1
               ? `${activeSteps.count} steps running`
@@ -129,7 +119,7 @@ function RunRow({ label, nowMs, onSelect, run, selected }: RunRowProps) {
               ? `${activeSteps.names.join(", ")}${activeSteps.count > 3 ? ` +${activeSteps.count - 3} more` : ""}`
               : activeSteps.message || "Execution in progress"}
           </span>
-        </div>
+        </span>
       )}
     </button>
   );
@@ -244,7 +234,7 @@ export function NestedRuns({
   );
 }
 
-type StepView = "timeline" | "graph";
+export type StepView = "timeline" | "graph";
 type RunTab = "steps" | "logs" | "nested" | "details" | "transcript";
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -272,6 +262,8 @@ const summaryLabel = (run: StoredRunSummary) => ({
 });
 
 interface RunListProps {
+  id?: string;
+  search?: ComponentChildren;
   runs: readonly StoredRunSummary[];
   nowMs: number;
   onSelect(id: string): void;
@@ -300,7 +292,14 @@ export function RunList(props: RunListProps) {
     runs.length ? (
       <>
         <div class="run-group">
-          {label} · {runs.length}
+          <span>
+            {label} · {runs.length}
+          </span>
+          <span class="run-column-labels" aria-hidden="true">
+            <span>Status</span>
+            <span>Duration</span>
+            <span>Started</span>
+          </span>
         </div>
         {runs.map((run) => (
           <RunRow
@@ -319,14 +318,15 @@ export function RunList(props: RunListProps) {
       </>
     ) : null;
   return (
-    <section class="sheet run-list-sheet">
+    <section class="sheet run-list-sheet" id={props.id}>
       <div class="sheet-head">
         <div>
-          <div class="sheet-title">{props.title}</div>
+          <h2 class="sheet-title">{props.title}</h2>
           <div class="sheet-subtitle">{props.subtitle}</div>
         </div>
-        <span class="sheet-subtitle">{props.count}</span>
+        <span class="sheet-count">{props.count}</span>
       </div>
+      {props.search && <div class="run-list-search">{props.search}</div>}
       <div class="run-list">
         {props.runs.length ? (
           <>
@@ -338,7 +338,7 @@ export function RunList(props: RunListProps) {
         )}
       </div>
       {props.onPage && matching > STUDIO_HISTORY_PAGE_SIZE && (
-        <div class="confirm-actions">
+        <div class="run-pagination">
           <button
             class="secondary-button"
             disabled={!offset}
@@ -484,7 +484,7 @@ export function RunDetails({ run }: { run: StoredPipelineRun }) {
   );
 }
 
-interface RunDetailProps {
+export interface RunDetailProps {
   commands?: readonly PipelineRunStudioCommand[];
   onRunAgain?(launch: StudioLaunchMetadata): void;
   api?: StudioApi;
@@ -505,7 +505,7 @@ interface RunDetailProps {
   onSelectStep?(stepId: string | null): void;
 }
 
-function RunDetail({
+export function RunDetail({
   commands,
   onRunAgain,
   api,
@@ -605,13 +605,14 @@ function RunDetail({
             <p class="run-meta">
               <span title={isoTime(run.startedAtMs)}>Started {dateTime(run.startedAtMs)}</span>
               <span>{relativeTime(run.startedAtMs, nowMs)}</span>
-              <span>{duration(run.durationMs)}</span>
+              {run.status !== "completed" && run.durationMs != null && (
+                <span>{duration(run.durationMs)}</span>
+              )}
               {run.correlationId && <span>Correlation {run.correlationId}</span>}
               {run.dryRun && <span>Dry run</span>}
             </p>
           </div>
           <div class="detail-heading-actions">
-            <Status value={run.status} />
             <button
               class="icon-button"
               type="button"
@@ -760,73 +761,5 @@ function RunDetail({
         )}
       </div>
     </article>
-  );
-}
-
-interface RunsViewProps extends RunDetailProps {
-  roots: readonly StoredRunSummary[];
-  /** Pipeline whose runs the list shows; absent for all top-level runs. */
-  pipelineId?: string;
-  /** The run list still shows another scope while this one loads. */
-  listLoading?: boolean;
-  pipelineName?(pipelineId: string): string;
-  matchingRootCount?: number;
-  offset?: number;
-  onPage?(offset: number): void;
-  totalRunCount: number;
-}
-
-/** Run page: the scoped run list beside one run's details. */
-export function RunsView(props: RunsViewProps) {
-  const [stepView, setStepView] = useState<StepView>(props.stepView ?? "timeline");
-  const selected =
-    props.selection.status === "ready" || props.selection.status === "loading"
-      ? props.selection
-      : undefined;
-  const matching = props.matchingRootCount ?? props.roots.length;
-  return (
-    <div class="content-grid run-page">
-      <RunList
-        runs={props.roots}
-        nowMs={props.nowMs}
-        onSelect={props.onSelect}
-        selectedRunId={selected?.runId}
-        selectedRootRunId={props.pipelineId ? undefined : selected?.summary?.rootRunId}
-        showPipeline={!props.pipelineId}
-        pipelineName={props.pipelineName}
-        title={
-          props.pipelineId
-            ? `${props.pipelineName?.(props.pipelineId) ?? props.pipelineId} runs`
-            : "Pipeline runs"
-        }
-        subtitle={
-          props.pipelineId
-            ? "Including runs started by other pipelines"
-            : "Top-level runs · nested work stays with its parent"
-        }
-        count={
-          props.pipelineId
-            ? plural(matching, "run")
-            : `${matching} top-level · ${props.totalRunCount} total`
-        }
-        empty={
-          props.listLoading
-            ? { title: "Loading runs", copy: "Loading this list." }
-            : {
-                title: "No recorded runs",
-                copy: "Start a run from a pipeline page to create local history.",
-              }
-        }
-        matchingCount={matching}
-        offset={props.offset}
-        onPage={props.onPage}
-      />
-      <RunDetail
-        key={selected?.runId ?? props.selection.status}
-        {...props}
-        stepView={stepView}
-        onStepView={setStepView}
-      />
-    </div>
   );
 }

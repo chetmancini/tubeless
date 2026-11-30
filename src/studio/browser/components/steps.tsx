@@ -177,20 +177,22 @@ export function StepRow({ step, steps = [], selected = false, onSelect }: StepRo
     >
       <StepStatusIcon value={status} />
       <div class="step-head">
-        {onSelect ? (
-          <button class="step-title" type="button" aria-pressed={selected} onClick={onSelect}>
-            {step.name || step.id}
-          </button>
-        ) : (
-          <strong>{step.name || step.id}</strong>
-        )}
-        {step.outputSource && <Status value={status} outputSource={step.outputSource} />}
-        {step.name && <code>{step.id}</code>}
-        {retries > 0 && (
-          <span class="step-retries">
-            {retries} retr{retries === 1 ? "y" : "ies"}
-          </span>
-        )}
+        <div class="step-label">
+          {onSelect ? (
+            <button class="step-title" type="button" aria-pressed={selected} onClick={onSelect}>
+              {step.name || step.id}
+            </button>
+          ) : (
+            <strong>{step.name || step.id}</strong>
+          )}
+          {step.name && <code>{step.id}</code>}
+          {step.outputSource && <Status value={status} outputSource={step.outputSource} />}
+          {retries > 0 && (
+            <span class="step-retries">
+              {retries} retr{retries === 1 ? "y" : "ies"}
+            </span>
+          )}
+        </div>
         <span class="step-duration" title={step.attempt?.attemptId}>
           {duration(step.durationMs)}
         </span>

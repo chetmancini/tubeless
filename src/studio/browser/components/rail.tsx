@@ -73,7 +73,9 @@ function PipelineRow({
       }
       onClick={onOpen}
     >
-      <i class={`rail-dot ${status}`} aria-label={status} role="img" />
+      <span class="rail-icon">
+        <i class={`rail-dot ${status}`} aria-label={status} role="img" />
+      </span>
       <span class="rail-name">{pipeline.name}</span>
       {recent.length > 0 && (
         <span class="rail-strip" aria-hidden="true">
@@ -129,17 +131,21 @@ export function Rail({
   return (
     <aside class="rail">
       <div class="brand">
-        <div class="mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path d="M3 4.5h6a3 3 0 0 1 3 3v6" stroke="#f7f8f3" strokeWidth="1.5" />
-            <circle cx="3" cy="4.5" r="2" fill="#7396ff" />
-            <circle cx="12" cy="13.5" r="2" fill="#63d297" />
-          </svg>
-        </div>
-        <div class="brand-copy">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <path
+            d="m16.2 10.19 3-5.2 M18.4 14h6 M16.2 17.81l3 5.2 M11.8 17.81l-3 5.2 M9.6 14h-6 M11.8 10.19l-3-5.2"
+            stroke="currentColor"
+            strokeWidth="1.1"
+          />
+          <circle cx="14" cy="14" r="12.15" stroke="currentColor" strokeWidth="2.35" />
+          <circle cx="14" cy="14" r="3.15" stroke="currentColor" strokeWidth="1.55" />
+          <path d="M14 1.85v3.55" stroke="var(--gold)" strokeWidth="2.15" />
+          <circle cx="14" cy="2.05" r="1.2" fill="var(--gold)" />
+        </svg>
+        <span class="brand-copy">
           <strong>Tubeless</strong>
           <small>Studio</small>
-        </div>
+        </span>
       </div>
       <nav class="nav" aria-label="Studio sections">
         <button
@@ -149,7 +155,14 @@ export function Rail({
           aria-current={page === "activity" ? "page" : undefined}
           onClick={() => onNavigate({})}
         >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <svg
+            class="rail-icon"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
             <path d="M2.5 10h3l2-5 4 10 2-5h4" />
           </svg>
           <span>Activity</span>
