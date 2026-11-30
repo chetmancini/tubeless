@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createStudioPage, PIPELINE_RUN_STUDIO_STYLE } from "./page.js";
+import { createStudioPage } from "./page.js";
+import { PIPELINE_RUN_STUDIO_STYLE } from "./page-style.js";
 import { readStudioClientScript } from "./client-script.js";
 import { startPipelineRunStudio } from "./listener.js";
 

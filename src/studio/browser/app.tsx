@@ -6,7 +6,9 @@ import { MUTATION_VISIBILITY_DELAY_MS, StudioDataController } from "./data-contr
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import { commandDescription, errorMessage } from "./components/common.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
-import { RunCrumbs, RunList, RunsView } from "./components/runs.js";
+import { RunCrumbs, RunList } from "./components/runs.js";
+import { RunsView } from "./components/run-page.js";
+import { ActivityOverview } from "./components/activity-overview.js";
 import { LaunchModal } from "./components/launch.js";
 import { PipelinePage } from "./components/pipeline.js";
 import { latestStatus, Rail, railPipelines, type RailPipeline } from "./components/rail.js";
@@ -100,31 +102,14 @@ function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryMo
 
 function connectionPresentation(connected: boolean) {
   return {
-    className: `pulse${connected ? "" : " lost"}`,
-    label: connected ? "Connected · local" : "Connection lost",
+    className: `connection-dot${connected ? "" : " lost"}`,
+    label: connected ? "Connected" : "Connection lost",
   };
 }
 
 /** A stable link to one run: no list scope, step, or tab. */
 export function studioRunUrl(href: string, runId: string): string {
   return studioRouteUrl(href, { runId });
-}
-
-/** Activity headline: work in flight, recorded runs, and the share that succeeded. */
-export function activitySummary(
-  snapshot: Pick<
-    StudioSnapshot,
-    "activeRunCount" | "completedRunCount" | "failedRunCount" | "runCount"
-  >
-): string {
-  const terminal = snapshot.completedRunCount + snapshot.failedRunCount;
-  const parts = [
-    `${snapshot.activeRunCount} running`,
-    `${snapshot.runCount} recorded run${snapshot.runCount === 1 ? "" : "s"}`,
-  ];
-  if (terminal)
-    parts.push(`${Math.round((snapshot.completedRunCount / terminal) * 100)}% succeeded`);
-  return parts.join(" · ");
 }
 
 /**
@@ -354,7 +339,7 @@ function StudioApp({ api }: { api: StudioApi }) {
     pipeline === undefined;
   const heading =
     page === "activity"
-      ? { title: "Activity", lede: snapshot ? activitySummary(snapshot) : "Loading history…" }
+      ? { title: "Activity", lede: snapshot ? "" : "Loading history…" }
       : page === "pipeline"
         ? {
             title: pipeline?.name ?? route.pipelineId ?? "",
@@ -363,15 +348,18 @@ function StudioApp({ api }: { api: StudioApi }) {
               : "Recorded pipeline · launch it from the CLI or register a command to run it here.",
           }
         : { title: runPipeline?.name ?? runPipelineId ?? "Run", lede: "" };
-  const searchPlaceholder =
-    page === "activity"
-      ? "Filter runs or IDs"
-      : page === "pipeline"
-        ? "Filter this pipeline's runs"
-        : route.pipelineId
-          ? "Filter these runs"
-          : "Filter runs or IDs";
-  const showSearch = !(page === "pipeline" && route.tab);
+  const search = (
+    <input
+      class="search"
+      type="search"
+      value={historyQuery.query}
+      placeholder="Search runs"
+      aria-label="Filter runs"
+      onInput={(event) =>
+        dataController.setHistoryQuery({ query: event.currentTarget.value.trim() })
+      }
+    />
+  );
 
   return (
     <>
@@ -386,10 +374,9 @@ function StudioApp({ api }: { api: StudioApi }) {
           footer={
             <>
               <div class="connection">
-                <i class={connection.className} />
+                <i class={connection.className} aria-hidden="true" />
                 <span>{connection.label}</span>
               </div>
-              <div class="database">append-only SQLite</div>
               {canClearHistory && (
                 <button
                   class="rail-action"
@@ -420,17 +407,17 @@ function StudioApp({ api }: { api: StudioApi }) {
           }
         />
         <main class="workspace">
+          {page === "run" && detail && (
+            <RunCrumbs
+              detail={detail}
+              summary={selection.status === "ready" ? selection.summary : undefined}
+              onOpenPipeline={(pipelineId) => navigate({ pipelineId })}
+              onOpenRun={openRun}
+              pipelineName={pipelineName}
+            />
+          )}
           <header class="topbar">
             <div class="topbar-copy">
-              {page === "run" && detail && (
-                <RunCrumbs
-                  detail={detail}
-                  summary={selection.status === "ready" ? selection.summary : undefined}
-                  onOpenPipeline={(pipelineId) => navigate({ pipelineId })}
-                  onOpenRun={openRun}
-                  pipelineName={pipelineName}
-                />
-              )}
               <h1>
                 {page === "pipeline" && pipeline && (
                   <i class={`rail-dot ${latestStatus(pipeline.summary)}`} aria-hidden="true" />
@@ -440,36 +427,7 @@ function StudioApp({ api }: { api: StudioApi }) {
               {heading.lede && <p class="lede">{heading.lede}</p>}
             </div>
             <div class="toolbar">
-              {showSearch && (
-                <input
-                  class="search"
-                  type="search"
-                  value={historyQuery.query}
-                  placeholder={searchPlaceholder}
-                  aria-label="Filter runs"
-                  onInput={(event) =>
-                    dataController.setHistoryQuery({ query: event.currentTarget.value.trim() })
-                  }
-                />
-              )}
-              {launchTarget ? (
-                <button
-                  class="primary-button"
-                  title={`Run ${launchTarget.name}`}
-                  onClick={() => setLaunch({ commandId: launchTarget.id })}
-                >
-                  Run
-                </button>
-              ) : (
-                commands.length > 0 && (
-                  <button
-                    class="primary-button"
-                    onClick={() => setLaunch({ commandId: commands[0]?.id ?? "" })}
-                  >
-                    Run pipeline
-                  </button>
-                )
-              )}
+              {(page === "activity" || (page === "pipeline" && !route.tab)) && search}
               <button
                 class={`icon-button${manualRefreshing ? " spinning" : ""}`}
                 type="button"
@@ -489,8 +447,27 @@ function StudioApp({ api }: { api: StudioApi }) {
                   <path d="M16.5 3v4h-4" />
                 </svg>
               </button>
+              {launchTarget ? (
+                <button
+                  class="primary-button"
+                  title={`Run ${launchTarget.name}`}
+                  onClick={() => setLaunch({ commandId: launchTarget.id })}
+                >
+                  Run
+                </button>
+              ) : (
+                commands.length > 0 && (
+                  <button
+                    class="primary-button"
+                    onClick={() => setLaunch({ commandId: commands[0]?.id ?? "" })}
+                  >
+                    Run pipeline
+                  </button>
+                )
+              )}
             </div>
           </header>
+          {snapshot && page === "activity" && <ActivityOverview snapshot={snapshot} />}
           {snapshot && page === "activity" && (
             <RunList
               runs={roots}
@@ -499,8 +476,8 @@ function StudioApp({ api }: { api: StudioApi }) {
               showPipeline
               pipelineName={pipelineName}
               title="Recent runs"
-              subtitle="Top-level runs · nested work stays with its parent"
-              count={`${matchingRuns} top-level · ${snapshot.runCount} total`}
+              subtitle="Across all pipelines"
+              count={`${matchingRuns.toLocaleString()} top-level ${matchingRuns === 1 ? "run" : "runs"}`}
               empty={listEmpty({
                 title: "No recorded runs",
                 copy: commands.length
@@ -557,6 +534,8 @@ function StudioApp({ api }: { api: StudioApi }) {
               pipelineId={route.pipelineId}
               pipelineName={pipelineName}
               listLoading={!listCurrent}
+              search={search}
+              filtering={historyQuery.query !== ""}
               offset={snapshot.offset}
               matchingRootCount={matchingRuns}
               onPage={(offset) =>

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodePipelineTraceEvent } from "../../tracing/tracing-codec.js";
-import { PIPELINE_RUN_STUDIO_STYLE } from "./page.js";
+import { PIPELINE_RUN_STUDIO_STYLE } from "./page-style.js";
 import { readStudioClientScript } from "./client-script.js";
 import { parseStudioHosting } from "./hosting.js";
 import { startPipelineRunStudio } from "./listener.js";

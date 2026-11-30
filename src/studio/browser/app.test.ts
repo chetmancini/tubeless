@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { activitySummary, pipelineFromHistory, scopeForRun, studioRunUrl } from "./app.js";
+import { pipelineFromHistory, scopeForRun, studioRunUrl } from "./app.js";
+import { activitySuccessRate } from "./components/activity-overview.js";
 import { parseStudioRoute } from "../shared/route.js";
 
 it("builds stable run links without list scope, step, or tab", () => {
@@ -9,12 +10,10 @@ it("builds stable run links without list scope, step, or tab", () => {
   expect(parseStudioRoute(linked)).toEqual({ runId: "child/with spaces" });
 });
 
-it("summarizes activity without inventing a success rate", () => {
-  const empty = { activeRunCount: 0, completedRunCount: 0, failedRunCount: 0, runCount: 0 };
-  expect(activitySummary(empty)).toBe("0 running · 0 recorded runs");
-  expect(
-    activitySummary({ activeRunCount: 2, completedRunCount: 9, failedRunCount: 4, runCount: 1 })
-  ).toBe("2 running · 1 recorded run · 69% succeeded");
+it("reports a success rate only when runs have completed or failed", () => {
+  expect(activitySuccessRate({ completedRunCount: 0, failedRunCount: 0 })).toBeUndefined();
+  expect(activitySuccessRate({ completedRunCount: 0, failedRunCount: 4 })).toBe(0);
+  expect(activitySuccessRate({ completedRunCount: 9, failedRunCount: 4 })).toBe(69);
 });
 
 it("keeps the list scope for listed runs and follows unlisted runs to their pipeline", () => {

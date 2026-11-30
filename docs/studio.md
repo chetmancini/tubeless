@@ -49,9 +49,10 @@ disabled while one is attached, and the API never exposes its path. See
 
 Studio reads top-down: pick a pipeline, open a run, select a step.
 
-- **Activity** is the home page: running work, recorded runs and success rate, then
-  top-level runs across pipelines with active runs first, in pages of 50. Search
-  matches run IDs, pipeline IDs, and correlation IDs anywhere in a run's subtree.
+- **Activity** shows running work, recorded runs, and success rate above recent
+  top-level runs. The history shows status, duration, and start time, with active
+  runs first and 50 runs per page. Search matches run IDs, pipeline IDs, and
+  correlation IDs anywhere in a run's subtree.
 - The **sidebar** lists registered commands and pipelines with recorded top-level
   runs, with each one's latest outcome and recent runs. Pipelines that only ran as
   children are grouped under **Nested pipelines**.
@@ -61,7 +62,8 @@ Studio reads top-down: pick a pipeline, open a run, select a step.
   when a command is registered).
 - A **run page** leads with a one-line outcome and error diagnostics, then **Steps**,
   **Logs**, **Nested runs**, and **Details** (IDs, event count, definition identity).
-  A breadcrumb walks from the top-level run through nested runs.
+  A breadcrumb walks from the top-level run through nested runs. On narrow screens,
+  **Run history** opens the searchable list of other runs.
 - Selecting a step opens the **inspector**: outcome, skip explanation, timing,
   retries, inputs and consumers, artifacts, progress items, the step's logs, and the
   nested runs it started.

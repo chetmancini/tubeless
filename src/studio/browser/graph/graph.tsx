@@ -24,8 +24,6 @@ import {
 
 const LABEL_CHARS = 18;
 const MARGIN = 18;
-/** Approximate advance of the 9px monospace frame header font. */
-const HEADER_CHAR_WIDTH = 5.5;
 
 const TERMINAL: Record<string, true> = { cancelled: true, completed: true, failed: true };
 
@@ -105,7 +103,7 @@ function ExpandBadge({
       class={`graph-badge${expanded ? " expanded" : ""}`}
       transform={`translate(${RADIUS - 2} ${RADIUS - 3})`}
       role="button"
-      tabIndex={0}
+      tabindex={0}
       aria-expanded={expanded}
       aria-label={`${expanded ? "Collapse" : "Expand"} ${label}`}
       onClick={(event) => {
@@ -142,7 +140,7 @@ function GraphNode(props: GraphNodeProps) {
       <g
         class="graph-hit"
         role="button"
-        tabIndex={0}
+        tabindex={0}
         aria-pressed={props.selected}
         aria-label={`${props.title}: ${props.status}`}
         onClick={props.onSelect}
@@ -234,6 +232,10 @@ function ExpansionView({
           />
         );
         if (item.graph) {
+          const label =
+            item.label === summary.pipelineId
+              ? item.label
+              : `${item.label} · ${summary.pipelineId}`;
           return (
             <g key={summary.runId} transform={`translate(${item.x} ${item.y})`}>
               <rect
@@ -245,20 +247,18 @@ function ExpansionView({
               <g
                 class="graph-run-header"
                 role="button"
-                tabIndex={0}
+                tabindex={0}
                 aria-label={`Inspect nested run ${item.label}`}
                 onClick={() => ui.select(selection)}
                 onKeyDown={activate(() => ui.select(selection))}
               >
+                <title>{label}</title>
                 <rect width={item.width} height={FRAME_HEADER - 4} rx={8} />
-                <text x={10} y={15}>
-                  {truncate(
-                    item.label === summary.pipelineId
-                      ? item.label
-                      : `${item.label} · ${summary.pipelineId}`,
-                    Math.floor((item.width - 40) / HEADER_CHAR_WIDTH)
-                  )}
-                </text>
+                <foreignObject x={10} width={item.width - 40} height={FRAME_HEADER - 4}>
+                  <div class="graph-run-label" aria-hidden="true">
+                    {label}
+                  </div>
+                </foreignObject>
               </g>
               <g transform={`translate(${item.width - 12 - (RADIUS - 2)} ${11 - (RADIUS - 3)})`}>
                 {badge}
@@ -306,7 +306,7 @@ function RunSceneView({ scene, ui }: { scene: RunScene; ui: GraphUi }) {
             key={edge.from + "->" + edge.to}
             class={`graph-edge-group ${edgeLook(edge)} ${edge.state}${sameSelection(ui.selection, selection) ? " selected" : ""}`}
             role="button"
-            tabIndex={0}
+            tabindex={0}
             aria-label={`Connection ${edge.from} to ${edge.to}`}
             onClick={select}
             onKeyDown={activate(select)}
