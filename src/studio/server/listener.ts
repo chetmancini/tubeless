@@ -12,10 +12,14 @@ import {
 import { createStudioPage } from "./page.js";
 import { readStudioClientScript } from "./client-script.js";
 import { toFetchHeaders, toFetchRequest, writeFetchResponse } from "./node-http.js";
-import { createStudioRequestHandler, untrustedHostResponse } from "./handler.js";
+import {
+  createStudioRequestHandler,
+  untrustedHostResponse,
+  type StudioRequestContext,
+} from "./handler.js";
 import { createStudioApiHandler, type PipelineRunStudioApiOptions } from "./api.js";
-import type { StudioHosting } from "./hosting.js";
-export type { PipelineRunStudioLaunchResult } from "../shared/protocol.js";
+import { studioRoute, type StudioHosting } from "./hosting.js";
+import { jsonResponse } from "../../utilities/http-response.js";
 
 export interface PipelineRunStudioOptions extends PipelineRunStudioApiOptions {
   store: PipelineRunEventReader | PipelineRunEventStore;
@@ -68,6 +72,7 @@ export async function startPipelineRunStudio(
   let expectedAuthority: string | undefined;
   const wildcardBind = isUnspecifiedHttpHost(host);
   const trustsAuthority = (authority: string | undefined): boolean => {
+    if (hosting?.kind === "railway") return hosting.trustsAuthority(authority);
     const requestAuthority = normalizeHttpAuthority(authority);
     if (!requestAuthority || !expectedAuthority) return false;
     if (requestAuthority === expectedAuthority || hosting?.trustsAuthority(authority)) return true;
@@ -82,15 +87,29 @@ export async function startPipelineRunStudio(
     );
   };
   const authenticate = hosting
-    ? (request: Request): Response | undefined =>
-        hosting.authenticates(request)
-          ? undefined
-          : errorResponse(
-              401,
-              "gateway_authentication_required",
-              "Gateway authentication failed.",
-              "Check the application gateway configuration."
-            )
+    ? (request: Request, context: StudioRequestContext): Response | undefined => {
+        if (hosting.authenticates(request)) return undefined;
+        if (hosting.kind === "gateway")
+          return errorResponse(
+            401,
+            "gateway_authentication_required",
+            "Gateway authentication failed.",
+            "Check the application gateway configuration."
+          );
+        const headers: Record<string, string> = {};
+        if (
+          request.method === "GET" &&
+          studioRoute(context.rawTarget, "")?.path === "/" &&
+          trustsAuthority(context.authority)
+        ) {
+          headers["www-authenticate"] = 'Basic realm="Tubeless Studio", charset="UTF-8"';
+        }
+        return jsonResponse(
+          { code: "authentication_required", message: "Studio authentication is required." },
+          401,
+          headers
+        );
+      }
     : undefined;
   const handle = createStudioRequestHandler({
     api,
@@ -102,9 +121,13 @@ export async function startPipelineRunStudio(
     isReady: () => ready,
   });
   /** Fetch cannot represent methods such as TRACE; apply the gateway order without a body. */
-  const rejectUnconvertible = async (request: IncomingMessage): Promise<Response> => {
+  const rejectUnconvertible = async (
+    request: IncomingMessage,
+    context: StudioRequestContext
+  ): Promise<Response> => {
     const denial = authenticate?.(
-      new Request("http://studio.local/", { headers: toFetchHeaders(request) })
+      new Request("http://studio.local/", { method: "POST", headers: toFetchHeaders(request) }),
+      context
     );
     if (denial) return denial;
     if (!trustsAuthority(request.headers.host)) return untrustedHostResponse();
@@ -117,7 +140,16 @@ export async function startPipelineRunStudio(
   };
   const server = createServer(async (request, response) => {
     const method = request.method ?? "GET";
+    const context = { rawTarget: request.url ?? "/", authority: request.headers.host };
     try {
+      if (hosting?.kind === "railway" && method === "GET" && context.rawTarget === "/healthz") {
+        await writeFetchResponse(
+          response,
+          new Response(null, { status: ready ? 200 : 503 }),
+          method
+        );
+        return;
+      }
       let fetchRequest: Request | undefined;
       try {
         fetchRequest = toFetchRequest(request);
@@ -125,11 +157,8 @@ export async function startPipelineRunStudio(
         fetchRequest = undefined;
       }
       const result = fetchRequest
-        ? await handle(fetchRequest, {
-            rawTarget: request.url ?? "/",
-            authority: request.headers.host,
-          })
-        : await rejectUnconvertible(request);
+        ? await handle(fetchRequest, context)
+        : await rejectUnconvertible(request, context);
       await writeFetchResponse(response, result, method);
     } catch (error) {
       if (response.headersSent) {

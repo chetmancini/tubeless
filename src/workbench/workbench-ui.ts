@@ -4,7 +4,12 @@ import { studioDescriptor } from "../hosting/hosting-commands.js";
 import { parseStudioHosting } from "../studio/server/hosting.js";
 import * as path from "node:path";
 import type { SqlitePipelineRunStore } from "../run-store/run-store-sqlite.js";
-import { loadPipelineProjectFile, createModuleRegistration } from "./workbench-project-loader.js";
+import {
+  DEFAULT_PIPELINE_PROJECT_FILE,
+  loadPipelineProjectFile,
+  createModuleRegistration,
+} from "./workbench-project-loader.js";
+import { readRailwayStudioSettings } from "./railway/studio.js";
 import { onFirstProcessSignal } from "../cli/cli-signal.js";
 import type { PipelineRunEventReader } from "../run-store/run-store.js";
 import type { AgentTranscriptReader } from "../tracing/agent-transcript.js";
@@ -28,7 +33,24 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
       spec: WORKBENCH_SPECS.ui,
       async run(parsed) {
         const directCommandFiles = parsed.values.command ?? [];
-        const projectFile = parsed.positionals[0];
+        const railway = parsed.values.railway;
+        const projectFile =
+          parsed.positionals[0] ?? (railway ? DEFAULT_PIPELINE_PROJECT_FILE : undefined);
+        if (
+          railway &&
+          (parsed.values.host !== undefined ||
+            parsed.values.port !== undefined ||
+            parsed.values.store !== undefined ||
+            parsed.values.trace !== undefined ||
+            parsed.values.transcript !== undefined ||
+            directCommandFiles.length > 0)
+        ) {
+          return writeUsageError(
+            io,
+            "--railway serves a project catalog and uses Railway's listener and volume settings.",
+            UI_USAGE
+          );
+        }
         if (parsed.values.store && parsed.values.trace) {
           return writeUsageError(io, "Use --store or --trace, not both.", UI_USAGE);
         }
@@ -47,22 +69,31 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
           );
         }
         const portText = parsed.values.port ?? "4317";
-        const port = /^\d+$/.test(portText) ? Number(portText) : Number.NaN;
+        let port = /^\d+$/.test(portText) ? Number(portText) : Number.NaN;
         if (!Number.isInteger(port) || port < 0 || port > 65_535) {
           return writeUsageError(io, "--port must be an integer from 0 to 65535.", UI_USAGE);
         }
 
         let hosting: ReturnType<typeof parseStudioHosting>;
+        let railwayFilename: string | undefined;
         const gatewayToken = process.env.TUBELESS_STUDIO_GATEWAY_TOKEN;
         // Launched commands and their child processes inherit this environment;
         // keep the backend token only in the parsed hosting configuration.
         delete process.env.TUBELESS_STUDIO_GATEWAY_TOKEN;
         try {
-          hosting = parseStudioHosting(parsed.values["public-url"], gatewayToken);
+          if (railway) {
+            if (gatewayToken !== undefined) {
+              throw new Error("--railway uses TUBELESS_STUDIO_PASSWORD for authentication.");
+            }
+            const settings = await readRailwayStudioSettings(parsed.values["public-url"]);
+            ({ hosting, port, filename: railwayFilename } = settings);
+          } else {
+            hosting = parseStudioHosting(parsed.values["public-url"], gatewayToken);
+          }
         } catch (error) {
           return writeUsageError(io, errorMessage(error), UI_USAGE);
         }
-        const host = (parsed.values.host ?? "127.0.0.1").toLowerCase();
+        const host = railway ? "0.0.0.0" : (parsed.values.host ?? "127.0.0.1").toLowerCase();
         const isLoopbackHost = host === "127.0.0.1" || host === "::1" || host === "localhost";
         if ((directCommandFiles.length > 0 || projectFile) && !isLoopbackHost && !hosting) {
           return writeUsageError(
@@ -114,10 +145,12 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
           registrationIds.add(registration.descriptor.id);
         }
 
-        const filename = path.resolve(
-          io.cwd,
-          parsed.values.trace ?? parsed.values.store ?? DEFAULT_PIPELINE_RUN_STORE
-        );
+        const filename =
+          railwayFilename ??
+          path.resolve(
+            io.cwd,
+            parsed.values.trace ?? parsed.values.store ?? DEFAULT_PIPELINE_RUN_STORE
+          );
         let store: PipelineRunEventReader | undefined;
         let transcripts: AgentTranscriptReader | undefined;
         let writableStore: SqlitePipelineRunStore | undefined;
@@ -165,7 +198,7 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
             };
           }
           server = await startPipelineRunStudio(studioOptions);
-          io.stdout.write(`Tubeless ${hosting ? "gateway" : "local"} studio: ${server.url}\n`);
+          io.stdout.write(`Tubeless ${hosting?.kind ?? "local"} studio: ${server.url}\n`);
           io.stdout.write(`${parsed.values.trace ? "Trace artifact" : "Run store"}: ${filename}\n`);
           if (registrations.length > 0) {
             io.stdout.write(

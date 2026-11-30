@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, writeFile } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -534,6 +535,101 @@ describe("workbench UI integration", { timeout: 60_000 }, () => {
     controller.abort();
     await expect(command).resolves.toBe(TUBELESS_WORKBENCH_EXIT_CODE.success);
   });
+});
+
+it("serves a Railway project with only readiness public and the mounted database writable", async () => {
+  const { directory } = await writeActualPipelineCommandModule();
+  await writeStudioConfig(directory);
+  const projectFile = "config/tubeless.project.mjs";
+  await appendFile(
+    path.join(directory, projectFile),
+    '\nif (process.env.TUBELESS_STUDIO_PASSWORD) throw new Error("Unexpected admin credential");\n'
+  );
+  const password = "ab".repeat(32);
+  vi.stubEnv("TUBELESS_STUDIO_PASSWORD", password);
+  vi.stubEnv("RAILWAY_PUBLIC_DOMAIN", "studio.example.test");
+  vi.stubEnv("RAILWAY_VOLUME_MOUNT_PATH", directory);
+  vi.stubEnv("PORT", "8080");
+  const start = studioListener.startPipelineRunStudio;
+  const listen = vi
+    .spyOn(studioListener, "startPipelineRunStudio")
+    .mockImplementation((options) => {
+      expect(options.port).toBe(8080);
+      return start({ ...options, port: 0 });
+    });
+  const controller = new AbortController();
+  const io = { ...captureIo(directory), signal: controller.signal };
+  const command = runWorkbenchCli(["ui", "--railway", projectFile], io);
+  try {
+    await vi.waitFor(() => expect(io.output.join("")).toContain("https://studio.example.test/"));
+    const studio = await listen.mock.results[0].value;
+    const host = "studio.example.test";
+    const authorization = "Basic " + Buffer.from("admin:" + password).toString("base64");
+    const send = (route: string, headers: Record<string, string> = {}, body?: string) =>
+      new Promise<{ status: number | undefined; challenge: string | undefined; body: string }>(
+        (resolve, reject) => {
+          const request = httpRequest(
+            {
+              host: "127.0.0.1",
+              port: studio.port,
+              path: route,
+              method: body === undefined ? "GET" : "POST",
+              headers,
+            },
+            (response) => {
+              let content = "";
+              response.setEncoding("utf8");
+              response.on("data", (chunk: string) => {
+                content += chunk;
+              });
+              response.on("error", reject);
+              response.on("end", () =>
+                resolve({
+                  status: response.statusCode,
+                  challenge: response.headers["www-authenticate"],
+                  body: content,
+                })
+              );
+            }
+          );
+          request.on("error", reject);
+          request.end(body);
+        }
+      );
+    expect((await send("/healthz")).status).toBe(200);
+    expect((await send("/api/health")).status).toBe(401);
+    expect(await send("/", { host })).toMatchObject({
+      status: 401,
+      challenge: expect.stringMatching(/^Basic /),
+    });
+    expect((await send("/api/commands", { host })).status).toBe(401);
+    expect((await send("/", { authorization })).status).toBe(403);
+    expect((await send("/", { host, authorization })).status).toBe(200);
+
+    const endpoint = "/api/commands/command-fixture/runs";
+    const headers = {
+      authorization,
+      host,
+      "content-type": "application/json",
+      "x-tubeless-studio-launch": "1",
+    };
+    const body = JSON.stringify({ values: { message: "railway" } });
+    expect((await send(endpoint, headers, body)).status).toBe(403);
+    const accepted = await send(endpoint, { ...headers, origin: "https://" + host }, body);
+    expect(accepted.status).toBe(202);
+    const { runId } = JSON.parse(accepted.body) as { runId: string };
+    await vi.waitFor(async () => {
+      const detail = await send("/api/runs/" + encodeURIComponent(runId), { authorization, host });
+      expect(JSON.parse(detail.body)).toMatchObject({ run: { status: "completed" } });
+    });
+    expect(existsSync(path.join(directory, "runs.sqlite"))).toBe(true);
+    expect(io.output.join("") + io.errors.join("")).not.toContain(password);
+  } finally {
+    controller.abort();
+    await command;
+    listen.mockRestore();
+    vi.unstubAllEnvs();
+  }
 });
 
 it("runs remote-bind commands in gateway mode and retains history without reviving live ownership", async () => {

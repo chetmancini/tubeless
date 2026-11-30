@@ -12,6 +12,28 @@ the CLI, the HTTP API, or MCP can start a run. Each run is an isolated
 Cloudflare Worker, limited to 5 minutes of elapsed time and 10 seconds of CPU.
 The free plan includes one person, 100 execution minutes, and 100 runs a month.
 
+## Compare remote hosting options
+
+| Option                                                   | Best fit                                                                           | Job runtime                                                                                                                                                       | Cost                                                                                                                                    | Setup and trade-offs                                                                                                                                                                                              |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Tubeless Cloud](./cli.md#tubeless-cloud)                | Short TypeScript jobs triggered by a schedule, push, or API call                   | 5 minutes elapsed and 10 seconds CPU per run in an isolated Worker                                                                                                | Free plan for one person, with 100 runs and 100 execution minutes per month                                                             | Connect GitHub. Tubeless hosts the dashboard and scheduler. Pipelines must fit the Worker runtime.                                                                                                                |
+| [Cloudflare in your own account](./deploy-cloudflare.md) | Private Studio and Workers-compatible pipelines with R2 access                     | 14 minutes elapsed per execution. Workers Paid supports up to 5 minutes of CPU with configuration.                                                                | Workers Paid starts at $5/month. Check Durable Objects usage and R2 storage and operations separately.                                  | Deploy a Worker and configure Access. Durable Objects hold run history and queued admissions. Opt in to execution recovery for compatible steps.                                                                  |
+| [Railway with Studio](./deploy-railway.md)               | Data pipelines with Bun or Node dependencies, native tools, or larger memory needs | Jobs can run for the life of the service process. A restart or deploy interrupts active work. Railway's public HTTP request limit is separate from job execution. | Hobby starts at $5/month with $5 of included usage. CPU, memory, persistent volume, bucket storage, and service egress determine usage. | Use `tubeless init railway` for a container with authenticated Studio, a history volume, and a private S3-compatible bucket. Launch from Studio. Named Railway remotes and durable job admission are future work. |
+
+Cloudflare with an [enrolled Bun runner](./deploy-cloudflare.md#place-work-on-a-local-bun-runner)
+can keep the same Studio and run selected pipelines on a machine you manage. The
+Cloudflare deployment's execution deadline still applies. Budget for the runner's
+compute in addition to Cloudflare usage.
+
+For Railway, a continuously running service averaging 0.5 GB of RAM and 0.05 vCPU,
+with 1 GB of volume storage and 1 GB in a bucket, meters roughly $6.17/month
+before outbound traffic at list rates. Subscription credits apply at the workspace
+level. Measure memory, CPU, and egress with your own pipeline before budgeting.
+[Railway plans and rates](https://docs.railway.com/pricing/plans) ·
+[Railway bucket billing](https://docs.railway.com/storage-buckets/billing) ·
+[Railway HTTP limits](https://docs.railway.com/networking/public-networking/specs-and-limits) ·
+[Cloudflare pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+
 ## When ordinary functions are enough
 
 A few sequential calls need no framework: use `await` for ordered work and

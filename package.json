@@ -97,6 +97,7 @@
     "oxlint-tsgolint": "7.0.2009",
     "preact": "11.2.0",
     "preact-render-to-string": "6.8.3",
+    "railway": "3.17.0",
     "tsrs": "7.1.0-beta.tsrs5",
     "typescript": "7.0.2",
     "typescript-floor": "npm:typescript@5.4.5",

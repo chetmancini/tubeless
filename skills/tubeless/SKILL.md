@@ -174,6 +174,11 @@ Optional capabilities:
 - Host engines (Airflow, Temporal, Inngest, Dagster, Step Functions): read the
   matching package guide before integrating.
 
+For a Bun project hosted on Railway, use `tubeless init railway --project <path>`
+and register a catalog intended for deployed Studio. The generated service
+supplies a SQLite volume and a private bucket. See the Railway setup guide in
+`docs/deploy-railway.md`.
+
 ## Verify
 
 Typecheck the consumer and run focused tests. Use `createPipelineTestRuntime`

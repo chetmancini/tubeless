@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ProjectDefinition } from "railway/iac";
 import { afterEach, describe, expect, it } from "vitest";
 import { runInit } from "./workbench-init.js";
 import {
@@ -56,6 +57,64 @@ const init = (io: ReturnType<typeof workspace>["io"], target = "cloudflare") =>
   runInit([target, "--project", "tubeless.project.mjs"], io);
 
 describe("tubeless init", () => {
+  it("scaffolds a Railway project that the prescribed SDK can evaluate", async () => {
+    const { cwd, io, out } = workspace();
+    writeFileSync(join(cwd, "Dockerfile"), "# application Dockerfile");
+    mkdirSync(join(cwd, "config"));
+    writeFileSync(join(cwd, "config/railway catalog.mjs"), projectSource(true));
+    expect(await runInit(["railway", "-p", "config/railway catalog.mjs"], io)).toBe(0);
+    expect(readFileSync(join(cwd, "Dockerfile"), "utf8")).toBe("# application Dockerfile");
+    expect(readFileSync(join(cwd, "railway/Dockerfile"), "utf8")).toContain(
+      'CMD ["bun","./node_modules/.bin/tubeless","ui","--railway","./config/railway catalog.mjs"]'
+    );
+    expect(existsSync(join(cwd, "railway/Dockerfile.dockerignore"))).toBe(true);
+    symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "junction");
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { createRailwayContext, project } from "railway/iac";
+         import configure from "./railway/railway.ts";
+         console.log(JSON.stringify(await configure(createRailwayContext(), project)));`,
+      ],
+      { cwd }
+    );
+    const definition = JSON.parse(stdout) as ProjectDefinition;
+    const bucketReference = (output: string) => ({
+      type: "reference",
+      resource: "bucket.studio-artifacts",
+      output,
+    });
+    expect(definition).toMatchObject({
+      name: "tubeless-studio",
+      resources: [
+        {
+          type: "service",
+          name: "tubeless-studio",
+          deploy: { healthcheckPath: "/healthz" },
+          volumeAttachments: {
+            "studio-history": { volume: "volume.studio-history", mountPath: "/data" },
+          },
+          variables: {
+            PORT: { type: "literal", value: "8080" },
+            RAILWAY_DOCKERFILE_PATH: { type: "literal", value: "railway/Dockerfile" },
+            TUBELESS_STUDIO_PASSWORD: { type: "preserve" },
+            TUBELESS_BUCKET: bucketReference("BUCKET"),
+            TUBELESS_S3_ENDPOINT: bucketReference("ENDPOINT"),
+            TUBELESS_S3_REGION: bucketReference("REGION"),
+            TUBELESS_S3_ACCESS_KEY_ID: bucketReference("ACCESS_KEY_ID"),
+            TUBELESS_S3_SECRET_ACCESS_KEY: bucketReference("SECRET_ACCESS_KEY"),
+          },
+        },
+        { type: "volume", name: "studio-history" },
+        { type: "bucket", name: "studio-artifacts" },
+      ],
+    });
+    expect(out.join("")).toContain("/docs/deploy-railway");
+    expect(await init(io, "railway")).toBe(1);
+  });
+
   it("writes the Cloudflare files and next steps", async () => {
     const { cwd, io, out } = workspace();
     expect(await init(io)).toBe(0);

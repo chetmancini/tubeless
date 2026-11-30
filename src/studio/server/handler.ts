@@ -30,7 +30,8 @@ export interface StudioRequestHandlerOptions {
   readonly mount: string;
   /** Return a denial response, or undefined to continue. Runs before every other check. */
   readonly authenticate?: (
-    request: Request
+    request: Request,
+    context: StudioRequestContext
   ) => Response | undefined | Promise<Response | undefined>;
   readonly trustsAuthority: (authority: string | undefined) => boolean;
   /** Required browser Origin for POST and DELETE. Omit only for loopback-local Studio. */
@@ -44,7 +45,7 @@ export function createStudioRequestHandler(
 ): (request: Request, context: StudioRequestContext) => Promise<Response> {
   return async (request, context) => {
     try {
-      const denial = await options.authenticate?.(request);
+      const denial = await options.authenticate?.(request, context);
       if (denial) return denial;
       if (!options.trustsAuthority(context.authority)) {
         return untrustedHostResponse();

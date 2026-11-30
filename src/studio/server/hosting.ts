@@ -2,6 +2,7 @@ import { normalizeHttpAuthority } from "./http.js";
 
 /** Operator-owned configuration. Never serialize this object into the page. */
 export interface StudioHosting {
+  readonly kind: "gateway" | "railway";
   readonly publicUrl: string;
   readonly origin: string;
   readonly authority: string;
@@ -25,6 +26,23 @@ export function parseStudioHosting(
       "--public-url requires TUBELESS_STUDIO_GATEWAY_TOKEN containing 64 hexadecimal characters (32 random bytes)."
     );
   }
+  const url = parseStudioPublicUrl(publicUrl);
+  const expected = hexBytes(token);
+  return {
+    ...url,
+    kind: "gateway",
+    authenticates(request) {
+      // Fetch joins duplicate headers with ", ", which fails this pattern, so duplicates stay rejected.
+      const header = request.headers.get("authorization");
+      if (!header || !/^Bearer [0-9a-fA-F]{64}$/.test(header)) return false;
+      return constantTimeEqual(expected, hexBytes(header.slice(7)));
+    },
+  };
+}
+
+export function parseStudioPublicUrl(
+  publicUrl: string
+): Omit<StudioHosting, "kind" | "authenticates"> {
   const invalidUrl = () =>
     new Error(
       "--public-url must be an absolute HTTPS URL (HTTP only on loopback), with an unreserved ASCII path and no credentials, query, fragment, or dot segments."
@@ -59,19 +77,12 @@ export function parseStudioHosting(
   const authority = normalizeHttpAuthority(url.host, url.protocol);
   if (!authority) throw invalidUrl();
   const mount = segments.length ? "/" + segments.join("/") : "";
-  const expected = hexBytes(token);
   return {
     publicUrl: url.origin + mount + "/",
     origin: url.origin,
     authority,
     mount,
     trustsAuthority: (value) => normalizeHttpAuthority(value, url.protocol) === authority,
-    authenticates(request) {
-      // Fetch joins duplicate headers with ", ", which fails this pattern, so duplicates stay rejected.
-      const header = request.headers.get("authorization");
-      if (!header || !/^Bearer [0-9a-fA-F]{64}$/.test(header)) return false;
-      return constantTimeEqual(expected, hexBytes(header.slice(7)));
-    },
   };
 }
 

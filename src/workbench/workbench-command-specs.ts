@@ -14,6 +14,11 @@ export const CLOUDFLARE_TARGET = {
   description: "Worker, Durable Objects and R2 with Studio behind Cloudflare Access",
 } as const;
 
+export const RAILWAY_TARGET = {
+  id: "railway",
+  description: "Bun container, Studio, SQLite volume, and Railway Bucket",
+} as const;
+
 export const COMPLETION_SHELLS = ["bash", "zsh", "fish"] as const;
 
 const REGISTRATION_OPTIONS = {
@@ -325,7 +330,7 @@ Workspace tools run with your host permissions.`,
   },
   init: {
     name: "init",
-    description: "Scaffold a project, or a deployment (cloudflare)",
+    description: "Scaffold a project or deployment files",
     usage: `Usage: tubeless init [target] [options]
 
 Scaffold a Tubeless project, or deployment files for an existing one. The
@@ -334,15 +339,16 @@ default target is ${PROJECT_TARGET.id}. Existing files are never overwritten.
 Targets:
   ${PROJECT_TARGET.id.padEnd(12)} ${PROJECT_TARGET.description}
   ${CLOUDFLARE_TARGET.id.padEnd(12)} ${CLOUDFLARE_TARGET.description}
+  ${RAILWAY_TARGET.id.padEnd(12)} ${RAILWAY_TARGET.description}
 `,
-    subcommands: [PROJECT_TARGET.id, CLOUDFLARE_TARGET.id],
+    subcommands: [PROJECT_TARGET.id, CLOUDFLARE_TARGET.id, RAILWAY_TARGET.id],
     defaultSubcommand: PROJECT_TARGET.id,
     positional: { max: 1, error: "Pass at most one target." },
     options: {
       project: {
         ...PROJECT_FILE_OPTION,
         description: "Existing project file to deploy (default: ./tubeless.project.ts)",
-        commands: [CLOUDFLARE_TARGET.id],
+        commands: [CLOUDFLARE_TARGET.id, RAILWAY_TARGET.id],
       },
     },
   },
@@ -518,9 +524,13 @@ pipeline or definePipelineCommand modules directly, and only with a writable SQL
       "public-url": {
         type: "string",
         description:
-          "Host behind an authenticated gateway (requires TUBELESS_STUDIO_GATEWAY_TOKEN)",
+          "Public URL for a gateway (requires TUBELESS_STUDIO_GATEWAY_TOKEN) or Railway Studio",
         valueName: "url",
         completion: "text",
+      },
+      railway: {
+        type: "boolean",
+        description: "Host Studio on Railway with TUBELESS_STUDIO_PASSWORD and a mounted volume",
       },
       transcript: {
         type: "string",
