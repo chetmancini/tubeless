@@ -145,19 +145,6 @@ interface StepRowProps {
 
 export function StepRow({ step, steps = [], selected = false, onSelect }: StepRowProps) {
   const status = step.status ?? "planned";
-  const progressTotal = step.progress?.total;
-  const progressWidth = progressTotal
-    ? ((step.progress?.completed ?? 0) / progressTotal) * STUDIO_PROGRESS_MAX_PERCENT
-    : status === "completed"
-      ? STUDIO_PROGRESS_MAX_PERCENT
-      : 18;
-  const nested = step.nestedPipeline;
-  const nestedCount = nested ? (nested.stepCount ?? nested.stepIds.length) : 0;
-  const nestedCountLabel =
-    nested && nested.stepIds.length < nestedCount
-      ? nested.stepIds.length + " of " + nestedCount + " declared steps"
-      : nestedCount + " declared steps";
-  const detailCount = step.progress?.detailCount;
   const retries = step.attempt?.retries.length ?? 0;
   const skipped = skipExplanation(step, steps);
   return (
@@ -197,6 +184,28 @@ export function StepRow({ step, steps = [], selected = false, onSelect }: StepRo
           {duration(step.durationMs)}
         </span>
       </div>
+      {skipped && <div class="step-skip-reason">{skipped}</div>}
+    </article>
+  );
+}
+
+export function StepTelemetry({ step, steps = [] }: Pick<StepRowProps, "step" | "steps">) {
+  const progressTotal = step.progress?.total;
+  const progressWidth = progressTotal
+    ? ((step.progress?.completed ?? 0) / progressTotal) * STUDIO_PROGRESS_MAX_PERCENT
+    : step.status === "completed"
+      ? STUDIO_PROGRESS_MAX_PERCENT
+      : 18;
+  const nested = step.nestedPipeline;
+  const nestedCount = nested ? (nested.stepCount ?? nested.stepIds.length) : 0;
+  const nestedCountLabel =
+    nested && nested.stepIds.length < nestedCount
+      ? nested.stepIds.length + " of " + nestedCount + " declared steps"
+      : nestedCount + " declared steps";
+  const detailCount = step.progress?.detailCount;
+  const skipped = skipExplanation(step, steps);
+  return (
+    <>
       {step.description && <div class="step-description">{step.description}</div>}
       {skipped && <div class="step-skip-reason">{skipped}</div>}
       {nested && (
@@ -237,6 +246,6 @@ export function StepRow({ step, steps = [], selected = false, onSelect }: StepRo
           )}
         </>
       )}
-    </article>
+    </>
   );
 }

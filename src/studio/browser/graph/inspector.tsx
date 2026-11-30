@@ -2,7 +2,7 @@ import { Fragment, type ComponentChildren } from "preact";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import type { GraphRun, GraphStep } from "./input.js";
 import { ErrorDiagnostics, LogLines } from "../components/debugging.js";
-import { duration, Status, StepRow } from "../components/steps.js";
+import { duration, Status, StepTelemetry } from "../components/steps.js";
 import { useEscapeDismiss } from "../escape-dismiss.js";
 
 import { incomingEdges, type EdgeKind } from "./dependencies.js";
@@ -141,19 +141,36 @@ export function StepInspector({
       : [];
   });
   const logs = (run.logs ?? []).filter((log) => log.stepId === step.id);
+  const retries = step.attempt?.retries.length ?? 0;
   return (
     <div class="graph-inspector">
       <div class="graph-kicker">Step · {run.pipelineId}</div>
-      <div class="step-list">
-        <StepRow step={step} steps={run.steps} />
+      <div class="step-label">
+        <h3>{step.name || step.id}</h3>
+        <Status value={step.status ?? "planned"} outputSource={step.outputSource} />
       </div>
+      {run.logs && (
+        <section class="graph-io" aria-label="Step logs">
+          <h4>Logs ({logs.length})</h4>
+          {logs.length ? (
+            <LogLines logs={logs} showStep={false} />
+          ) : (
+            <p class="graph-hint">No logs available for this step</p>
+          )}
+        </section>
+      )}
+      {step.status === "failed" && run.error && <ErrorDiagnostics error={run.error} />}
       <Facts
         rows={[
           ["Started", runOffset(run, step.startedAtMs)],
           ["Finished", runOffset(run, step.finishedAtMs)],
+          ["Duration", duration(step.durationMs)],
+          ...(retries ? [["Retries", retries] as const] : []),
         ]}
       />
-      {step.status === "failed" && run.error && <ErrorDiagnostics error={run.error} />}
+      <div class="step-telemetry">
+        <StepTelemetry step={step} steps={run.steps} />
+      </div>
       <ConnectionList title="Inputs" empty="None: this step starts the graph." rows={inputs} />
       <ConnectionList
         title="Consumers"
@@ -161,12 +178,6 @@ export function StepInspector({
         rows={consumers}
       />
       <ChildRunList runs={childRuns} total={childTotal} onOpenRun={onOpenRun} />
-      {logs.length > 0 && (
-        <div class="graph-io">
-          <h4>Logs ({logs.length})</h4>
-          <LogLines logs={logs} showStep={false} />
-        </div>
-      )}
     </div>
   );
 }

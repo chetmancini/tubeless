@@ -244,7 +244,8 @@ interface LaunchModalProps {
   api: StudioApi;
   commands: readonly PipelineRunStudioCommand[];
   commandId: string;
-  previousLaunch?: StudioLaunchMetadata;
+  /** Null means the user is rerunning a recording without saved launch inputs. */
+  previousLaunch?: StudioLaunchMetadata | null;
   onClose(): void;
   /** Receives the new run and the command (pipeline) that started it. */
   onLaunched(runId: string, commandId: string): void;
@@ -365,6 +366,12 @@ export function LaunchModal({
             field?.closest("details")?.setAttribute("open", "");
           }}
         >
+          {previousLaunch === null && (
+            <p class="field-hint" role="status">
+              The previous run's inputs are unavailable. Review the current command inputs before
+              starting a new run.
+            </p>
+          )}
           {form.review && (
             <div class="field-hint" role="status">
               Review the saved inputs and supply any missing required values. This creates a new

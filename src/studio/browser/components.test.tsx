@@ -11,7 +11,8 @@ import { CommandFields } from "./components/launch.js";
 import { preferredScrollBehavior } from "./components/common.js";
 import { PlanView } from "./components/pipelines.js";
 import { Rail, railPipelines } from "./components/rail.js";
-import { isoTime, NestedRuns, RunDetails, runOutcome } from "./components/runs.js";
+import { isoTime, NestedRuns, runOutcome } from "./components/runs.js";
+import { RunDetails, type RunDetailProps } from "./components/run-detail.js";
 import { RunsView } from "./components/run-page.js";
 import { Status, skipExplanation } from "./components/steps.js";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
@@ -122,6 +123,7 @@ describe("Studio components", () => {
           detail: studioRunDetail(root),
         }}
         latestRunId={root.runId}
+        stepId="save"
         totalRunCount={1}
       />
     );
@@ -504,6 +506,16 @@ describe("run detail hierarchy", () => {
   const failedRun = run({
     status: "failed",
     durationMs: 4,
+    logs: [
+      { id: 1, level: "log", message: "loaded prices", stepId: "prices", timestampMs: 1_001 },
+      {
+        id: 2,
+        level: "error",
+        message: "invalid price",
+        stepId: "valid-prices",
+        timestampMs: 1_002,
+      },
+    ],
     error: {
       code: "TUBELESS_STEP_FAILED",
       kind: "step",
@@ -544,7 +556,7 @@ describe("run detail hierarchy", () => {
     ],
   });
 
-  function renderDetail(target: StoredPipelineRun) {
+  function renderDetail(target: StoredPipelineRun, options: Partial<RunDetailProps> = {}) {
     const index = createRunHistoryIndex([target]);
     return renderToString(
       <RunsView
@@ -563,11 +575,13 @@ describe("run detail hierarchy", () => {
           detail: studioRunDetail(target),
         }}
         totalRunCount={1}
+        onSelectStep={() => {}}
+        {...options}
       />
     );
   }
 
-  it("leads with the outcome and links diagnostics to the failed step", () => {
+  it("selects the first failure and shows its logs next to the steps", () => {
     const markup = renderDetail(failedRun);
     expect(markup).toContain("Failed at valid-prices · 2 skipped");
     expect(markup).toMatch(/Failed at<\/span><button type="button">valid-prices<\/button>/);
@@ -576,6 +590,26 @@ describe("run detail hierarchy", () => {
     );
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((position) => position >= 0)).toBe(true);
+    expect(markup).toContain('data-step-id="valid-prices"');
+    expect(markup).toContain('aria-pressed="true">valid-prices</button>');
+    expect(markup).toContain('aria-label="Step logs"');
+    expect(markup).toContain("invalid price");
+    expect(markup).not.toContain("loaded prices");
+  });
+
+  it("gives an explicit step link precedence over the failed step in both views", () => {
+    for (const stepView of ["timeline", "graph"] as const) {
+      const markup = renderDetail(failedRun, { stepId: "prices", stepView });
+      expect(markup).toContain('aria-label="Step logs"');
+      expect(markup).toContain("loaded prices");
+      expect(markup).not.toContain("invalid price");
+    }
+  });
+
+  it("opens run diagnostics when there is no failed step to inspect", () => {
+    const markup = renderDetail({ ...failedRun, steps: [] });
+    expect(markup).toContain('<details class="run-diagnostics" open>');
+    expect(markup).not.toContain('aria-label="Inspector"');
   });
 
   it("explains skips and keeps execution identifiers out of step rows", () => {

@@ -155,7 +155,6 @@
           "src/hosting/launch-store-sqlite.ts": 835,
           "src/reporter/interactive-reporter.ts": 624,
           "src/studio/browser/app.tsx": 628,
-          "src/studio/browser/components/runs.tsx": 832,
           "src/studio/browser/graph/graph.tsx": 728,
           "src/tracing/tracing-schema.ts": 817,
           "src/workbench/cloud/protocol.ts": 518,

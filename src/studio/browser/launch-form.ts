@@ -1,12 +1,23 @@
 import type { CliParameterDescriptor } from "../../cli/cli.js";
 import type { PipelineRunControls } from "../../core/pipeline.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
+import type { StudioRunDetail } from "../shared/schema.js";
 import type {
   PipelineRunStudioCommand,
   PipelineRunStudioLaunchRequest,
 } from "../shared/protocol.js";
 
 export type StudioParameterValue = boolean | number | string;
+
+export function runAgainTarget(
+  detail: StudioRunDetail | undefined,
+  commands: readonly PipelineRunStudioCommand[]
+) {
+  if (!detail || detail.run.status === "running") return undefined;
+  const id = detail.launch?.commandId ?? detail.run.pipelineId;
+  const command = commands.find((entry) => entry.id === id);
+  return command && { command, previous: detail.launch ?? null };
+}
 
 /** Display values and saved fields whose presence must override defaults and environment fallbacks. */
 export interface StudioLaunchForm {
@@ -43,7 +54,7 @@ function compatible(parameter: CliParameterDescriptor, value: StudioParameterVal
 /** Seed the current form once, reusing only compatible, explicitly recorded fields. */
 export function createStudioLaunchForm(
   command: PipelineRunStudioCommand,
-  previous?: StudioLaunchMetadata
+  previous?: StudioLaunchMetadata | null
 ): StudioLaunchForm {
   const preservedKeys = new Set<string>();
   if (previous?.commandId !== command.id)

@@ -37,3 +37,22 @@ export function preferredScrollBehavior(
 ): ScrollBehavior {
   return matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
+
+/** Reveal an offscreen item within its panel, without moving the surrounding page. */
+export function revealWithin(scrollport: HTMLElement, item: Element): void {
+  const viewport = scrollport.getBoundingClientRect();
+  const bounds = item.getBoundingClientRect();
+  const left = viewport.left + scrollport.clientLeft;
+  const top = viewport.top + scrollport.clientTop;
+  const width = scrollport.clientWidth;
+  const height = scrollport.clientHeight;
+  const x =
+    bounds.left < left || bounds.right > left + width
+      ? bounds.left - left - Math.max(0, (width - bounds.width) / 2)
+      : 0;
+  const y =
+    bounds.top < top || bounds.bottom > top + height
+      ? bounds.top - top - Math.max(0, (height - bounds.height) / 2)
+      : 0;
+  if (x || y) scrollport.scrollBy(x, y);
+}
