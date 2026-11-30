@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { graphKey, graphRunId, type GraphDetail, type GraphRun, type GraphStep } from "./input.js";
+import { GraphPanel } from "./graph-panel.js";
 import { StepArtifacts } from "../components/artifacts.js";
 import { preferredScrollBehavior } from "../components/common.js";
 import type { StudioApi } from "../transport.js";
@@ -23,7 +24,6 @@ import {
 } from "./scene.js";
 
 const LABEL_CHARS = 18;
-const MARGIN = 18;
 
 const TERMINAL: Record<string, true> = { cancelled: true, completed: true, failed: true };
 
@@ -653,71 +653,17 @@ export function RunGraph({
     toggle: (key, expanded) => setToggles((previous) => new Map(previous).set(key, expanded)),
     pulse,
   };
-  const width = scene.width + MARGIN * 2;
-  const height = scene.height + MARGIN * 2;
   const inspector = inspectorContent({ selection, ctx, ui, onOpenRun });
   return (
     <div class={`steps-layout${inspector ? " has-drawer" : ""}`}>
-      <section class="graph-panel" aria-label="Run graph">
-        <div class="graph-canvas">
-          <svg
-            width={width}
-            height={height}
-            viewBox={`${-MARGIN} ${-MARGIN} ${width} ${height}`}
-            role="group"
-            aria-label={`${detail.run.pipelineId} step graph`}
-          >
-            <RunSceneView scene={scene} ui={ui} />
-          </svg>
-        </div>
-        <div class="graph-legend" aria-hidden="true">
-          <span>
-            <i class="running" />
-            Running
-          </span>
-          <span>
-            <i class="completed" />
-            Completed
-          </span>
-          <span>
-            <i class="failed" />
-            Failed
-          </span>
-          <span>
-            <i class="cancelled" />
-            Cancelled
-          </span>
-          <span>
-            <i class="skipped" />
-            Skipped
-          </span>
-          <span>
-            <i class="planned" />
-            Planned
-          </span>
-          <span>
-            <b class="candidate" />
-            Candidate input
-          </span>
-          <span>
-            <b class="used" />
-            Consumed input
-          </span>
-          <span>
-            <b class="gate" />
-            Failure gate
-          </span>
-          <span>
-            <i class="run" />
-            Nested run
-          </span>
-          {!inspector && (
-            <span class="graph-legend-hint">
-              Select a step, connection, or nested run to inspect it.
-            </span>
-          )}
-        </div>
-      </section>
+      <GraphPanel
+        scene={scene}
+        hasInspector={Boolean(inspector)}
+        selectedStepKey={selection?.kind === "step" ? selectionKey(selection) : undefined}
+        focusRequest={focusRequest}
+      >
+        <RunSceneView scene={scene} ui={ui} />
+      </GraphPanel>
       {inspector && (
         <div ref={drawer} class="drawer-slot">
           <Drawer onClose={() => select(null)}>{inspector}</Drawer>

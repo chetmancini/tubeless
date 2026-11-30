@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { StoredPipelineRun } from "../../../run-store/run-store.js";
 import type { StudioApi } from "../transport.js";
 import type { StudioRunSelection } from "../data-controller.js";
-import { EmptyView } from "./common.js";
+import { EmptyView, revealWithin } from "./common.js";
 import { TranscriptView } from "./transcript.js";
 import { LaunchHistory } from "./launch-history.js";
 import type { PipelineRunStudioCommand } from "../../shared/protocol.js";
@@ -127,13 +127,7 @@ export function RunDetail({
     const list = timeline.current;
     if (!list || !inspectedId) return;
     const row = list.querySelector(`[data-step-id="${CSS.escape(inspectedId)}"]`);
-    if (!row) return;
-    const viewport = list.getBoundingClientRect();
-    const bounds = row.getBoundingClientRect();
-    if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
-      list.scrollTop +=
-        bounds.top - viewport.top - Math.max(0, (viewport.height - bounds.height) / 2);
-    }
+    if (row) revealWithin(list, row);
   }, [inspectedId, tab, stepView, focusRequest]);
   if (selection.status !== "ready") {
     if (selection.status === "unavailable") {
