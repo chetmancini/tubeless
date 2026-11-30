@@ -1,4 +1,6 @@
 export const STUDIO_HISTORY_PAGE_SIZE = 50;
+/** Active top-level runs shown on the Activity overview. */
+export const STUDIO_ACTIVITY_LIVE_LIMIT = 6;
 /** Recent run outcomes kept per pipeline for the navigation rail. */
 export const STUDIO_PIPELINE_RECENT_RUNS = 10;
 /** Pipelines summarized in one snapshot, most recently active first. */

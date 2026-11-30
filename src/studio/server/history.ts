@@ -11,6 +11,7 @@ import {
 } from "../../run-store/run-history.js";
 import { pageDirectChildren } from "./children.js";
 import {
+  STUDIO_ACTIVITY_LIVE_LIMIT,
   STUDIO_HISTORY_PAGE_SIZE,
   STUDIO_PIPELINE_LIMIT,
   STUDIO_PIPELINE_RECENT_RUNS,
@@ -104,6 +105,10 @@ export class StudioHistory {
     const source = this.source;
     return {
       activeRunCount: source.activeRunCount,
+      activeRootRuns: this.#roots
+        .slice(0, STUDIO_ACTIVITY_LIVE_LIMIT)
+        .filter((run) => run.subtreeIsRunning),
+      hasMoreActiveRootRuns: this.#roots[STUDIO_ACTIVITY_LIVE_LIMIT]?.subtreeIsRunning ?? false,
       completedRunCount: source.completedRunCount,
       failedRunCount: source.failedRunCount,
       generatedAtMs: source.generatedAtMs,
@@ -242,8 +247,9 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
       const latest = all.reduce((newest, run) =>
         run.startedAtMs > newest.startedAtMs ? run : newest
       );
-      const recent = (topLevel.length ? topLevel : nested)
-        .sort(newestFirst)
+      const runs = (topLevel.length ? topLevel : nested).sort(newestFirst);
+      const latestFinished = runs.find((run) => run.status !== "running");
+      const recent = runs
         .slice(0, STUDIO_PIPELINE_RECENT_RUNS)
         .map(({ runId, status }) => ({ runId, status }));
       return {
@@ -253,6 +259,10 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
         runningCount: all.filter((run) => run.status === "running").length,
         latestStartedAtMs: latest.startedAtMs,
         latestStatus: latest.status,
+        latestFinished: latestFinished && {
+          runId: latestFinished.runId,
+          status: latestFinished.status,
+        },
         recent,
       };
     })

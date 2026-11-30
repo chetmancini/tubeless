@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { RUN_MODEL_VERSION } from "../../core/pipeline.js";
 import type { PipelineRunStoreSnapshot, StoredPipelineRun } from "../../run-store/run-store.js";
 import { StudioHistory } from "./history.js";
+import { STUDIO_ACTIVITY_LIVE_LIMIT } from "../shared/limits.js";
 
 function run(runId: string, overrides: Partial<StoredPipelineRun> = {}): StoredPipelineRun {
   return {
@@ -126,4 +127,32 @@ it("leaves the old history intact when membership, parent links or start times c
     expect(history.update(snapshot(runs))).toBe(false);
     expect(history.workspace(0)).toEqual(before);
   }
+});
+
+it("limits active root runs independently of history scope, search, and pagination", () => {
+  const running = Array.from({ length: STUDIO_ACTIVITY_LIVE_LIMIT }, (_, index) =>
+    run(`running-${index}`, { status: "running", startedAtMs: index + 2 })
+  );
+  const root = run("root");
+  const child = run("child", { parentRunId: root.runId, status: "running" });
+  const history = new StudioHistory(snapshot([root, child, ...running]));
+  const filtered = history.workspace(0, "missing", 50, undefined, "other-pipeline");
+  expect(filtered.runs).toEqual([]);
+  expect(filtered.hasMoreActiveRootRuns).toBe(true);
+  expect(filtered.activeRootRuns.map((entry) => entry.runId)).toEqual(
+    running.map((entry) => entry.runId).reverse()
+  );
+  expect(
+    history.update(
+      snapshot([
+        root,
+        child,
+        ...running.map((entry) => ({ ...entry, status: "completed" as const })),
+      ])
+    )
+  ).toBe(true);
+  expect(history.workspace(1)).toMatchObject({
+    activeRootRuns: [{ runId: root.runId, status: "completed", subtreeIsRunning: true }],
+    hasMoreActiveRootRuns: false,
+  });
 });

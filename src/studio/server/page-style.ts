@@ -1,4 +1,5 @@
 import { progressWidthClass, STUDIO_PROGRESS_MAX_PERCENT } from "../shared/progress.js";
+import { STUDIO_ACTIVITY_STYLE } from "./activity-style.js";
 import { STUDIO_GRAPH_STYLE } from "./graph-style.js";
 
 const progressWidths = Array.from(
@@ -90,7 +91,7 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .danger-button:hover:not(:disabled) { background: var(--red-soft); }
     .danger-button svg { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .activity-overview { margin: 0 0 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
+    .activity-overview { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
     .activity-overview > div { min-width: 0; padding: 12px var(--panel-inset); }
     .activity-overview > div + div { border-left: 1px solid var(--line); }
     .activity-overview dt { color: var(--muted); font-size: 12px; }
@@ -440,7 +441,6 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
       .topbar:not(:has(.search)) { grid-template-columns: minmax(0, 1fr) auto; }
       .toolbar { justify-content: flex-end; }
       .search { flex: 1; width: auto; }
-      .activity-overview { margin-bottom: 16px; }
       .activity-overview > div { padding: 8px; }
       .activity-overview dd { font-size: 20px; }
       .log-line { padding-inline: 8px; }
@@ -459,6 +459,7 @@ export const PIPELINE_RUN_STUDIO_STYLE = String.raw`
     .view-toggle button { min-height: 28px; padding: 4px 8px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
     .view-toggle button[aria-pressed="true"] { border-color: var(--line); background: var(--paper); color: var(--ink); }
     ${STUDIO_GRAPH_STYLE}
+    ${STUDIO_ACTIVITY_STYLE}
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
     }

@@ -44,6 +44,8 @@ function clearedSnapshot(snapshot: StudioSnapshot): StudioSnapshot {
   return {
     ...snapshot,
     activeRunCount: 0,
+    activeRootRuns: [],
+    hasMoreActiveRootRuns: false,
     completedRunCount: 0,
     definitions: [],
     pipelines: [],

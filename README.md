@@ -16,7 +16,7 @@
 </p>
 <p align="center">
   <img src="docs/assets/terminal.gif" width="720" alt="Live terminal reporter for examples/live-tui.ts: a step tree with progress, nested details, and a logs pane."><br>
-  <img src="docs/assets/studio.png" width="720" alt="Tubeless Studio on a failed Peloton run, with the failing step selected and its logs and diagnostics beside the timeline.">
+  <img src="docs/assets/studio.png" width="720" alt="Tubeless Studio Activity overview showing a live run and three pipelines, with clickable recent outcomes and a failed run at the top of the board.">
 </p>
 
 Each step's output is the next step's typed input. `plan()` lists the steps that will run, and does not run them. A dry run still runs unmarked steps and skips a write marked `dryRun: "skip"`. The same file runs in your process or on Tubeless Cloud.

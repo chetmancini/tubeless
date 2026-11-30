@@ -1,6 +1,7 @@
 import { createRunHistoryIndex, summarizeRun } from "../../run-store/run-history.js";
 import type { StoredPipelineRun } from "../../run-store/run-store.js";
 import type { StudioSnapshot, StudioRunDetail } from "../shared/schema.js";
+import { STUDIO_ACTIVITY_LIVE_LIMIT } from "../shared/limits.js";
 import { summarizePipelines } from "./history.js";
 
 export function studioSnapshot(
@@ -8,8 +9,12 @@ export function studioSnapshot(
   selectedRunId?: string | null
 ): StudioSnapshot {
   const index = createRunHistoryIndex(runs);
+  const roots = index.roots.map((run) => summarizeRun(run, index));
+  const active = roots.filter((run) => run.subtreeIsRunning);
   return {
     activeRunCount: runs.filter((run) => run.status === "running").length,
+    activeRootRuns: active.slice(0, STUDIO_ACTIVITY_LIVE_LIMIT),
+    hasMoreActiveRootRuns: active.length > STUDIO_ACTIVITY_LIVE_LIMIT,
     completedRunCount: runs.filter((run) => run.status === "completed").length,
     failedRunCount: runs.filter((run) => run.status === "failed").length,
     definitions: [],
@@ -22,7 +27,7 @@ export function studioSnapshot(
     rootRunCount: index.roots.length,
     matchingRootCount: index.roots.length,
     offset: 0,
-    runs: index.roots.map((run) => summarizeRun(run, index)),
+    runs: roots,
     selectedRun:
       selectedRunId && index.runById(selectedRunId)
         ? summarizeRun(index.runById(selectedRunId)!, index)
