@@ -1,5 +1,6 @@
 import { digestCanonicalJson, isJsonObject } from "./canonical-json.js";
-import { decodeNodeCheckPlan, type NodeCheckPlan } from "./node-check-plan.js";
+import { decodeNodeCheckPlan, type NodeCheckPlan } from "./node-check/plan.js";
+import { isDigest } from "./node-check/data.js";
 
 /** Maximum UTF-8 size of the complete reproduction manifest. */
 export const REPRODUCTION_MANIFEST_MAX_BYTES = 64 * 1024;
@@ -29,7 +30,6 @@ export interface ReproductionManifest {
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const githubName = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_.-]{1,100}$/;
 const gitSha = /^[a-f0-9]{40}$/;
-const digest = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 const imageDigest = /^sha256:[a-f0-9]{64}$/;
 const version = /^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}(?:[-+][A-Za-z0-9.+-]{1,64})?$/;
 
@@ -42,6 +42,11 @@ function fields(value: unknown, keys: readonly string[], label: string): Record<
 function match(value: unknown, pattern: RegExp, label: string): string {
   if (typeof value !== "string" || !pattern.test(value))
     throw new TypeError(`Invalid reproduction manifest ${label}.`);
+  return value;
+}
+
+function readDigest(value: unknown, label: string): string {
+  if (!isDigest(value)) throw new TypeError(`Invalid reproduction manifest ${label}.`);
   return value;
 }
 
@@ -76,7 +81,7 @@ export async function decodeReproductionManifest(value: unknown): Promise<Reprod
   const nodeCheck = fields(manifest.nodeCheck, ["plan", "digest"], "nodeCheck");
   const plan = decodeNodeCheckPlan(nodeCheck.plan);
   if (!plan) throw new TypeError("Unsupported reproduction manifest Node check plan.");
-  const planDigest = match(nodeCheck.digest, digest, "plan digest");
+  const planDigest = readDigest(nodeCheck.digest, "plan digest");
   const runtime = fields(manifest.runtime, ["imageDigest", "node", "bun", "tubeless"], "runtime");
   const result: ReproductionManifest = {
     version: 1,
@@ -88,7 +93,7 @@ export async function decodeReproductionManifest(value: unknown): Promise<Reprod
     source: {
       commit: match(source.commit, gitSha, "source commit"),
       treeSha: match(source.treeSha, gitSha, "source tree SHA"),
-      lockfile: { path: "bun.lock", digest: match(lockfile.digest, digest, "lockfile digest") },
+      lockfile: { path: "bun.lock", digest: readDigest(lockfile.digest, "lockfile digest") },
     },
     nodeCheck: { plan, digest: planDigest },
     runtime: {

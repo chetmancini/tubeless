@@ -6,6 +6,7 @@ describe("pipeline planning", () => {
     const { step } = createSteps();
     let ran = false;
     const build = step("build", {
+      dryRun: "skip",
       run: () => {
         ran = true;
         return "built";

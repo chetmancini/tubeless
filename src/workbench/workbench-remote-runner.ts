@@ -257,11 +257,7 @@ async function executeClaim(options: {
   const heartbeat = maintainLease().catch((error: unknown) => {
     if (!keepAlive.signal.aborted) abandon(error);
   });
-  const {
-    exporter,
-    prepareCompletion,
-    send: sendBatch,
-  } = createRunnerAttempt({
+  const { exporter, prepareCompletion } = createRunnerAttempt({
     id: recoveryAttemptId ?? job.id,
     onFailure: abandon,
     async send(body) {
@@ -275,7 +271,7 @@ async function executeClaim(options: {
     },
   });
   try {
-    let terminalBatch: Uint8Array | undefined;
+    let deliverCompletion: (() => Promise<void>) | undefined;
     let result: string | null = null;
     try {
       if (remaining <= 0 || performance.now() - startedAt >= RUNNER_LEASE_MS)
@@ -349,15 +345,15 @@ async function executeClaim(options: {
           exporter,
           configurations: [entry.tracing],
         });
-        terminalBatch = prepareCompletion(completion, report);
+        deliverCompletion = await prepareCompletion(completion, report);
       }
     } catch (error) {
       await exporter.flush().catch(() => {});
       result = errorMessage(error).slice(0, 2_000);
     }
     if (keepAlive.signal.aborted) return;
-    if (terminalBatch) {
-      await sendBatch(terminalBatch);
+    if (deliverCompletion) {
+      await deliverCompletion();
     } else {
       const ack = await send("finish", JSON.stringify({ id: job.id, token, result }));
       if (ack.accepted !== true)

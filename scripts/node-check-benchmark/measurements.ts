@@ -9,6 +9,7 @@ import {
   type InferWireSchema,
   type WireSchema,
 } from "../../dist/tracing/wire-schema.js";
+import { isDigest } from "../../dist/utilities/node-check/data.js";
 
 export function nullable<T>(schema: WireSchema<T>): WireSchema<T | null> {
   return wireUnion([wireLiteral(null), schema]);
@@ -22,7 +23,9 @@ export function pattern(regex: RegExp) {
 
 export const identifier = pattern(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
 export const gitSha = pattern(/^[a-f0-9]{40}$/);
-export const digest = pattern(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/);
+export const digest = wireRefine(wireString(), (value, path) => {
+  if (!isDigest(value)) throw new Error(path + " has an invalid format");
+});
 export const imageDigest = pattern(/^sha256:[a-f0-9]{64}$/);
 export const version = pattern(/^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}(?:[-+][A-Za-z0-9.+-]{1,64})?$/);
 export const positiveInteger = wireNumber({ integer: true, minimum: 1 });

@@ -207,7 +207,7 @@ function decodeAny(options: unknown[], value: unknown, path: string, optional: W
       const decoded = decode(option, value, path, optional);
       matches.push(decoded);
     } catch {
-      // This union option did not match; try the next one.
+      continue;
     }
   }
   if (matches.length === 0) throw new Error(`${path} matches no allowed schema`);

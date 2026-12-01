@@ -1,10 +1,16 @@
-import { awaitWithAbort, throwIfAborted } from "../utilities/abort.js";
+import { throwIfAborted } from "../utilities/abort.js";
 import { cancelBody } from "../utilities/read-body.js";
+import { EventStreamError, readEventStream } from "./event-stream.js";
 import { MAX_RESPONSE_BYTES } from "./provider-limits.js";
 import { record } from "./provider-schema.js";
-import { utf8ByteLength } from "./provider-utf8.js";
 
 const MAX_EVENT_BYTES = MAX_RESPONSE_BYTES + 4096;
+const EVENT_ERRORS = {
+  "stream-size": "stream exceeds 16 MiB",
+  "event-size": "stream event exceeds 2 MiB",
+  "event-count": "stream has too many events",
+  utf8: "stream contains invalid UTF-8",
+} as const;
 
 export async function* readProviderEvents(
   response: Response,
@@ -18,88 +24,18 @@ export async function* readProviderEvents(
     cancelBody(response.body);
     throw new Error(`${provider} did not return an event stream`);
   }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  let data: string[] = [];
-  let eventBytes = 0;
-  let bytes = 0;
-  let events = 0;
-  let firstLine = true;
-  let afterCR = false;
-  let buffer = new Uint8Array(4096);
-  let length = 0;
-  const line = (): string | undefined => {
-    let value: string;
-    try {
-      value = decoder.decode(buffer.subarray(0, length));
-    } catch {
-      throw new Error(`${provider} stream contains invalid UTF-8`);
-    }
-    length = 0;
-    if (firstLine) value = value.replace(/^\uFEFF/, "");
-    firstLine = false;
-    if (value === "") {
-      eventBytes = 0;
-      if (!data.length) return;
-      if (++events > 65_536) throw new Error(`${provider} stream has too many events`);
-      const raw = data.join("\n");
-      data = [];
-      return raw;
-    }
-    eventBytes += utf8ByteLength(value);
-    if (eventBytes > MAX_EVENT_BYTES) throw new Error(`${provider} stream event exceeds 2 MiB`);
-    if (value.startsWith("data:")) data.push(value.slice(5).replace(/^ /, ""));
-  };
   try {
-    while (true) {
-      throwIfAborted(signal, `${provider} stream`);
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try {
-        chunk = await awaitWithAbort(reader.read(), signal, `${provider} stream`);
-      } catch {
-        throwIfAborted(signal, `${provider} stream`);
-        throw new Error(`${provider} stream interrupted`);
-      }
-      if (chunk.done) {
-        // SSE requires a closing blank line to dispatch an event.
-        if (length) {
-          try {
-            decoder.decode(buffer.subarray(0, length));
-          } catch {
-            throw new Error(`${provider} stream contains invalid UTF-8`);
-          }
-        }
-        break;
-      }
-      bytes += chunk.value.byteLength;
-      if (bytes > 16_777_216) throw new Error(`${provider} stream exceeds 16 MiB`);
-      for (const byte of chunk.value) {
-        if (afterCR && byte === 10) {
-          afterCR = false;
-          continue;
-        }
-        afterCR = byte === 13;
-        if (byte === 10 || byte === 13) {
-          const event = line();
-          if (event !== undefined) {
-            yield event;
-            throwIfAborted(signal, `${provider} stream`);
-          }
-          continue;
-        }
-        if (length + eventBytes >= MAX_EVENT_BYTES)
-          throw new Error(`${provider} stream event exceeds 2 MiB`);
-        if (length === buffer.length) {
-          const grown = new Uint8Array(Math.min(buffer.length * 2, MAX_EVENT_BYTES));
-          grown.set(buffer);
-          buffer = grown;
-        }
-        buffer[length++] = byte;
-      }
-    }
-  } finally {
-    cancelBody(reader);
-    reader.releaseLock();
+    yield* readEventStream(response.body, signal, {
+      maxStreamBytes: 16_777_216,
+      maxEventBytes: MAX_EVENT_BYTES,
+      maxEvents: 65_536,
+      fatalUtf8: true,
+    });
+  } catch (error) {
+    throwIfAborted(signal, `${provider} stream`);
+    const detail =
+      error instanceof EventStreamError ? EVENT_ERRORS[error.kind] : "stream interrupted";
+    throw new Error(`${provider} ${detail}`);
   }
 }
 

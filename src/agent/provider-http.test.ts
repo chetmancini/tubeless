@@ -139,7 +139,7 @@ describe("credential-bearing HTTP requests", () => {
         for (const path of ["/cross-origin", "/relative"]) {
           await expect(
             providerRequest("Fixture", "decision", endpoint.url + path, credentials, {}, signal())
-          ).rejects.toThrow(`Fixture decision failed (HTTP ${status})`);
+          ).rejects.toMatchObject({ message: `Fixture decision failed (HTTP ${status})` });
         }
         expect(forwarded).toBe(0);
       } finally {
@@ -294,12 +294,22 @@ describe("provider HTTP failure classification", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("reports a retryable rate limit with its Retry-After delay", async () => {
-    stub(429, { "retry-after": "2" });
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(new ReadableStream<Uint8Array>({ cancel }), {
+          status: 429,
+          headers: { "retry-after": "2" },
+        })
+      )
+    );
     const error = await failure(AbortSignal.timeout(2000));
     expect(error.message).toBe("Fixture decision failed (HTTP 429)");
     expect(error.status).toBe(429);
     expect(error.retryable).toBe(true);
     expect(error.retryAfterMs).toBe(2000);
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it("prefers retry-after-ms and ignores unusable Retry-After values", async () => {

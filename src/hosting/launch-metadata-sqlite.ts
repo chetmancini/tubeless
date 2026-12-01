@@ -5,12 +5,6 @@ import {
 } from "../studio/shared/launch-metadata.js";
 
 export function createSqliteLaunchMetadataStore(storage: SqliteStorage) {
-  storage.sql.exec(`CREATE TABLE IF NOT EXISTS tubeless_recovery_runs (
-    run_id TEXT PRIMARY KEY NOT NULL, launch_id TEXT NOT NULL
-  )`);
-  storage.sql.exec(
-    "CREATE INDEX IF NOT EXISTS tubeless_recovery_runs_launch ON tubeless_recovery_runs(launch_id)"
-  );
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS tubeless_launch_metadata (
     launch_id TEXT PRIMARY KEY NOT NULL,
     metadata_json TEXT NOT NULL
@@ -59,7 +53,6 @@ export function createSqliteLaunchMetadataStore(storage: SqliteStorage) {
     /** Caller must refuse active launches and clear events in the same transaction. */
     clear(): void {
       storage.sql.exec("DELETE FROM tubeless_launch_metadata");
-      storage.sql.exec("DELETE FROM tubeless_recovery_runs");
     },
   };
 }

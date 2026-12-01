@@ -3,7 +3,7 @@ import {
   decodeNodeCheckFileRequest,
   digestNodeCheckFileRequest,
   NODE_CHECK_FILE_LIMITS,
-} from "../node-check-plan.js";
+} from "./files.js";
 
 const selection = { version: 1, stepId: "test", mode: "selected" } as const;
 

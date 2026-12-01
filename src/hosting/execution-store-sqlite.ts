@@ -7,19 +7,13 @@ import {
 } from "./execution-status.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 import type { RunJob } from "./run-contract.js";
+import { TRUSTED_LAUNCHES } from "./execution/launch-ownership.js";
 
 type ExecutionAction =
   | { readonly launchId: string; readonly kind: "dispatch"; readonly job: RunJob }
   | { readonly launchId: string; readonly kind: "cancel" };
 
 type ExecutionOutcome = Exclude<HostedExecutionState, "queued" | "running">;
-
-export const TRUSTED_LAUNCHES = `WITH trusted_launches AS (
-  SELECT launch.* FROM tubeless_launches AS launch
-  WHERE NOT EXISTS (
-    SELECT 1 FROM tubeless_attempts AS attempt WHERE attempt.launch_id = launch.launch_id
-  )
-)`;
 
 // The watchdog starts at the recorded root start, or at first delivery for
 // pinned launches that haven't recorded a root. Unoffered work can stay queued.
@@ -65,6 +59,24 @@ export class SqliteExecutionStore {
     }
     storage.sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_executions_wake_idx
       ON tubeless_executions(wake_at_ms, launch_id) WHERE wake_at_ms IS NOT NULL`);
+    storage.sql.exec(`CREATE TABLE IF NOT EXISTS tubeless_recovery_runs (
+      run_id TEXT PRIMARY KEY NOT NULL, launch_id TEXT NOT NULL
+    )`);
+    storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS tubeless_recovery_runs_launch ON tubeless_recovery_runs(launch_id)"
+    );
+  }
+
+  recordRecoveryRun(launchId: string, runId: string): void {
+    this.storage.sql.exec(
+      "INSERT INTO tubeless_recovery_runs (run_id, launch_id) VALUES (?, ?)",
+      runId,
+      launchId
+    );
+  }
+
+  clearRecoveryRuns(): void {
+    this.storage.sql.exec("DELETE FROM tubeless_recovery_runs");
   }
 
   enqueue(job: RunJob, nowMs: number): void {

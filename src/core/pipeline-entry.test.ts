@@ -109,6 +109,10 @@ describe("module runtime boundaries", () => {
       expect(moduleName(file)).toBe("utilities");
       expect(externalSpecifiers(file), relative(dist, file)).toEqual([]);
     }
+    for (const file of reachableFiles(["utilities/reproduction-manifest.js"])) {
+      const name = relative(dist, file).split(sep).join("/");
+      expect(name).not.toMatch(/^utilities\/node-check\/(files|partition-)/);
+    }
   });
   it("keeps the optional Node recipe outside core and within its execution adapters", () => {
     for (const file of reachableFiles(["check/node-check.js"])) {
@@ -253,6 +257,7 @@ describe("module runtime boundaries", () => {
         "core/pipeline-diagnostics.js",
         "core/pipeline-step-metadata.js",
         "core/pipeline-validation.js",
+        "tracing/tracing-constants.js",
         "utilities/abort.js",
         "utilities/tubeless-error.js",
       ],
@@ -265,7 +270,7 @@ describe("module runtime boundaries", () => {
         );
       }
     }
-    for (const name of readdirSync(resolve(dist, "core"))) {
+    for (const name of readdirSync(resolve(dist, "core"), { recursive: true, encoding: "utf8" })) {
       if (!name.endsWith(".js") || name === "lifecycle.js") continue;
       expect(
         dependencies(resolve(dist, "core", name)),

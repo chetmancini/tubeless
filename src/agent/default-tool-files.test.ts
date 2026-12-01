@@ -186,39 +186,37 @@ describe("workspace search and listing", () => {
 
   it("bounds concurrent file reads and retains traversal order after out-of-order completion", async () => {
     const context = await workspace();
-    const names = Array.from({ length: 9 }, (_, index) => `file-${index}`);
-    await Promise.all(names.map((name) => fs.writeFile(join(context.cwd, name), "needle")));
-    const gate = defer();
-    const started = defer();
+    const paths = Array.from({ length: 9 }, (_, index) => join(context.cwd, `file-${index}`));
+    await Promise.all(paths.map((path) => fs.writeFile(path, "needle")));
+    const firstWave = new Map(paths.slice(0, 4).map((path) => [path, defer()]));
     let active = 0;
     let peak = 0;
     const completed: string[] = [];
     vi.mocked(fs.open).mockImplementation(async (...args) => {
       const file = await actualFs.open(...args);
+      const path = String(args[0]);
       active++;
       peak = Math.max(peak, active);
       const close = file.close.bind(file);
       vi.spyOn(file, "close").mockImplementation(async () => {
         await close();
         active--;
-        completed.push(String(args[0]));
-        if (completed.length === 3) started.resolve();
+        completed.push(path);
       });
-      if (args[0] === join(context.cwd, names[0])) await gate.promise;
+      await firstWave.get(path)?.promise;
       return file;
     });
     const searching = searchTool({ query: "needle" }, context);
+    let result: Awaited<typeof searching>;
     try {
-      await started.promise;
-      expect(peak).toBe(4);
-      expect(completed).not.toContain(join(context.cwd, names[0]));
+      await vi.waitFor(() => expect(active).toBeGreaterThanOrEqual(firstWave.size));
+      for (const path of paths.slice(1, 4)) firstWave.get(path)!.resolve();
+      await vi.waitFor(() => expect(completed.slice().sort()).toEqual(paths.slice(1, 4)));
     } finally {
-      gate.resolve();
+      for (const gate of firstWave.values()) gate.resolve();
+      result = await searching;
     }
-    const result = await searching;
-    expect(result.matches.map(({ path }) => path)).toEqual(
-      names.map((name) => join(context.cwd, name))
-    );
+    expect(result.matches.map(({ path }) => path)).toEqual(paths);
     expect(peak).toBe(4);
     expect(active).toBe(0);
   });
@@ -305,7 +303,6 @@ describe("workspace search and listing", () => {
         join(context.cwd, "c-after"),
       ]);
       expect(result.skippedFiles).toBe(1);
-      // An explicitly requested file must still report its failure.
       await expect(
         searchTool({ query: "needle", path: "b-unavailable" }, context)
       ).rejects.toMatchObject({ code });

@@ -12,8 +12,6 @@ import { abortableSleep } from "../utilities/abort.js";
 import { errorResponse } from "../studio/server/http.js";
 import { serveHostedExecutionRequest, type HostedExecutionApi } from "../hosting/execution/http.js";
 
-export { isExecutionPath } from "../hosting/execution/http.js";
-
 const PAGES_PER_RESPONSE = 12;
 
 /** Connect the authenticated execution routes to Cloudflare's event stream. */

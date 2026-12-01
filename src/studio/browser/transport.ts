@@ -1,5 +1,5 @@
 import type { StoredPipelineDefinition } from "../../run-store/run-store.js";
-import type { PipelinePlan, PipelineRunControls } from "../../core/pipeline.js";
+import type { PipelinePlan } from "../../core/pipeline.js";
 import type {
   PipelineRunStudioCommand,
   PipelineRunStudioLaunchRequest,
@@ -26,6 +26,7 @@ import {
   type StudioDefinitionRuns,
   type StudioCapabilities,
   type StudioClearResult,
+  type StudioPlanInput,
 } from "../shared/schema.js";
 import {
   studioResourcePath,
@@ -81,7 +82,7 @@ export interface StudioApi {
     offset?: number
   ): Promise<StudioDefinitionRuns>;
   launch(commandId: string, values: PipelineRunStudioLaunchRequest["values"]): Promise<string>;
-  previewPlan(commandId: string, input: PipelineRunControls): Promise<PipelinePlan>;
+  previewPlan(commandId: string, input: StudioPlanInput): Promise<PipelinePlan>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -141,6 +142,17 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
     if (!response.ok) throw responseError(payload, failure, response.status);
     return payload;
   };
+  async function readOptionalResult<T>(
+    response: Response,
+    schema: WireSchema<T>,
+    endpoint: string,
+    failure: string
+  ): Promise<T | null> {
+    const payload = await readJson(response);
+    if (response.status === 404) return null;
+    if (!response.ok) throw responseError(payload, failure, response.status);
+    return decodeResponse(schema, payload, endpoint);
+  }
   return {
     subscribeAccessDenied(listener) {
       listeners.add(listener);
@@ -194,10 +206,12 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       const response = await request(studioResourcePath(STUDIO_API_PATH.runs, runId), {
         cache: "no-store",
       });
-      const payload = await readJson(response);
-      if (response.status === 404) return null;
-      if (!response.ok) throw responseError(payload, "Run detail request failed.", response.status);
-      return decodeResponse(studioRunDetailSchema, payload, "run detail");
+      return readOptionalResult(
+        response,
+        studioRunDetailSchema,
+        "run detail",
+        "Run detail request failed."
+      );
     },
     async loadChildRuns(runId, page) {
       const response = await request(
@@ -206,10 +220,12 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
           page,
         { cache: "no-store" }
       );
-      const payload = await readJson(response);
-      if (response.status === 404) return null;
-      if (!response.ok) throw responseError(payload, "Child runs request failed.", response.status);
-      return decodeResponse(studioChildRunsSchema, payload, "child runs");
+      return readOptionalResult(
+        response,
+        studioChildRunsSchema,
+        "child runs",
+        "Child runs request failed."
+      );
     },
     async loadTranscript(runId, requestedAfterSequence, signal) {
       const afterSequence = requestedAfterSequence ?? 0;

@@ -114,7 +114,7 @@ function outputDescriptor(schema: StandardSchemaV1): Readonly<Record<string, unk
     if (descriptor !== null && typeof descriptor === "object" && !Array.isArray(descriptor))
       return ownState(descriptor as Record<string, unknown>);
   } catch {
-    // Descriptor conversion is best effort; fall back to no descriptor.
+    return undefined;
   }
   return undefined;
 }

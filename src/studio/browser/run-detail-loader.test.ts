@@ -110,7 +110,7 @@ describe("RunDetailLoader", () => {
     child.instance.update(summary());
     sibling.instance.update(summary("sibling"));
     await settle();
-    expect(child.accept).toHaveBeenLastCalledWith(null);
+    expect(child.accept).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(50);
     expect(child.accept).toHaveBeenLastCalledWith(detail());
     expect(sibling.accept).toHaveBeenCalledTimes(1);

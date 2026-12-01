@@ -4,7 +4,6 @@ import type { RunJob } from "../run-contract.js";
 import { executeHostedRun } from "../run.js";
 import { BatchingTraceExporter } from "../trace-batching.js";
 import { createHostedCollectorClient } from "./client.js";
-import { COLLECTOR_BATCH_EVENTS } from "./protocol.js";
 import { MAX_TIMEOUT_DELAY_MS, throwIfAborted } from "../../utilities/abort.js";
 
 export interface CollectorRunJob extends RunJob {
@@ -57,15 +56,11 @@ export async function runCollectorJob(options: {
     );
     if (parsed.kind !== "values") throw new Error("Invalid pipeline command values.");
     const batches = new BatchingTraceExporter(
-      async (_sequence, events) => {
+      async (events) => {
         if (!(await client.append(events)).accepted)
           throw new Error("Collector closed the attempt.");
       },
-      {
-        maxEvents: COLLECTOR_BATCH_EVENTS,
-        maxDelayMs: 250,
-        onFailure: (error) => controller.abort(error),
-      }
+      (error) => controller.abort(error)
     );
     const { history } = await executeHostedRun({
       job,

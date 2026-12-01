@@ -12,7 +12,7 @@ export function cancelBody(body: { cancel(): Promise<void> } | null): void {
   void body?.cancel().catch(() => {});
 }
 
-async function* readBodyChunks(
+export async function* readBodyChunks(
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal
 ): AsyncGenerator<Uint8Array> {

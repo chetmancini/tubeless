@@ -1,3 +1,10 @@
+import {
+  providerCallInput,
+  providerDecision,
+  type FINISH_TOOL,
+  type TOOL_INPUT_FIELD,
+  type ProviderCall,
+} from "./provider-tools.js";
 import { record, strictParameter } from "./provider-schema.js";
 
 export const COMPACTION_BETA = "compact-2026-09-04";
@@ -114,7 +121,7 @@ function strictSubset(schema: unknown): unknown {
 export function anthropicTool(
   name: string,
   description: string,
-  field: "input" | "result",
+  field: typeof TOOL_INPUT_FIELD | typeof FINISH_TOOL.field,
   schema: Readonly<Record<string, unknown>>,
   strict: boolean
 ) {
@@ -160,22 +167,18 @@ export function anthropicMessage(body: unknown) {
 }
 
 export function anthropicDecision(content: readonly Record<string, unknown>[]) {
-  const calls: { id: string; tool: string; input: unknown }[] = [];
+  const calls: ProviderCall[] = [];
   for (const block of content) {
     if (block.type !== "tool_use") continue;
     if (typeof block.id !== "string" || typeof block.name !== "string" || !record(block.input))
       throw new Error("Invalid Anthropic tool call");
-    const key = block.name === "_finish" ? "result" : "input";
-    if (Object.keys(block.input).length !== 1 || !Object.hasOwn(block.input, key))
-      throw new Error(`Anthropic tool arguments require exactly one ${key} field`);
-    calls.push({ id: block.id, tool: block.name, input: block.input[key] });
+    calls.push({
+      id: block.id,
+      tool: block.name,
+      input: providerCallInput("Anthropic tool", block.name, block.input),
+    });
   }
-  if (calls.length === 0) return null;
-  if (calls.some((call) => call.tool === "_finish")) {
-    if (calls.length !== 1) throw new Error("Anthropic must finish without other calls");
-    return { kind: "finish", result: calls[0].input };
-  }
-  return { kind: "continue", calls };
+  return providerDecision("Anthropic", calls);
 }
 
 /** Whether a message list carries a compaction block, which requires the beta header. */

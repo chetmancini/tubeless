@@ -1,4 +1,4 @@
-import { PipelineExecutionError } from "./pipeline-execution-error.js";
+import { PipelineExecutionError, runValueOrThrow } from "./pipeline-execution-error.js";
 import {
   defaultPipelineContext,
   executePlannedRun,
@@ -229,11 +229,7 @@ export function definePipeline<
     controls: PipelineRunControls<TStepId, TTargetId> = {},
     context: Partial<PipelineContext> = defaultPipelineContext()
   ): Promise<TPipelineResult> {
-    const result = await run(options, controls, context);
-    if (result.status !== "completed") {
-      throw new PipelineExecutionError(result);
-    }
-    return result.value!;
+    return runValueOrThrow(await run(options, controls, context));
   }
 
   const pipeline = {

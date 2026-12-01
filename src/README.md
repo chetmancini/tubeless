@@ -154,7 +154,8 @@ Only boundaries that are not obvious from names are listed.
 
 ### Tracing
 
-- `tracing-constants.ts` owns output-source vocabulary and its derived type.
+- `tracing-constants.ts` owns shared output-source, progress, and error vocabulary
+  and the limits enforced by trace producers and decoders.
   `tracing-schema.ts` owns the shared decoder used by trace and stored-run schemas.
   Keep provenance fields on that contract instead of repeating literal unions.
 
@@ -164,9 +165,10 @@ Only boundaries that are not obvious from names are listed.
   one turn pipeline. `model-agent.ts` owns `defineAgent`; `agent-session.ts` owns
   `createAgentSession`. `chat-session.ts` is a versioned-symbol bridge so the workbench
   can start default task/answer sessions from separately installed copies.
-- `execution-scope.ts` owns ancestor budgets and leaf admission; `invocation.ts`,
-  `checkpoint-session.ts`, `checkpoint-format.ts` and `checkpoint-calls.ts` own
-  recovery. Callers cannot mutate the journal. Storage and codecs are separate
+- `execution-scope.ts` owns ancestor budgets and leaf admission. `decision.ts` owns
+  prepared calls and their checkpoint conversion. `invocation.ts`,
+  `checkpoint-session.ts`, and `checkpoint-format.ts` own recovery.
+  Callers cannot mutate the journal. Storage and codecs are separate
   contracts; traces stay best-effort and independent of recovery.
 - `agent-values.ts` owns the identity and replay validators shared by live
   decisions, tool registration and checkpoint decoding.
@@ -177,7 +179,8 @@ Only boundaries that are not obvious from names are listed.
   application-owned with no storage or trace dependency; entering a child agent
   resets capture unless it opts in.
 - Providers (`openai.ts`, `anthropic.ts`) share `provider-*.ts` helpers for bounded
-  HTTP, SSE, schema and byte budgets. `agent-errors.ts` stays independent of state
+  HTTP, decisions, schemas, and byte budgets. `event-stream.ts` owns SSE framing
+  for providers and MCP. `agent-errors.ts` stays independent of state
   hashing so provider imports need no Node modules.
 - `mcp.ts` adapts MCP servers into ordinary `defineTool` capabilities; the agent
   runtime has no MCP concepts. Transports consume pure wire contracts from
@@ -204,7 +207,8 @@ Only boundaries that are not obvious from names are listed.
 - Hosting composes CLI command adapters, project, Studio and storage contracts for
   deployment targets. Targets own dispatch deduplication, recovery scheduling,
   drivers and event-store schema initialization.
-- `run.ts` owns execution admission, ordered batching and deadlines; `run-coordinator.ts`
+- `run.ts` owns execution admission and deadlines. `trace-batching.ts` owns limits and
+  ordered batching for hosted trace delivery. `run-coordinator.ts`
   owns launch validation and acknowledgements through a `HostedRunDriver`.
   `launch-admission.ts` owns idempotent submission policy; the SQLite adapters
   commit history and launch mutations in one transaction. `launch-metadata*.ts` owns
@@ -253,6 +257,9 @@ Only boundaries that are not obvious from names are listed.
   runtime entrypoints. `workbench/collector/` supervises collector workers.
   `workbench/agent/` holds the REPL, provider resolution and
   prompt/session sequencing over `createAgentSession`.
+- `workbench/remote/transport.ts` owns authentication selection and HTTP request policy
+  for self-hosted Studio operations. Catalog, discovery, status, and follow decode
+  their own responses.
 - Studio launcher and launch sessions receive a trace exporter. The local launch
   session owns the admission acknowledgement and exposes its exporter to the
   tracing configuration. Stop admission, drain executions, then close storage.

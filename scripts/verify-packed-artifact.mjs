@@ -13,6 +13,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { packedTarballFilename, resolveNpm } from "./resolve-npm.mjs";
+import { NODE_CHECK_TOOLCHAIN } from "../dist/utilities/node-check/data.js";
 
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
 if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 18)) {
@@ -467,9 +468,9 @@ try {
   assertPackedLauncher(installedPackage, tubelessBin, consumerRoot);
   assertPackedExecutable(tubelessBin, installedPackage, consumerRoot);
   assertPackedInit(tubelessBin, consumerRoot);
-  if (process.platform !== "win32" && nodeMajor === 24) {
+  if (process.platform !== "win32" && String(nodeMajor) === NODE_CHECK_TOOLCHAIN.node) {
     const fixtures = ["packed-reproduction.mjs"];
-    if (run("bun", ["--version"], consumerRoot).trim() === "1.4.4")
+    if (run("bun", ["--version"], consumerRoot).trim() === NODE_CHECK_TOOLCHAIN.bun)
       fixtures.push("packed-node-check-files.mjs", "packed-node-check-partitions.mjs");
     for (const fixture of fixtures)
       process.stdout.write(

@@ -2,26 +2,18 @@ import { STUDIO_API_PATH } from "../../studio/shared/api-paths.js";
 import { parseStudioPayload, studioCommandsSchema } from "../../studio/shared/schema.js";
 import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
 import { terminalSafeText } from "../workbench-shared.js";
-import { railwayHeaders, workerHeaders } from "./access.js";
-import type { RemoteProcessContext } from "./process.js";
-import type { RailwayRemote, WorkerRemote } from "./profiles.js";
+import {
+  connectStudioTransport,
+  type StudioRemote,
+  type StudioRemoteContext,
+} from "./transport.js";
 
 const MAX_CATALOG_BYTES = 4 * 1024 * 1024;
-type CatalogContext = RemoteProcessContext & { fetch?: typeof fetch };
 
-async function readCatalog(destination: RailwayRemote | WorkerRemote, context: CatalogContext) {
-  const { host, provider } = destination;
-  const headers =
-    provider === "railway"
-      ? railwayHeaders(host, context)
-      : await workerHeaders(host, context, destination.access);
-  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(15_000)]);
-  const response = await (context.fetch ?? fetch)(host + STUDIO_API_PATH.commands, {
-    headers,
-    signal,
-    credentials: "omit",
-    redirect: "manual",
-  });
+async function readCatalog(destination: StudioRemote, context: StudioRemoteContext) {
+  const { provider } = destination;
+  const transport = await connectStudioTransport(destination, context);
+  const { response, signal } = await transport.request(STUDIO_API_PATH.commands);
   const { status } = response;
   if (status === 401 || status === 403 || (status >= 300 && status < 400)) {
     cancelBody(response.body);
@@ -55,7 +47,7 @@ async function readCatalog(destination: RailwayRemote | WorkerRemote, context: C
   return catalog;
 }
 
-export async function connectRailway(host: string, context: CatalogContext) {
+export async function connectRailway(host: string, context: StudioRemoteContext) {
   const destination = { provider: "railway", host } as const;
   const catalog = await readCatalog(destination, context);
   return {
@@ -66,9 +58,9 @@ export async function connectRailway(host: string, context: CatalogContext) {
 }
 
 export async function listRemotePipelines(
-  destination: RailwayRemote | WorkerRemote,
+  destination: StudioRemote,
   json: boolean | undefined,
-  context: CatalogContext
+  context: StudioRemoteContext
 ): Promise<void> {
   const catalog = await readCatalog(destination, context);
   const { stdout } = context.io;

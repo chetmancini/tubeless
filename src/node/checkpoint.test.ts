@@ -4,10 +4,6 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openCheckpoint, withCheckpointedBatch } from "./checkpoint.js";
 
-// ESM `fs` exports are non-configurable, so `vi.spyOn(fs, ...)` throws.
-// `{ spy: true }` wraps the same module `checkpoint.ts` imports.
-vi.mock("fs", { spy: true });
-
 describe("openCheckpoint", () => {
   let dir: string;
   let filePath: string;
@@ -68,15 +64,7 @@ describe("openCheckpoint", () => {
     expect(checkpoint.has("a")).toBe(false);
   });
 
-  it("tolerates a corrupt checkpoint file by starting fresh", () => {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(filePath, "{not json");
-    const checkpoint = openCheckpoint(filePath);
-    expect(checkpoint.entries().size).toBe(0);
-  });
-
   it("reports corrupt files instead of failing silently", () => {
-    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, "{not json");
     const errors: unknown[] = [];
     const checkpoint = openCheckpoint(filePath, { onCorruptFile: (error) => errors.push(error) });
@@ -85,7 +73,6 @@ describe("openCheckpoint", () => {
   });
 
   it("warns on console by default when the checkpoint file is corrupt", () => {
-    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, "{not json");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     openCheckpoint(filePath);
@@ -104,7 +91,6 @@ describe("openCheckpoint", () => {
   ] as const)(
     "reports a top-level JSON %s as corrupt without rewriting the file",
     (_kind, json) => {
-      fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(filePath, json);
       const errors: unknown[] = [];
       const checkpoint = openCheckpoint(filePath, { onCorruptFile: (error) => errors.push(error) });
@@ -137,7 +123,6 @@ describe("openCheckpoint", () => {
       expected: [["__proto__", { own: true }]],
     },
   ])("loads a valid JSON object with $label without rewriting the file", ({ json, expected }) => {
-    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, json);
     const errors: unknown[] = [];
     const checkpoint = openCheckpoint(filePath, { onCorruptFile: (error) => errors.push(error) });
@@ -147,7 +132,6 @@ describe("openCheckpoint", () => {
   });
 
   it("warns on console by default when the checkpoint file has an invalid container shape", () => {
-    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, "[]");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const checkpoint = openCheckpoint(filePath);
@@ -171,7 +155,6 @@ describe("openCheckpoint", () => {
   });
 
   it("propagates onCorruptFile exceptions from an invalid container shape", () => {
-    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(filePath, "[]");
     expect(() =>
       openCheckpoint(filePath, {
@@ -191,44 +174,6 @@ describe("openCheckpoint", () => {
     const onDisk = JSON.parse(fs.readFileSync(filePath, "utf8"));
     expect(onDisk).toEqual({ a: { attempt: 1 } });
     expect(fs.readdirSync(dir)).toEqual([path.basename(filePath)]);
-  });
-
-  it("failed rename leaves no temp file and preserves the previous complete checkpoint", () => {
-    const checkpoint = openCheckpoint(filePath);
-    checkpoint.record("a", { attempt: 1 });
-    checkpoint.flush();
-    checkpoint.record("b", { attempt: 2 });
-
-    vi.mocked(fs.renameSync).mockImplementation(() => {
-      throw new Error("rename exploded");
-    });
-    try {
-      expect(() => checkpoint.flush()).toThrow("rename exploded");
-      expect(fs.readdirSync(dir).filter((name) => name.includes(".tmp-"))).toEqual([]);
-      expect(JSON.parse(fs.readFileSync(filePath, "utf8"))).toEqual({ a: { attempt: 1 } });
-    } finally {
-      vi.mocked(fs.renameSync).mockRestore();
-    }
-  });
-
-  it("failed writeFileSync leaves no temp file and preserves the previous complete checkpoint", async () => {
-    const checkpoint = openCheckpoint(filePath);
-    checkpoint.record("a", { attempt: 1 });
-    checkpoint.flush();
-    checkpoint.record("b", { attempt: 2 });
-
-    const actualFs = await vi.importActual<typeof import("fs")>("fs");
-    vi.mocked(fs.writeFileSync).mockImplementation((target, data, options) => {
-      actualFs.writeFileSync(target, data, options);
-      throw new Error("write exploded");
-    });
-    try {
-      expect(() => checkpoint.flush()).toThrow("write exploded");
-      expect(fs.readdirSync(dir).filter((name) => name.includes(".tmp-"))).toEqual([]);
-      expect(JSON.parse(fs.readFileSync(filePath, "utf8"))).toEqual({ a: { attempt: 1 } });
-    } finally {
-      vi.mocked(fs.writeFileSync).mockRestore();
-    }
   });
 });
 

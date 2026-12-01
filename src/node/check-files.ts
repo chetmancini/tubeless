@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open, realpath, mkdir, unlink } from "node:fs/promises";
 import { relative, resolve, isAbsolute, dirname } from "node:path";
 import { CHECK_REPORT_LIMITS, type CheckReportResult } from "../utilities/check-report.js";
-import { isNodeCheckReportPath } from "../utilities/node-check-plan.js";
+import { isNodeCheckReportPath } from "../utilities/node-check/data.js";
 
 const contained = (root: string, file: string): boolean => {
   const path = relative(root, file).replaceAll("\\", "/");
@@ -12,11 +12,11 @@ const contained = (root: string, file: string): boolean => {
 /** Removes old output before execution. Symlinks and non-directories are rejected. */
 export async function prepareCheckReport(root: string, path: string): Promise<void> {
   if (!isNodeCheckReportPath(path)) throw new TypeError("Invalid report path.");
-  const directory = resolve(root, ".tubeless-reports");
+  const file = resolve(root, path);
+  const directory = dirname(file);
   await mkdir(directory, { recursive: true });
   if (!(await lstat(directory)).isDirectory())
     throw new Error("Report directory must be a real directory.");
-  const file = resolve(root, path);
   try {
     const stat = await lstat(file);
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Report must be a regular file.");

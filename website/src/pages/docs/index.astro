@@ -1,7 +1,7 @@
 ---
 import Doc from "../../layouts/Doc.astro";
 import { DOC_NAV } from "../../lib/docs";
-import { href } from "../../lib/paths";
+import { docPath, href } from "../../lib/paths";
 
 const human = DOC_NAV.filter((item) =>
   ["getting-started", "recipes", "concepts", "cli", "studio", "comparison"].includes(item.slug)
@@ -24,7 +24,7 @@ const agents = DOC_NAV.filter((item) =>
   <h2>Usage</h2>
   <div class="agent-grid">
     {human.map((item) => (
-      <a href={href(`docs/${item.slug}`)}>
+      <a href={href(docPath(item.slug))}>
         <h3>{item.label}</h3>
         <p>{item.blurb}</p>
       </a>
@@ -38,7 +38,7 @@ const agents = DOC_NAV.filter((item) =>
       <p>Installable skills, Markdown guides, and examples for coding agents.</p>
     </a>
     {agents.map((item) => (
-      <a href={href(`docs/${item.slug}`)}>
+      <a href={href(docPath(item.slug))}>
         <h3>{item.label}</h3>
         <p>{item.blurb}</p>
       </a>
@@ -52,7 +52,7 @@ const agents = DOC_NAV.filter((item) =>
       <p>Library and CLI documentation, the Studio guide, and downloadable references.</p>
     </a>
     {deep.map((item) => (
-      <a href={href(`docs/${item.slug}`)}>
+      <a href={href(docPath(item.slug))}>
         <h3>{item.label}</h3>
         <p>{item.blurb}</p>
       </a>

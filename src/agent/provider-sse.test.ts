@@ -33,14 +33,15 @@ describe("provider SSE boundaries", () => {
     await expect(collect(response(body))).rejects.toThrow(error);
   });
 
-  it.each(["secret-not-json", "[]", "null"])(
-    "rejects invalid JSON events without exposing their content: %s",
-    (data) => {
-      expect(() => parseProviderEvent(data, "Fixture")).toThrow(
-        /Fixture stream contains (invalid JSON|an invalid event)/
-      );
-    }
-  );
+  it.each([
+    ["secret-not-json", "invalid JSON"],
+    ["[]", "an invalid event"],
+    ["null", "an invalid event"],
+  ])("rejects invalid JSON events without exposing their content: %s", (data, detail) => {
+    expect(() => parseProviderEvent(data, "Fixture")).toThrow(
+      new Error(`Fixture stream contains ${detail}`)
+    );
+  });
 
   it("limits total bytes even when keepalives contain no JSON", async () => {
     const block = new TextEncoder().encode(": " + "x".repeat(100_000) + "\n\n");
@@ -106,6 +107,6 @@ describe("provider SSE boundaries", () => {
     });
     await expect(
       collect(new Response(body, { headers: { "content-type": "text/event-stream" } }))
-    ).rejects.toThrow("Fixture stream interrupted");
+    ).rejects.toMatchObject({ message: "Fixture stream interrupted" });
   });
 });

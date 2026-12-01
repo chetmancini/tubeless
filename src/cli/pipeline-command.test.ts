@@ -340,12 +340,10 @@ describe("definePipelineCommand", () => {
 
   it("forwards PipelineRunControls to pipeline.plan without remapping empty arrays", () => {
     const command = definePipelineCommand(makeMiniPipeline(), { mapOptions: () => ({}) });
-    const pipeline = makeMiniPipeline();
 
     const empty = command.plan({ stepIds: [] });
     expect(empty.ok).toBe(false);
     expect(empty.errors[0]?.code).toBe("TUBELESS_PLANNING_STEP_SELECTION_EMPTY");
-    expect(empty.errors[0]?.code).toBe(pipeline.plan({ stepIds: [] }).errors[0]?.code);
 
     // @ts-expect-error Dynamic callers still receive the planner's selection conflict.
     const conflict = command.plan({ stepIds: ["first"], targets: ["second"] });

@@ -1,5 +1,6 @@
 import { indexChildRunPages } from "../../shared/children.js";
-import { StepRow, duration } from "./steps.js";
+import { StepRow } from "./steps.js";
+import { duration } from "../format.js";
 import { RunGraph } from "../graph/graph.js";
 import { ErrorDiagnostics, RunLogs } from "./debugging.js";
 import { Drawer, StepInspector } from "../graph/inspector.js";

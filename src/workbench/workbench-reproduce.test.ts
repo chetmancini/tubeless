@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -99,6 +107,7 @@ it.runIf(process.platform !== "win32" && process.versions.node.startsWith("24.")
 
     const fetchLog = join(root, "fetch.log");
     const bunProbes = join(root, "bun-probes.log");
+    const bunInstallLog = join(root, "bun-install.log");
     const marker = randomUUID();
     const isolated =
       'test -z "${TUBELESS_TOKEN}${CF_ACCESS_CLIENT_SECRET}${CLOUDFLARE_API_TOKEN}${NODE_OPTIONS}" || exit 19';
@@ -128,7 +137,11 @@ esac`
     printf '%s\\n' ${shellWord(version)}
     exit 0
     ;;
-  install) test ! -e .git && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 18 ;;
+  install)
+    test ! -e .git && ! git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 18
+    ${shellWord(bunPath)} "$@" >${shellWord(bunInstallLog)} 2>&1
+    exit $?
+    ;;
 esac
 exec ${shellWord(bunPath)} "$@"`
       );
@@ -153,6 +166,12 @@ exec ${shellWord(bunPath)} "$@"`
     expect(output.stderr, output.stdout).toBe("");
     expect(output.code, output.stdout).toBe(exit.execution);
     const reproduced = JSON.parse(output.stdout);
+    const installOutput = existsSync(bunInstallLog) ? readFileSync(bunInstallLog, "utf8") : "";
+    expect(reproduced.execution.commands, installOutput).toMatchObject([
+      { id: "install", process: { status: "exited", exitCode: 0 } },
+      { id: "types", process: { status: "exited", exitCode: 0 } },
+      { id: "test", process: { status: "exited", exitCode: 1 } },
+    ]);
     expect(reproduced).toMatchObject({
       original: { source: manifest.source, runtime: manifest.runtime },
       local: { node: process.versions.node, bun: requiredBun },
@@ -185,9 +204,6 @@ exec ${shellWord(bunPath)} "$@"`
         ],
       },
     });
-    expect(
-      reproduced.execution.commands.filter(({ id }: { id: string }) => id === "test")
-    ).toHaveLength(1);
     expect(readFileSync(bunProbes, "utf8")).toBe("probe\n");
     expect(readFileSync(fetchLog, "utf8").trim().split("\n").slice(-2)).toEqual([
       remote,

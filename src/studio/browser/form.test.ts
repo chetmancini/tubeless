@@ -94,8 +94,10 @@ describe("Studio form serialization", () => {
       parameter("dryRun", { group: "execution", type: "boolean" }),
       parameter("targets", { group: "execution", multiple: true, choices: ["publish", "verify"] }),
       parameter("stepIds", { group: "execution", multiple: true }),
+      parameter("continueOnError", { group: "execution", type: "boolean" }),
+      parameter("extra", { group: "execution", multiple: true }),
     ];
-    const values = [["ignored"], [true], ["publish", "verify"], []] as const;
+    const values = [["ignored"], [true], ["publish", "verify"], [], [true], ["ignored"]] as const;
     expect(serializePlanInput(command(parameters), form(values))).toEqual({
       dryRun: true,
       targets: ["publish", "verify"],

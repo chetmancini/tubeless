@@ -1,5 +1,10 @@
 import { isAbortError } from "../utilities/abort.js";
 import { brandTubelessError } from "../utilities/tubeless-error.js";
+import {
+  PIPELINE_CAUSE_DEPTH_LIMIT,
+  PIPELINE_FAN_OUT_FAILURE_LIMIT,
+  PIPELINE_FAN_OUT_TEXT_LIMIT,
+} from "../tracing/tracing-constants.js";
 import { formatPipelineError } from "./pipeline-diagnostics.js";
 import { PIPELINE_FINALIZE_STEP_ID } from "./pipeline-step-metadata.js";
 import type {
@@ -34,15 +39,18 @@ export class PipelineChildError extends Error {
     if (fanOut) {
       const { failures, failureCount, schedulerError } = fanOut;
       this.fanOut = {
-        failures: failures.slice(0, 32).map(({ error, key, index, cancelled }) => ({
-          index,
-          key: key.slice(0, 1024),
-          keyTruncated: key.length > 1024,
-          cancelled,
-          error: fanOutCause(error),
-        })),
+        failures: failures
+          .slice(0, PIPELINE_FAN_OUT_FAILURE_LIMIT)
+          .map(({ error, key, index, cancelled }) => ({
+            index,
+            key: key.slice(0, PIPELINE_FAN_OUT_TEXT_LIMIT),
+            keyTruncated: key.length > PIPELINE_FAN_OUT_TEXT_LIMIT,
+            cancelled,
+            error: fanOutCause(error),
+          })),
         failureCount,
-        omittedFailureCount: failureCount - Math.min(failures.length, 32),
+        omittedFailureCount:
+          failureCount - Math.min(failures.length, PIPELINE_FAN_OUT_FAILURE_LIMIT),
       };
       if (schedulerError !== undefined) this.fanOut.schedulerError = fanOutCause(schedulerError);
       // Retain leaf exceptions for classification, not every child's full run and outputs.
@@ -136,7 +144,10 @@ export class PipelineExecutionError extends Error {
   }
 }
 
-const MAX_PIPELINE_CAUSE_DEPTH = 8;
+export function runValueOrThrow<TResult>(result: PipelineRun<TResult>): TResult {
+  if (result.status !== "completed") throw new PipelineExecutionError(result);
+  return result.value!;
+}
 
 function readErrorField(value: object, field: "cause" | "code" | "message" | "name"): unknown {
   try {
@@ -159,7 +170,7 @@ function normalizePipelineCause(
   seen: WeakSet<object>,
   depth = 0
 ): PipelineErrorCause {
-  if (depth >= MAX_PIPELINE_CAUSE_DEPTH) {
+  if (depth >= PIPELINE_CAUSE_DEPTH_LIMIT) {
     return { message: "Cause chain truncated" };
   }
   if (typeof value !== "object" || value === null) {
@@ -187,9 +198,11 @@ export function fanOutCause(error: unknown): PipelineErrorCause {
   const cause = normalizePipelineCause(error, new WeakSet<object>());
   let current: PipelineErrorCause | undefined = cause;
   while (current) {
-    current.message = current.message.slice(0, 1024);
-    if (current.name) current.name = current.name.slice(0, 1024);
-    if (current.sourceCode) current.sourceCode = current.sourceCode.slice(0, 1024);
+    current.message = current.message.slice(0, PIPELINE_FAN_OUT_TEXT_LIMIT);
+    if (current.name) current.name = current.name.slice(0, PIPELINE_FAN_OUT_TEXT_LIMIT);
+    if (current.sourceCode) {
+      current.sourceCode = current.sourceCode.slice(0, PIPELINE_FAN_OUT_TEXT_LIMIT);
+    }
     current = current.cause;
   }
   return cause;

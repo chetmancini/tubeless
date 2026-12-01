@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { DOC_NAV } from "../lib/docs";
+import { markdownDocIndex } from "../lib/docs";
 import { PACKAGE } from "../lib/package";
 import { GITHUB_BLOB, absUrl } from "../lib/paths";
 
@@ -36,7 +36,7 @@ This static site provides explicit Markdown URLs; Accept negotiation is not avai
 - [Use cases](${absUrl("use-cases.md")}): CI/CD, ML flows, LLM workflows, data pipelines, and operational workflows, with example workflows and runnable code.
 - [Brand assets](${absUrl("brand.md")}): Download the Tubeless wordmark and app icon as SVG files.
 - [Developer resources](${absUrl("developers.md")}): Package docs, CLI reference, Studio guide, and machine-readable resources.
-${DOC_NAV.map(({ slug, label, blurb }) => `- [${label}](${absUrl(`docs/${slug}.md`)}): ${blurb}`).join("\n")}
+${markdownDocIndex()}
 
 ## Agent instructions
 

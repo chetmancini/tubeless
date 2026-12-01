@@ -72,9 +72,6 @@ export function compilePipeline<
   });
   return Object.freeze({
     definition: snapshot,
-    // Invoke ordinary finalizers on the author's definition so method-style
-    // implementations keep `this`. Required finalizers compile the same input
-    // and context contract with stable required ids.
     // SAFETY: supplied finalizers preserve their signature; definePipeline checks
     // that an omitted finalizer can use the last step's output as its result.
     finalize: compiledFinalize as Finalizer,

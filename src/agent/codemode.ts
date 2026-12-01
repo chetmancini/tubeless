@@ -208,7 +208,7 @@ export function compileCodemodeTool(
         return { ok: false, code: "CODEMODE_INVALID_CALL", message: message.slice(0, 4096) };
       }
       await scope.admitNestedCall(signal);
-      const result = await executePreparedToolCall(
+      const { outcome } = await executePreparedToolCall(
         prepared,
         nested,
         {
@@ -226,7 +226,7 @@ export function compileCodemodeTool(
           hooks: createSingleChildProgress(prepared.plan, context.reportProgress),
         }
       );
-      return result.ok ? { ok: true, value: result.value } : { ok: false, ...result.error };
+      return outcome.ok ? { ok: true, value: outcome.value } : { ok: false, ...outcome.error };
     };
     const outcome = await runCodemodeScript(executor ?? (await nodeExecutor()), {
       code,

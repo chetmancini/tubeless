@@ -21,6 +21,11 @@ import {
   type WireSchema,
 } from "./wire-schema.js";
 import {
+  PIPELINE_CAUSE_DEPTH_LIMIT,
+  PIPELINE_ERROR_CODES,
+  PIPELINE_FAN_OUT_FAILURE_LIMIT,
+  PIPELINE_FAN_OUT_TEXT_LIMIT,
+  PIPELINE_PROGRESS_STATUSES,
   PIPELINE_TRACE_DETAIL_BYTE_LIMIT,
   PIPELINE_TRACE_LIST_LIMIT,
   PIPELINE_TRACE_STRING_LIMIT,
@@ -28,49 +33,6 @@ import {
   PIPELINE_STEP_OUTPUT_SOURCES,
   STEP_CACHE_POLICIES,
 } from "./tracing-constants.js";
-
-export const PIPELINE_ERROR_CODES = [
-  "TUBELESS_CHILD_FAILED",
-  "TUBELESS_DEFINITION_CACHE_INVALID",
-  "TUBELESS_DEFINITION_DEPENDENCY_CONTRADICTORY",
-  "TUBELESS_DEFINITION_DEPENDENCY_CYCLE",
-  "TUBELESS_DEFINITION_DEPENDENCY_DUPLICATE",
-  "TUBELESS_DEFINITION_DEPENDENCY_NOT_IN_STEPS",
-  "TUBELESS_DEFINITION_DEPENDENCY_SELF_REFERENCE",
-  "TUBELESS_DEFINITION_FINALIZER_STEP_NOT_IN_STEPS",
-  "TUBELESS_DEFINITION_IMPLEMENTATION_VERSION_INVALID",
-  "TUBELESS_DEFINITION_OPTIONS_SCHEMA_CONFLICT",
-  "TUBELESS_DEFINITION_PIPELINE_DESCRIPTION_BLANK",
-  "TUBELESS_DEFINITION_PIPELINE_ID_BLANK",
-  "TUBELESS_DEFINITION_PIPELINE_NAME_BLANK",
-  "TUBELESS_DEFINITION_STEP_CACHE_INVALID",
-  "TUBELESS_DEFINITION_STEP_ID_BLANK",
-  "TUBELESS_DEFINITION_STEP_ID_RESERVED",
-  "TUBELESS_DEFINITION_STEP_IDS_DUPLICATE",
-  "TUBELESS_DEFINITION_STEP_NAME_BLANK",
-  "TUBELESS_DEFINITION_TARGET_FINALIZER_MISMATCH",
-  "TUBELESS_DEFINITION_TARGET_NOT_IN_STEPS",
-  "TUBELESS_DEFINITION_TARGETS_DUPLICATE",
-  "TUBELESS_FINALIZATION_CANCELLED",
-  "TUBELESS_FINALIZATION_FAILED",
-  "TUBELESS_FINAL_RESULT_VALIDATION_FAILED",
-  "TUBELESS_OPTIONS_VALIDATION_FAILED",
-  "TUBELESS_PLANNING_SELECTION_CONFLICT",
-  "TUBELESS_PLANNING_STEP_SELECTION_DUPLICATE",
-  "TUBELESS_PLANNING_STEP_SELECTION_EMPTY",
-  "TUBELESS_PLANNING_STEP_UNKNOWN",
-  "TUBELESS_PLANNING_TARGET_SELECTION_DUPLICATE",
-  "TUBELESS_PLANNING_TARGET_SELECTION_EMPTY",
-  "TUBELESS_PLANNING_TARGET_UNDECLARED",
-  "TUBELESS_PLANNING_TARGET_UNKNOWN",
-  "TUBELESS_RUN_CANCELLED",
-  "TUBELESS_RUN_CONCURRENCY_INVALID",
-  "TUBELESS_RUN_CACHE_INVALID",
-  "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-  "TUBELESS_STEP_OUTPUT_OBSERVATION_FAILED",
-  "TUBELESS_STEP_OUTPUT_VALIDATION_FAILED",
-  "TUBELESS_STEP_FAILED",
-] as const;
 
 export const PIPELINE_ERROR_KINDS = [
   "cancellation",
@@ -98,15 +60,6 @@ export const PIPELINE_STEP_SKIP_REASONS = [
   "policy",
   "unmet-dependency",
 ] as const;
-const PIPELINE_PROGRESS_STATUSES = [
-  "cancelled",
-  "completed",
-  "failed",
-  "pending",
-  "running",
-  "skipped",
-] as const;
-
 const openString = wireString({ allowEmpty: true });
 const requiredString = wireString();
 const boundedString = wireString({ allowEmpty: true, maxLength: PIPELINE_TRACE_STRING_LIMIT });
@@ -134,7 +87,7 @@ function decodeCause(
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${path} must be an object`);
   }
-  if ((!fanOut && depth >= 16) || (fanOut && depth > 8)) {
+  if ((!fanOut && depth >= 16) || (fanOut && depth > PIPELINE_CAUSE_DEPTH_LIMIT)) {
     throw new Error(
       fanOut ? "error.fanOut cause exceeds its depth limit" : "error.cause exceeds 16 levels"
     );
@@ -154,10 +107,10 @@ function decodeCause(
   if (
     fanOut &&
     [cause.message, cause.name, cause.sourceCode].some(
-      (item) => item !== undefined && item.length > 1024
+      (item) => item !== undefined && item.length > PIPELINE_FAN_OUT_TEXT_LIMIT
     )
   ) {
-    throw new Error("error.fanOut cause strings exceed 1024 code units");
+    throw new Error(`error.fanOut cause strings exceed ${PIPELINE_FAN_OUT_TEXT_LIMIT} code units`);
   }
   if (source.cause !== undefined) {
     cause.cause = decodeCause(source.cause, path, depth + 1, fanOut);
@@ -237,14 +190,17 @@ const fanOutFailureSchema = wireObject({
   cancelled: wireBoolean(),
   error: fanOutCauseSchema,
   index: nonnegativeInteger,
-  key: wireString({ allowEmpty: true, maxLength: 1024 }),
+  key: wireString({ allowEmpty: true, maxLength: PIPELINE_FAN_OUT_TEXT_LIMIT }),
   keyTruncated: wireBoolean(),
 });
 
 const fanOutSchema = wireRefine(
   wireObject({
     failureCount: nonnegativeInteger,
-    failures: wireArray(fanOutFailureSchema, { maxItems: 32, noun: "entries" }),
+    failures: wireArray(fanOutFailureSchema, {
+      maxItems: PIPELINE_FAN_OUT_FAILURE_LIMIT,
+      noun: "entries",
+    }),
     omittedFailureCount: nonnegativeInteger,
     schedulerError: wireOptional(fanOutCauseSchema),
   }),

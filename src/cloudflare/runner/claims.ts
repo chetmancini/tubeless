@@ -6,39 +6,13 @@ import {
   RUNNER_DRAIN_MS,
   type RunnerClaim,
   type RunnerJob,
-  type RunnerStageInput,
   type RunnerJournalOperation,
 } from "../../hosting/runner-protocol.js";
-import { sha256Hex } from "../../utilities/sha256.js";
 import type { StudioIngest } from "../../hosting/run-contract.js";
 import type { DurableStorageLike } from "../cloudflare-storage.js";
-
-type ClaimedJob =
-  | Omit<Extract<RunnerJob, { kind: "root" }>, "run">
-  | (Omit<Extract<RunnerJob, { kind: "stage" }>, "stage"> & {
-      stage: Omit<RunnerStageInput, "input" | "controls"> & { dryRun: boolean };
-    });
-
-type QueueRow = {
-  job: ClaimedJob | RunnerJob;
-  recoveryAttemptId?: string;
-  deadlineAtMs: number;
-  cancelled: boolean;
-};
+import { claimedJob, digestRunnerLease, readRunnerLease } from "./lease.js";
 
 const lost = { active: false } as const;
-export const digestRunnerLease = (token: string) => sha256Hex(new TextEncoder().encode(token));
-function claimedJob(job: RunnerJob): ClaimedJob {
-  if (job.kind === "root") {
-    const { run: _run, ...identity } = job;
-    return identity;
-  }
-  const {
-    stage: { input: _input, controls, ...parent },
-    ...identity
-  } = job;
-  return { ...identity, stage: { ...parent, dryRun: controls.dryRun === true } };
-}
 
 /** Authorize each journal operation with the current runner lease in the same transaction. */
 export class CloudflareRunnerClaims {
@@ -211,23 +185,11 @@ export class CloudflareRunnerClaims {
       .toArray()[0];
   }
 
-  active(row: Record<string, unknown> | undefined): QueueRow | undefined {
-    if (!row || row.job_json === null || Number(row.lease_until_ms) <= this.deps.now())
-      return undefined;
-    return {
-      job: JSON.parse(String(row.job_json)) as QueueRow["job"],
-      recoveryAttemptId:
-        typeof row.recovery_attempt_id === "string" ? row.recovery_attempt_id : undefined,
-      cancelled: row.cancelled === 1,
-      deadlineAtMs: Number(row.deadline_at_ms),
-    };
-  }
-
   async journal(id: string, token: string, deploymentId: string, message: RunnerJournalOperation) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transactionSync(() => {
-      const row = this.active(this.lease(id, leaseDigest, deploymentId));
-      if (!row?.recoveryAttemptId) return { accepted: false };
+      const row = readRunnerLease(this.lease(id, leaseDigest, deploymentId), this.deps.now());
+      if (row.kind !== "active" || !row.recoveryAttemptId) return { accepted: false };
       const { operation, path, value } = message;
       if (operation === "complete") {
         this.#journal.complete(path, value);
@@ -251,8 +213,8 @@ export class CloudflareRunnerClaims {
   async heartbeat(id: string, token: string, deploymentId: string) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transaction(async () => {
-      const row = this.active(this.lease(id, leaseDigest, deploymentId));
-      if (!row) return lost;
+      const row = readRunnerLease(this.lease(id, leaseDigest, deploymentId), this.deps.now());
+      if (row.kind !== "active") return lost;
       const leaseUntil = Math.min(
         this.deps.now() + RUNNER_LEASE_MS,
         row.deadlineAtMs + RUNNER_DRAIN_MS

@@ -2,6 +2,7 @@ import { decodeJournalValue, encodeJournalValue } from "./journal-value.js";
 import { sha256Hex } from "../utilities/sha256.js";
 import { encodePlainJson } from "../utilities/plain-json.js";
 
+import { executionJournalPrefix } from "../core/journal/path.js";
 import { isAuthoredPipelineId, RUN_MODEL_VERSION } from "../core/pipeline-ids.js";
 import type {
   PipelineChildRunControls,
@@ -336,12 +337,11 @@ export function decodeRunnerJournalOperation(
   message: Record<string, unknown>
 ): RunnerJournalOperation {
   const { path, operation, data, boundary, intentId } = message;
+  const prefix = executionJournalPrefix(launchId);
   if (
     !Array.isArray(path) ||
-    path.length < 4 ||
-    path[0] !== "v1" ||
-    path[1] !== "execution" ||
-    path[2] !== launchId ||
+    path.length <= prefix.length ||
+    !prefix.every((part, index) => part === path[index]) ||
     !path.every((part) => typeof part === "string") ||
     typeof data !== "string"
   )

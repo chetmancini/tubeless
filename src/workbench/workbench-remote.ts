@@ -75,27 +75,32 @@ export async function runRemote(
         const directory = remoteDirectory(env);
         const context = { io: commandIo, env, execute: dependencies.execute };
         const usage = renderWorkbenchUsage(SPEC, operation);
-        if (operation === "pipelines") {
-          if (args.length !== 1 || args[0] !== "list")
-            return writeUsageError(commandIo, "Use remote pipelines list.", usage);
+        const runConnected = async (run: (signal: AbortSignal) => Promise<number>) => {
           const managed = manageCliSignal(commandIo.signal);
           try {
-            const destination = await resolveDestination(directory, values);
-            if (destination.provider === "tubeless-cloud")
-              return writeUsageError(commandIo, "Select a Cloudflare or Railway remote.", usage);
-            const { listRemotePipelines } = await import("./remote/catalog.js");
-            await listRemotePipelines(destination, values.json, {
-              ...context,
-              signal: managed.signal,
-              fetch: dependencies.fetch,
-            });
-            return 0;
+            return await run(managed.signal);
           } catch (error) {
             commandIo.stderr.write(`${terminalSafeText(errorMessage(error))}\n`);
             return managed.signal.aborted ? 7 : 2;
           } finally {
             managed.cleanup();
           }
+        };
+        if (operation === "pipelines") {
+          if (args.length !== 1 || args[0] !== "list")
+            return writeUsageError(commandIo, "Use remote pipelines list.", usage);
+          return runConnected(async (signal) => {
+            const destination = await resolveDestination(directory, values);
+            if (destination.provider === "tubeless-cloud")
+              return writeUsageError(commandIo, "Select a Cloudflare or Railway remote.", usage);
+            const { listRemotePipelines } = await import("./remote/catalog.js");
+            await listRemotePipelines(destination, values.json, {
+              ...context,
+              signal,
+              fetch: dependencies.fetch,
+            });
+            return 0;
+          });
         }
         if (operation === "connect" || operation === "create" || operation === "list") {
           if (args.length > (operation === "connect" ? 1 : 0))
@@ -106,21 +111,15 @@ export async function runRemote(
                 : `remote ${operation} takes no positional arguments.`,
               usage
             );
-          const managed = manageCliSignal(commandIo.signal);
-          try {
+          return runConnected(async (signal) => {
             const { setupRemote } = await import("./remote/setup.js");
-            return await setupRemote(operation, args[0], values, {
+            return setupRemote(operation, args[0], values, {
               ...context,
-              signal: managed.signal,
+              signal,
               directory,
               dependencies,
             });
-          } catch (error) {
-            commandIo.stderr.write(`${terminalSafeText(errorMessage(error))}\n`);
-            return managed.signal.aborted ? 7 : 2;
-          } finally {
-            managed.cleanup();
-          }
+          });
         }
 
         let request: RemoteExecution;

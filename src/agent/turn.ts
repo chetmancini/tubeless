@@ -11,8 +11,13 @@ import { throwIfAborted } from "../utilities/abort.js";
 import { runConcurrentPartial } from "../utilities/batch.js";
 import { limit } from "./agent-errors.js";
 import { ownState } from "./agent-state.js";
-import { decisionEnvelope, prepareCalls, type PreparedCall } from "./decision.js";
-import { restoreCalls, saveCalls } from "./checkpoint-calls.js";
+import {
+  decisionEnvelope,
+  prepareCalls,
+  restoreCalls,
+  saveCalls,
+  type PreparedCall,
+} from "./decision.js";
 import type {
   AgentDecisionContext,
   AgentLimits,
@@ -66,7 +71,7 @@ export function createAgentTurn<
       if (saved?.phase === "calls")
         return {
           kind: "continue",
-          calls: restoreCalls(saved.decision.calls, registry, scope, turn, context),
+          calls: restoreCalls(saved.decision.calls, registry, context, turn),
           state: ownState(saved.decision.state) as AgentState<State>,
         };
       await scope.beginDecision(context.signal);
@@ -179,11 +184,6 @@ export function createAgentTurn<
               [AGENT_TRACE_ATTRIBUTES.parentAttemptId]: context.attemptId,
             };
             context.reportAttempt(1, attributes);
-            const complete = async (outcome: CallOutcome, label?: string) => {
-              await journal?.completeCall(scope.agentKey, call.id, outcome);
-              if (outcome.ok) progress.complete(call.id, label);
-              return outcome;
-            };
             const admission = await journal?.startCall(scope.agentKey, call.id, call.tool.replay);
             if (admission?.kind === "outcome") {
               if (admission.reused)
@@ -211,20 +211,12 @@ export function createAgentTurn<
               },
               { stepId: calls.id, hooks: progress.plan(call.id, call.plan) }
             );
-            if (result.ok) {
-              progress.childCompleted(call.id);
-              return await complete(
-                { id: call.id, tool: call.tool.name, ok: true, value: result.value },
-                result.label
-              );
-            }
-            progress.fail(call.id, result.failure, false);
-            return await complete({
-              id: call.id,
-              tool: call.tool.name,
-              ok: false,
-              error: result.error,
-            });
+            const { outcome } = result;
+            if ("label" in result) progress.childCompleted(call.id);
+            await journal?.completeCall(scope.agentKey, call.id, outcome);
+            if ("failure" in result) progress.fail(call.id, result.failure, false);
+            else progress.complete(call.id, result.label);
+            return outcome;
           } catch (error) {
             const cancelled = isPipelineCancellation(error, context);
             progress.fail(

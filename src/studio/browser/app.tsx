@@ -1,8 +1,8 @@
-import { shortId } from "./components/steps.js";
+import { shortId } from "./format.js";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type StudioApi, type StudioSnapshot, createStudioApi } from "./transport.js";
-import { MUTATION_VISIBILITY_DELAY_MS, StudioDataController } from "./data-controller.js";
+import { StudioDataController } from "./data-controller.js";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import { commandDescription, errorMessage } from "./components/common.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
@@ -283,7 +283,7 @@ function StudioApp({ api }: { api: StudioApi }) {
     try {
       await api.cancelRun(runId);
       showToast("Run cancelled · " + shortId(runId));
-      dataController.invalidate({ delayMs: MUTATION_VISIBILITY_DELAY_MS });
+      dataController.cancellationAccepted();
     } catch (caught) {
       showToast(errorMessage(caught));
     } finally {
@@ -578,7 +578,7 @@ function StudioApp({ api }: { api: StudioApi }) {
             if (dataController.getState().accessDenied) return;
             setClearHistoryOpen(false);
             showToast("Cleared " + eventCount + " recorded event" + (eventCount === 1 ? "" : "s"));
-            dataController.invalidate({ resetHistory: true });
+            dataController.historyCleared();
           }}
         />
       )}

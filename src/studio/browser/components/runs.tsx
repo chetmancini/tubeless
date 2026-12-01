@@ -1,7 +1,8 @@
 import { STUDIO_HISTORY_PAGE_SIZE } from "../../shared/limits.js";
 import type { StudioRunDetail } from "../../shared/schema.js";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
-import { Status, duration, shortId } from "./steps.js";
+import { Status } from "./steps.js";
+import { duration, shortId } from "../format.js";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import type { StoredPipelineRun } from "../../../run-store/run-store.js";

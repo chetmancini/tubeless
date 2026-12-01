@@ -11,12 +11,15 @@ import {
   STUDIO_GUARD_VALUE,
 } from "../shared/api-paths.js";
 import {
-  isPipelineRunStudioParameter,
   parseStudioLaunchRequest,
-  parseStudioPlanInput,
   type PipelineRunStudioCommand,
   type PipelineRunStudioLauncher,
 } from "../shared/protocol.js";
+import {
+  parseStudioPayload,
+  parseStudioPlanInput,
+  studioParameterSchema,
+} from "../shared/schema.js";
 import {
   PipelineRunStudioEventState,
   PipelineRunStudioHistoryBusyError,
@@ -58,7 +61,9 @@ export function createStudioApiHandler(
         "Studio commands require non-empty id and name values plus parameter metadata."
       );
     }
-    if (!command.parameters.every(isPipelineRunStudioParameter)) {
+    if (
+      !command.parameters.every((parameter) => parseStudioPayload(studioParameterSchema, parameter))
+    ) {
       throw new Error(`Studio command ${JSON.stringify(command.id)} has invalid parameters.`);
     }
     if (commandById.has(command.id)) {

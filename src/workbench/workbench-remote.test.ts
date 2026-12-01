@@ -154,16 +154,20 @@ it("reports a cancellation request separately from terminal cancellation", async
   expect(JSON.parse(output[1])).toMatchObject({ state: "cancelled" });
 });
 
-it("refuses redirects without exposing the Access credential", async () => {
+it("refuses redirects even if discarding their body never settles", async () => {
   const { io, output, errors } = capture();
-  const fetch = vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { location: "https://other.example" } })
-    );
+  const cancel = vi.fn(() => new Promise<void>(() => {}));
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+    new Response(new ReadableStream({ cancel }), {
+      status: 302,
+      headers: { location: "https://other.example" },
+    })
+  );
   expect(await runRemote(["status", "admitted", "--host", HOST], io, { fetch, env })).toBe(2);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][1]?.redirect).toBe("manual");
+  expect(fetch.mock.calls[0][1]?.credentials).toBe("omit");
+  expect(cancel).toHaveBeenCalledOnce();
   expect(output).toEqual([]);
   expect(errors.join("")).toContain("Check the host and Access Service Auth policy");
   expect(errors.join("")).not.toContain(env.CF_ACCESS_CLIENT_SECRET);

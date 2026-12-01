@@ -77,7 +77,8 @@ export function createCommand<const TSchema extends CliParamsSchema, TResult = v
     input: "argv" | "structured"
   ): CliParseResult<TSchema> {
     const values: Record<string, ResolvedParamValue> = { resume: false };
-    for (const { key, param } of parameters.entries) {
+    for (const entry of parameters.entries) {
+      const { key, param } = entry;
       const raw = readValue(key);
       const envValue = raw === undefined && param.env ? context.env?.[param.env] : undefined;
       const resolutionSource =
@@ -89,7 +90,13 @@ export function createCommand<const TSchema extends CliParamsSchema, TResult = v
             ? "env"
             : "default";
       Object.defineProperty(values, key, {
-        value: resolveParam(key, param, raw ?? envValue, context.cwd, errors, resolutionSource),
+        value: resolveParam(
+          entry,
+          raw === undefined ? envValue : raw,
+          context.cwd,
+          errors,
+          resolutionSource
+        ),
         enumerable: true,
         configurable: true,
         writable: true,

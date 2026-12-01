@@ -6,6 +6,7 @@ import {
   pipelineTool,
   createMemoryAgentCheckpointStore,
   plainAgentCheckpointCodec,
+  ToolError,
 } from "./agent.js";
 import type { AgentCheckpointStore } from "./checkpoint-types.js";
 import type { Checkpoint, SavedAgent } from "./checkpoint-format.js";
@@ -123,6 +124,47 @@ it.each([false, true])(
     expect(handler).toHaveBeenCalledTimes(1);
   }
 );
+
+it("reports one failed tool call when its recoverable outcome cannot be saved", async () => {
+  const storage = interruptWrite(createMemoryAgentCheckpointStore(), (snapshot) =>
+    agents(snapshot).some((agent) =>
+      agent.decision?.calls.some((call) => call.status === "completed")
+    )
+  );
+  const work = defineTool({
+    description: "Recoverable handler failure",
+    inputSchema: emptyInput,
+    outputSchema: numberSchema,
+    run() {
+      throw new ToolError("TOOL_UNAVAILABLE", "The tool is unavailable");
+    },
+  });
+  const agent = defineAgentLoop({
+    id: "failed-outcome-write",
+    implementationVersion: "1",
+    inputSchema: emptyInput,
+    resultSchema: numberSchema,
+    initialState: () => null,
+    durability: { store: storage, key: "job" },
+    tools: { work },
+    decide: () => ({ kind: "continue", calls: [{ id: "work", tool: "work", input: {} }] }),
+  });
+  const progress: string[] = [];
+  const run = await agent.run({}, undefined, {
+    hooks: {
+      onStepProgress: ({ progress: snapshot }) => {
+        progress.push(
+          snapshot.message ?? "",
+          ...(snapshot.details ?? []).map(({ label }) => label ?? "")
+        );
+      },
+    },
+  });
+  expect(run.status).toBe("failed");
+  expect(run.errors[0].message).toContain("simulated storage interruption");
+  expect(progress).toContain("0/1 tool calls · 1 failed");
+  expect(progress).not.toContain("0/1 tool calls · 2 failed");
+});
 
 it("replays interrupted safe calls and preserves committed outcomes in decision order", async () => {
   const storage = createMemoryAgentCheckpointStore();

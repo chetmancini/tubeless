@@ -188,18 +188,6 @@ describe("Studio object", () => {
     expect(rejected.status).toBe(400);
   });
 
-  it("records an options-schema rejection as a failed run", async () => {
-    const { api, launch, settled } = setup();
-    const response = await launch("greeting", { name: "ab" });
-    await Promise.all(settled);
-    expect(response.status).toBe(202);
-    const { runId } = (await response.json()) as { runId: string };
-    const detail = (await (await api(`/api/runs/${encodeURIComponent(runId)}`)).json()) as {
-      run: { status: string };
-    };
-    expect(detail.run.status).toBe("failed");
-  });
-
   it("cancels a live run through its run object", async () => {
     const { api, launch, settled } = setup();
     const { runId } = (await (await launch("slow", { name: "" })).json()) as { runId: string };

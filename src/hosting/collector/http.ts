@@ -1,3 +1,8 @@
+import {
+  ATTEMPT_BATCH_BYTE_LIMIT,
+  HostedInputError,
+  decodeHostedJson,
+} from "../attempt/protocol.js";
 import type { CollectorAuthorization, HostedCollectorStore } from "./store.js";
 import { verifyCollectorCredential } from "./credentials.js";
 import { HostedAttemptConflict, isAttemptId } from "../attempt/store.js";
@@ -5,15 +10,12 @@ import { jsonResponse } from "../../utilities/http-response.js";
 import { BodyLimitError, cancelBody, readBoundedBody } from "../../utilities/read-body.js";
 import { awaitWithAbort } from "../../utilities/abort.js";
 import {
-  COLLECTOR_BATCH_BYTES,
   COLLECTOR_CLAIM_BYTES,
   COLLECTOR_CONTROL_BYTES,
   COLLECTOR_FAILURE_BYTES,
   CollectorAuthorityError,
-  CollectorInputError,
   claimSchema,
   controlSchema,
-  decodeCollectorJson,
   parseCollectorToken,
 } from "./protocol.js";
 
@@ -35,7 +37,7 @@ export function createHostedCollector(options: {
       admit: {
         limit: COLLECTOR_CLAIM_BYTES,
         async handle(body, authority, workerId) {
-          const claim = decodeCollectorJson(body, claimSchema);
+          const claim = decodeHostedJson(body, claimSchema);
           if (claim.attemptId !== authority.attemptId) throw new CollectorAuthorityError();
           return jsonResponse({
             admitted: await options.store.claimCollectorAttempt(
@@ -49,7 +51,7 @@ export function createHostedCollector(options: {
       control: {
         limit: COLLECTOR_CONTROL_BYTES,
         async handle(body, authority, workerId) {
-          const control = decodeCollectorJson(body, controlSchema);
+          const control = decodeHostedJson(body, controlSchema);
           if (control.attemptId !== authority.attemptId) throw new CollectorAuthorityError();
           return jsonResponse({
             cancelRequested: await options.store.collectorCancellationRequested(
@@ -60,7 +62,7 @@ export function createHostedCollector(options: {
         },
       },
       batches: {
-        limit: COLLECTOR_BATCH_BYTES,
+        limit: ATTEMPT_BATCH_BYTE_LIMIT,
         async handle(body, authority, workerId) {
           const ack = await options.store.acceptCollectorBatch(authority, workerId, body);
           return ack.accepted ? jsonResponse(ack) : error(410, "attempt_closed");
@@ -90,9 +92,9 @@ export function createHostedCollector(options: {
         try {
           launchId = decodeURIComponent(route[1]);
         } catch {
-          throw new CollectorInputError();
+          throw new HostedInputError();
         }
-        if (!isAttemptId(launchId)) throw new CollectorInputError();
+        if (!isAttemptId(launchId)) throw new HostedInputError();
         const authorization = request.headers.get("authorization");
         const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
         const parsedToken = parseCollectorToken(token);
@@ -104,7 +106,7 @@ export function createHostedCollector(options: {
           throw new CollectorAuthorityError();
         if (request.method !== "POST") return error(405, "method_not_allowed");
         const workerId = request.headers.get("x-tubeless-worker-id");
-        if (!isAttemptId(workerId)) throw new CollectorInputError();
+        if (!isAttemptId(workerId)) throw new HostedInputError();
         if (
           request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !==
           "application/json"
@@ -112,12 +114,12 @@ export function createHostedCollector(options: {
           return error(415, "json_required");
         const length = request.headers.get("content-length");
         if (length !== null && (!/^\d+$/.test(length) || Number(length) > operation.limit))
-          throw new CollectorInputError(413);
+          throw new HostedInputError(413);
         const bytes = await readBoundedBody(request.body, operation.limit, signal);
         return await wait(operation.handle(bytes, credential, workerId));
       } catch (cause) {
         if (cause instanceof CollectorAuthorityError) return error(401, "unauthorized");
-        if (cause instanceof CollectorInputError) return error(cause.status, "invalid_request");
+        if (cause instanceof HostedInputError) return error(cause.status, "invalid_request");
         if (cause instanceof BodyLimitError) return error(413, "body_too_large");
         if (cause instanceof HostedAttemptConflict) {
           if (cause.code === "ownership") return error(401, "unauthorized");

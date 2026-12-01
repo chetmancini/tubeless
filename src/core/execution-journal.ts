@@ -1,5 +1,6 @@
 import { throwIfAborted } from "../utilities/abort.js";
 import { JOURNAL_OUTCOME_UNKNOWN } from "../tracing/tracing-constants.js";
+import { executionJournalPrefix } from "./journal/path.js";
 import {
   STEP_AGENT,
   STEP_INPUT,
@@ -87,7 +88,7 @@ export function executionJournalRuntime(
   const inherited = scope(context);
   const session = inherited?.session ?? { journal };
   const path = Object.freeze([
-    ...(inherited?.path ?? ["v1", "execution", journal.key]),
+    ...(inherited?.path ?? executionJournalPrefix(journal.key)),
     "pipeline",
     pipelineId,
   ]);

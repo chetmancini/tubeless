@@ -1,12 +1,12 @@
 import { isJsonObject } from "../../utilities/canonical-json.js";
-import { readBoundedBody } from "../../utilities/read-body.js";
+import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
 import { HOSTED_EXECUTIONS_PATH } from "../../hosting/execution-status.js";
 import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
 import { normalizeRemoteOrigin } from "../workbench-remote-io.js";
 import { CLOUDFLARE_DEV_DEPENDENCIES } from "../workbench-init-cloudflare.js";
 import { chooseRemoteOption, type RemotePrompt } from "./prompt.js";
-import { workerHeaders } from "./access.js";
 import { remoteProcess, type RemoteProcessContext } from "./process.js";
+import { connectStudioTransport, type StudioRemoteTransport } from "./transport.js";
 
 export type CloudflareRemoteContext = RemoteProcessContext & {
   ask: RemotePrompt;
@@ -14,14 +14,8 @@ export type CloudflareRemoteContext = RemoteProcessContext & {
   account?: string;
 };
 
-async function workerDiscovery(host: string, headers: Headers, options: CloudflareRemoteContext) {
-  const signal = AbortSignal.any([options.signal, AbortSignal.timeout(15_000)]);
-  const response = await (options.fetch ?? fetch)(host + HOSTED_EXECUTIONS_PATH, {
-    headers,
-    signal,
-    redirect: "manual",
-    credentials: "omit",
-  });
+async function workerDiscovery(host: string, transport: StudioRemoteTransport) {
+  const { response, signal } = await transport.request(HOSTED_EXECUTIONS_PATH);
   const { status } = response;
   if (response.headers.get("content-type")?.includes("application/json")) {
     const bytes = await readBoundedBody(response.body, 65_536, signal);
@@ -36,7 +30,7 @@ async function workerDiscovery(host: string, headers: Headers, options: Cloudfla
       // Older execution APIs return this error for GET on the collection.
       if (status === 404 && value.code === "execution_not_found") return undefined;
     }
-  } else await response.body?.cancel();
+  } else cancelBody(response.body);
   throw new Error(
     `Could not verify the Tubeless execution API at ${host} (HTTP ${status}). Check Access and the deployment configuration.`
   );
@@ -183,10 +177,11 @@ export async function connectCloudflare(
     ? ("service" as const)
     : ("user" as const)
 ) {
-  const headers = await workerHeaders(host, options, access);
-  const projectId = await workerDiscovery(host, headers, options);
+  const destination = { provider: "cloudflare", host, access } as const;
+  const transport = await connectStudioTransport(destination, options);
+  const projectId = await workerDiscovery(host, transport);
   return {
-    destination: { provider: "cloudflare", host, access, projectId } as const,
+    destination: { ...destination, projectId },
     displayName: projectId ?? new URL(host).hostname.split(".")[0],
     studio: host,
   };

@@ -11,7 +11,6 @@ import type {
 import { hasVisibleStepProgress } from "./progress.js";
 import {
   mappedChildProgressSummary,
-  type MappedChildProgressSnapshot,
   type ToMappedChildStepProgressOptions,
 } from "./mapped-child-progress.js";
 
@@ -288,7 +287,7 @@ export function createMappedChildProgress(
   let terminalChildSteps = 0;
 
   const publish = (spotlight?: string, final = false): void => {
-    const snapshot: MappedChildProgressSnapshot = {
+    const snapshot = {
       active,
       concurrency,
       failedItems,

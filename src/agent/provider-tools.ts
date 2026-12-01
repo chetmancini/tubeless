@@ -1,6 +1,37 @@
 import type { AgentModelRequest } from "./model-types.js";
 import { utf8ByteLength, utf8Bytes } from "./provider-utf8.js";
 import { MAX_TOOL_OUTPUT_BYTES } from "./provider-limits.js";
+import { record } from "./provider-schema.js";
+
+export const FINISH_TOOL = {
+  name: "_finish",
+  field: "result",
+  description: "Finish with the final answer.",
+} as const;
+export const TOOL_INPUT_FIELD = "input";
+export const FINISH_INSTRUCTIONS = `Call ${FINISH_TOOL.name} alone with the final answer. Never mix ${FINISH_TOOL.name} with tool calls.`;
+
+export interface ProviderCall {
+  id: string;
+  tool: string;
+  input: unknown;
+}
+
+export function providerCallInput(label: string, tool: string, args: unknown): unknown {
+  const field = tool === FINISH_TOOL.name ? FINISH_TOOL.field : TOOL_INPUT_FIELD;
+  if (!record(args) || Object.keys(args).length !== 1 || !Object.hasOwn(args, field))
+    throw new Error(`${label} arguments require exactly one ${field} field`);
+  return args[field];
+}
+
+export function providerDecision(provider: string, calls: ProviderCall[]) {
+  if (calls.length === 0) return null;
+  if (calls.some((call) => call.tool === FINISH_TOOL.name)) {
+    if (calls.length !== 1) throw new Error(`${provider} must finish without other calls`);
+    return { kind: "finish", result: calls[0].input } as const;
+  }
+  return { kind: "continue", calls } as const;
+}
 
 type Outcome = AgentModelRequest["outcomes"][number];
 

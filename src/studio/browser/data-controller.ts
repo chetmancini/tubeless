@@ -34,15 +34,9 @@ export interface StudioDataState {
   snapshotQuery?: HistoryQuery;
 }
 
-export interface StudioDataInvalidation {
-  delayMs?: number;
-  resetHistory?: boolean;
-}
-
 type StudioDataListener = (state: StudioDataState) => void;
-function clearedSnapshot(snapshot: StudioSnapshot): StudioSnapshot {
+function clearedSnapshot({ generatedAtMs, revision }: StudioSnapshot): StudioSnapshot {
   return {
-    ...snapshot,
     activeRunCount: 0,
     activeRootRuns: [],
     hasMoreActiveRootRuns: false,
@@ -50,13 +44,14 @@ function clearedSnapshot(snapshot: StudioSnapshot): StudioSnapshot {
     definitions: [],
     pipelines: [],
     failedRunCount: 0,
+    generatedAtMs,
     runCount: 0,
     eventCount: 0,
     rootRunCount: 0,
     matchingRootCount: 0,
     offset: 0,
-    selectedRun: undefined,
     lastEventId: 0,
+    revision,
     liveRunIds: [],
     runs: [],
   };
@@ -139,7 +134,28 @@ export class StudioDataController {
 
   openAcceptedRun(route: Pick<StudioRoute, "pipelineId" | "runId">): void {
     this.#applyNavigation(route);
-    this.invalidate({ delayMs: MUTATION_VISIBILITY_DELAY_MS });
+    this.#refreshAfterMutation();
+  }
+
+  cancellationAccepted(): void {
+    this.#refreshAfterMutation();
+  }
+
+  historyCleared(): void {
+    if (this.#disposed || this.#state.accessDenied) return;
+    this.#snapshotEpoch += 1;
+    this.#retireDetail();
+    this.#clearSnapshotDelay();
+    const runId = this.#selectedRunId();
+    const historyQuery = { pipelineId: this.#state.historyQuery.pipelineId, query: "", offset: 0 };
+    const snapshot = this.#state.snapshot;
+    this.#update({
+      historyQuery,
+      selection: runId ? { status: "unavailable", runId } : { status: "none" },
+      snapshot: snapshot ? clearedSnapshot(snapshot) : null,
+      snapshotQuery: snapshot ? historyQuery : undefined,
+    });
+    this.refresh(true);
   }
 
   #applyNavigation({ pipelineId, runId }: Pick<StudioRoute, "pipelineId" | "runId">): boolean {
@@ -180,37 +196,16 @@ export class StudioDataController {
     this.#startSnapshotRefresh();
   }
 
-  invalidate({ delayMs = 0, resetHistory = false }: StudioDataInvalidation = {}): void {
+  #refreshAfterMutation(): void {
     if (this.#disposed || this.#state.accessDenied) return;
     this.#snapshotEpoch += 1;
-    const runId = this.#selectedRunId();
-    if (resetHistory) {
-      this.#retireDetail();
-      const historyQuery = {
-        pipelineId: this.#state.historyQuery.pipelineId,
-        query: "",
-        offset: 0,
-      };
-      const snapshot = this.#state.snapshot;
-      this.#update({
-        historyQuery,
-        selection: runId ? { status: "unavailable", runId } : { status: "none" },
-        snapshot: snapshot ? clearedSnapshot(snapshot) : null,
-        snapshotQuery: snapshot ? historyQuery : undefined,
-      });
-    } else {
-      this.#detail?.invalidate(delayMs);
-    }
+    this.#detail?.invalidate(MUTATION_VISIBILITY_DELAY_MS);
     this.#clearSnapshotDelay();
-    if (delayMs > 0) {
-      this.#snapshotRefreshQueued = false;
-      this.#invalidationTimeout = setTimeout(() => {
-        this.#invalidationTimeout = undefined;
-        this.refresh(true);
-      }, delayMs);
-      return;
-    }
-    this.refresh(true);
+    this.#snapshotRefreshQueued = false;
+    this.#invalidationTimeout = setTimeout(() => {
+      this.#invalidationTimeout = undefined;
+      this.refresh(true);
+    }, MUTATION_VISIBILITY_DELAY_MS);
   }
 
   dispose(): void {
@@ -299,9 +294,8 @@ export class StudioDataController {
       (detail) => {
         const selection = this.#state.selection;
         if (
-          detail &&
           (selection.status === "loading" || selection.status === "ready") &&
-          selection.summary
+          selection.summary?.runId === summary.runId
         ) {
           this.#update({
             selection: {

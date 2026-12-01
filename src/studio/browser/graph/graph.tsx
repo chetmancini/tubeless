@@ -6,7 +6,8 @@ import { StepArtifacts } from "../components/artifacts.js";
 import { preferredScrollBehavior } from "../components/common.js";
 import type { StudioApi } from "../transport.js";
 import { RunDetailLoader } from "../run-detail-loader.js";
-import { duration, shortId, Status } from "../components/steps.js";
+import { Status } from "../components/steps.js";
+import { duration, shortId } from "../format.js";
 import { Drawer, EDGE_KIND_LABEL, Facts, runOffset, StepInspector } from "./inspector.js";
 
 import { edgeState, incomingEdges, type EdgeKind, type EdgeState } from "./dependencies.js";

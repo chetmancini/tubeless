@@ -5,7 +5,7 @@ import {
   resolveNodeCheckPlan,
   decodeNodeCheckPlan,
   type NodeCheckPlan,
-} from "../utilities/node-check-plan.js";
+} from "../utilities/node-check/plan.js";
 import type { CheckProcessOutcome, CheckReportResult } from "../utilities/check-report.js";
 import { readCheckToolVersion, runCheckProcess } from "./process.js";
 import { collectVitestReport, executeNodeCheckPlan, requireCheckSuccess } from "./recipe.js";
@@ -225,7 +225,7 @@ export async function runNodeCheckPartitions(
         });
         partitionCheck.reports.push({
           id: partition.id,
-          result: await collectVitestReport(command, step, observed.process, true),
+          result: await collectVitestReport(command, step, observed.process),
         });
         step.signal?.throwIfAborted();
         requireCheckSuccess(

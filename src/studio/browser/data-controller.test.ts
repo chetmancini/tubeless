@@ -110,7 +110,7 @@ describe("StudioDataController", () => {
       query: "",
       offset: 0,
     });
-    instance.invalidate({ resetHistory: true });
+    instance.historyCleared();
     expect(instance.getState().historyQuery.pipelineId).toBe("import");
     instance.setNavigation({});
     expect(instance.getState().snapshotQuery?.pipelineId).toBe("import");
@@ -406,7 +406,7 @@ describe("StudioDataController", () => {
     instance.refresh();
     await settle();
     instance.refresh();
-    instance.invalidate({ resetHistory: true });
+    instance.historyCleared();
     expect(instance.getState().selection).toEqual({ status: "unavailable", runId: "recorded" });
     expect(instance.getState().snapshot?.runs).toEqual([]);
     pendingSnapshot.resolve(snapshot([run("stale")]));
@@ -416,7 +416,7 @@ describe("StudioDataController", () => {
     expect(instance.getState().snapshot?.runs).toEqual([]);
   });
 
-  it("invalidates detail requests and reloads after the requested delay", async () => {
+  it("retires stale details and refreshes them after cancellation is accepted", async () => {
     vi.useFakeTimers();
     const requests: ReturnType<typeof deferred<StudioRunDetail | null>>[] = [];
     const loadRunDetail = vi.fn(() => {
@@ -427,11 +427,11 @@ describe("StudioDataController", () => {
     const instance = controller(api({ loadRunDetail }), "selected");
     instance.refresh();
     await settle();
-    instance.invalidate({ delayMs: 20 });
+    instance.cancellationAccepted();
     requests[0].resolve(studioRunDetail(run("selected")));
     await settle();
     expect(detail(instance)).toBeNull();
-    await vi.advanceTimersByTimeAsync(19);
+    await vi.advanceTimersByTimeAsync(MUTATION_VISIBILITY_DELAY_MS - 1);
     expect(loadRunDetail).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(loadRunDetail).toHaveBeenCalledTimes(2);
@@ -465,7 +465,7 @@ describe("StudioDataController", () => {
     await settle();
     expect(detail(instance)?.run.runId).toBe("secret");
     instance.refresh();
-    instance.invalidate({ delayMs: 20 });
+    instance.cancellationAccepted();
     deny(status);
     pending.resolve(snapshot([run("late")]));
     lateDetail.resolve(studioRunDetail(run("late")));

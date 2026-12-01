@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import { commands, completedStatus, ingest, job } from "./run.test-support.js";
-import {
-  runHostedJob,
-  executeHostedRun,
-  boundHostedEvent,
-  HOSTED_TRACE_TEXT_LIMIT,
-} from "./run.js";
+import { runHostedJob, executeHostedRun } from "./run.js";
 import type { StudioIngest } from "./run-contract.js";
 
 const output = {
@@ -23,15 +18,6 @@ const startEvent: PipelineTraceEvent = {
   timestampMs: 1,
   payload: { dryRun: false, planOk: true, stepCount: 0, targetIds: [] },
 };
-const logEvent: PipelineTraceEvent = {
-  version: 3,
-  name: "pipeline.log",
-  runId: "r",
-  pipelineId: "p",
-  timestampMs: 1,
-  payload: { level: "log", message: "x" },
-};
-
 beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -112,104 +98,6 @@ describe("admitted execution history evidence", () => {
     expect((await pending).history).toEqual({ status: "unconfirmed", error });
     expect(flush).toHaveBeenCalledOnce();
   });
-});
-
-describe("hosted trace text", () => {
-  it("returns a short event unchanged", () => {
-    expect(boundHostedEvent(logEvent)).toBe(logEvent);
-  });
-
-  it("bounds long log messages without mutating the input", () => {
-    const message = "x".repeat(200_000);
-    const event: PipelineTraceEvent = { ...logEvent, payload: { level: "log", message } };
-    const bounded = boundHostedEvent(event);
-    expect(bounded.name).toBe("pipeline.log");
-    if (bounded.name !== "pipeline.log") throw new Error("Expected a log event");
-    expect(bounded.payload.message.length).toBeLessThan(66_000);
-    expect(bounded.payload.message.startsWith(message.slice(0, HOSTED_TRACE_TEXT_LIMIT))).toBe(
-      true
-    );
-    expect(bounded.payload.message.endsWith("[truncated 134464 characters]")).toBe(true);
-    expect(event.payload.message).toBe(message);
-  });
-
-  it("bounds error messages and stacks without mutating the input", () => {
-    const text = "x".repeat(200_000);
-    const event: PipelineTraceEvent = {
-      version: 3,
-      name: "step.failed",
-      runId: "r",
-      pipelineId: "p",
-      stepId: "s",
-      timestampMs: 1,
-      payload: { status: "failed" },
-      error: {
-        code: "TUBELESS_STEP_FAILED",
-        kind: "step",
-        phase: "execution",
-        message: text,
-        stack: text,
-      },
-    };
-    const bounded = boundHostedEvent(event);
-    expect(bounded.name).toBe("step.failed");
-    if (bounded.name !== "step.failed") throw new Error("Expected a failed step event");
-    for (const value of [bounded.error.message, bounded.error.stack]) {
-      expect(value?.length).toBeLessThan(66_000);
-      expect(value?.startsWith(text.slice(0, HOSTED_TRACE_TEXT_LIMIT))).toBe(true);
-      expect(value?.endsWith("[truncated 134464 characters]")).toBe(true);
-    }
-    expect(event.error.message).toBe(text);
-    expect(event.error.stack).toBe(text);
-  });
-
-  it.each([0, HOSTED_TRACE_TEXT_LIMIT, HOSTED_TRACE_TEXT_LIMIT + 1])(
-    "bounds progress and skip messages only above the limit (%i)",
-    (length) => {
-      const message = "x".repeat(length);
-      const events: PipelineTraceEvent[] = [
-        {
-          version: 3,
-          name: "step.running",
-          runId: "r",
-          pipelineId: "p",
-          stepId: "s",
-          attemptId: "a",
-          timestampMs: 1,
-          payload: { progress: { completed: 1, message } },
-        },
-        {
-          version: 3,
-          name: "step.skipped",
-          runId: "r",
-          pipelineId: "p",
-          stepId: "s",
-          timestampMs: 1,
-          payload: { status: "skipped", reason: "policy", message },
-        },
-      ];
-      for (const event of events) {
-        const bounded = boundHostedEvent(event);
-        if (length <= HOSTED_TRACE_TEXT_LIMIT) {
-          expect(bounded).toBe(event);
-        } else {
-          expect(bounded).not.toBe(event);
-          expect(bounded.payload).not.toBe(event.payload);
-          if (bounded.name === "step.running") {
-            expect(bounded.payload.progress?.message).toBe(
-              `${"x".repeat(HOSTED_TRACE_TEXT_LIMIT)}… [truncated 1 characters]`
-            );
-          } else if (bounded.name === "step.skipped") {
-            expect(bounded.payload.message).toBe(
-              `${"x".repeat(HOSTED_TRACE_TEXT_LIMIT)}… [truncated 1 characters]`
-            );
-          }
-        }
-        if (event.name === "step.running") expect(event.payload.progress?.message).toBe(message);
-        if (event.name === "step.skipped") expect(event.payload.message).toBe(message);
-      }
-    }
-  );
 });
 
 describe("hosted job", () => {

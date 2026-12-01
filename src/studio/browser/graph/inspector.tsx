@@ -2,7 +2,8 @@ import { Fragment, type ComponentChildren } from "preact";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import type { GraphRun, GraphStep } from "./input.js";
 import { ErrorDiagnostics, LogLines } from "../components/debugging.js";
-import { duration, Status, StepTelemetry } from "../components/steps.js";
+import { Status, StepTelemetry } from "../components/steps.js";
+import { duration } from "../format.js";
 import { useEscapeDismiss } from "../escape-dismiss.js";
 
 import { incomingEdges, type EdgeKind } from "./dependencies.js";

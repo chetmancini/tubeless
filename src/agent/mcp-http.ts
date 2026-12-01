@@ -1,3 +1,5 @@
+import { cancelBody, readBodyChunks } from "../utilities/read-body.js";
+import { EventStreamError, readEventStream } from "./event-stream.js";
 import {
   isRecord,
   MAX_MESSAGE_BYTES,
@@ -14,59 +16,31 @@ export interface McpHttpOptions {
   readonly headers?: Readonly<Record<string, string>>;
 }
 
-/** Preserve CRLF pairs when a network chunk ends between their two bytes. */
-async function* eventText(body: ReadableStream<Uint8Array>) {
-  let trailingCR = "";
-  for await (const chunk of text(body)) {
-    const next = trailingCR + chunk;
-    trailingCR = next.endsWith("\r") ? "\r" : "";
-    yield (trailingCR ? next.slice(0, -1) : next).replace(/\r\n?/g, "\n");
-  }
-  if (trailingCR) yield "\n";
-}
-
-async function* text(body: ReadableStream<Uint8Array>) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > MAX_MESSAGE_BYTES) throw new Error("MCP response exceeds 16 MiB");
-      yield decoder.decode(chunk.value, { stream: true });
-    }
-    yield decoder.decode();
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
-
 /** Yield the JSON-RPC messages carried by a JSON body or by `data` fields of an event stream. */
-async function* messages(response: Response) {
+async function* messages(response: Response, signal: AbortSignal) {
   if (!response.body) return;
   if (!(response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+    const decoder = new TextDecoder();
     let body = "";
-    for await (const chunk of text(response.body)) body += chunk;
+    let bytes = 0;
+    for await (const chunk of readBodyChunks(response.body, signal)) {
+      bytes += chunk.byteLength;
+      if (bytes > MAX_MESSAGE_BYTES) throw new Error("MCP response exceeds 16 MiB");
+      body += decoder.decode(chunk, { stream: true });
+    }
+    body += decoder.decode();
     if (body.trim()) yield parseMessage(body);
     return;
   }
-  let buffer = "";
-  for await (const chunk of eventText(response.body)) {
-    buffer += chunk;
-    let boundary: number;
-    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-      const data = buffer
-        .slice(0, boundary)
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(line.startsWith("data: ") ? 6 : 5))
-        .join("\n");
-      buffer = buffer.slice(boundary + 2);
+  try {
+    for await (const data of readEventStream(response.body, signal, {
+      maxStreamBytes: MAX_MESSAGE_BYTES,
+    })) {
       if (data) yield parseMessage(data);
     }
+  } catch (error) {
+    if (error instanceof EventStreamError) throw new Error("MCP response exceeds 16 MiB");
+    throw error;
   }
 }
 
@@ -94,15 +68,16 @@ export function httpTransport(
     async send(message, signal) {
       if (lifetime.signal.aborted) throw new Error(`MCP server ${label} is closed`);
       const sent = session;
+      const requestSignal = AbortSignal.any([signal, lifetime.signal]);
       const response = await fetch(url, {
         method: "POST",
         redirect: "manual",
         headers: headers(),
         body: JSON.stringify(message),
-        signal: AbortSignal.any([signal, lifetime.signal]),
+        signal: requestSignal,
       });
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+        cancelBody(response.body);
         if (response.status === 404 && sent !== undefined) {
           if (session === sent) {
             session = undefined;
@@ -114,7 +89,7 @@ export function httpTransport(
       }
       session = response.headers.get("mcp-session-id") ?? session;
       let answered = message.id === undefined;
-      for await (const reply of messages(response)) {
+      for await (const reply of messages(response, requestSignal)) {
         if (reply.id === message.id && reply.method === undefined) {
           answered = true;
           if (message.method === "initialize" && isRecord(reply.result))
@@ -136,7 +111,7 @@ export function httpTransport(
           headers: headers(),
           signal: AbortSignal.timeout(5_000),
         })
-          .then((response) => response.body?.cancel())
+          .then((response) => cancelBody(response.body))
           .catch(() => {});
         session = undefined;
       })();
