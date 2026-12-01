@@ -29,6 +29,7 @@ or later without Bun.
 | `tubeless agent`      | An optional agent ID or file     | Prompts a workspace agent; see [agent](#prompt-a-workspace-agent)   |
 | `tubeless auth`       | `login`, `status`, `logout`      | Manages Tubeless Cloud sessions                                     |
 | `tubeless cloud`      | Cloud runs or a saved manifest   | Operates on [Cloud runs](#tubeless-cloud) and reproduces checks     |
+| `tubeless remote`     | A saved remote or service origin | [Discovers pipelines](#list-deployed-pipelines) and manages runs    |
 | `tubeless completion` | `bash`, `zsh`, or `fish`         | Prints a shell completion script                                    |
 | `tubeless init`       | An optional target               | Scaffolds a project or deployment files; see [init](#init)          |
 
@@ -605,6 +606,7 @@ bunx tubeless remote connect
 bunx tubeless remote connect https://jobs.example.com --name production
 bunx tubeless remote create
 bunx tubeless remote list
+bunx tubeless remote pipelines list --remote production
 bunx tubeless remote run ingest --remote production --input-file input.json
 ```
 
@@ -632,6 +634,38 @@ support. For a saved Cloud remote, `remote status <run-id>` returns the same
 snapshot as `cloud inspect`, and `remote cancel <run-id>` returns the same receipt
 as `cloud cancel`. Both use the host and workspace from the profile. With
 `--follow --json`, status returns the log summary described below.
+
+## List deployed pipelines
+
+`tubeless remote list` lists saved connections. Use `tubeless remote pipelines list`
+to see the launchable pipeline commands on a self-hosted Cloudflare or Railway
+deployment, including commands with no run history. You can run it outside the
+project checkout. Use `--remote <name>` to select a saved connection. When there
+is exactly one saved remote, Tubeless can select it automatically.
+
+```sh
+tubeless remote pipelines list --remote production --json
+tubeless remote pipelines list --host https://studio.example.com --json
+```
+
+Direct Cloudflare URLs use `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
+Named Cloudflare remotes use the Access authentication mode saved by `remote connect`.
+For Railway, supply `TUBELESS_STUDIO_PASSWORD` in the calling environment and use
+`--provider railway` with a direct HTTPS origin, or save a connection first.
+
+```sh
+tubeless remote pipelines list --host https://jobs.up.railway.app --provider railway --json
+tubeless remote connect https://jobs.up.railway.app --provider railway --name jobs
+tubeless remote pipelines list --remote jobs
+```
+
+The JSON response contains `commands` and includes `projectId` and `deploymentId`
+when the deployment provides them. Each command contains its ID, name and parameter
+descriptors. To build a Cloudflare submission file, use the parameter `key` values
+as JSON keys, for example `{ "source": "daily.csv", "dryRun": true }` for the
+`validated-import` example. Use `remote run <command-id> --input-file input.json`
+with the same remote. The server checks command-specific validation at submission.
+For Railway launches, open the command's form in Studio.
 
 ## Self-hosted Cloudflare executions
 

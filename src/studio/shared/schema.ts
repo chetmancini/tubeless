@@ -89,6 +89,8 @@ export const studioParameterSchema: WireSchema<CliParameterDescriptor> = wireRef
   }
 );
 export const studioCommandsSchema = wireObject({
+  projectId: wireOptional(id),
+  deploymentId: wireOptional(id),
   commands: wireArray(
     wireObject({
       canPlan: wireBoolean(),

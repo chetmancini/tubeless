@@ -374,31 +374,35 @@ Sign in to Tubeless Cloud with an expiring first-party session.
   cloud: CLOUD_SPEC,
   remote: {
     name: "remote",
-    description: "Connect, create, and run pipelines on named remotes",
+    description: "Connect to remotes, discover pipelines, and run them",
     usage: `Usage: tubeless remote connect [studio-url] [--provider <provider>] [--name <name>]
        tubeless remote create [--provider <provider>] [--name <name>]
        tubeless remote list [--json]
+       tubeless remote pipelines list [--remote <name> | --host <origin> [--provider <provider>]] [--json]
        tubeless remote <run|status|cancel> <command-id|execution-id> [--remote <name> | --host <origin>]
        tubeless remote runner --deployment-id <id> [--remote <name> | --host <origin>] [--project <file>]
 
-Use a saved Tubeless Cloud or Cloudflare remote from any directory. For direct
-Cloudflare Access service authentication set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.
+Use remote list to list saved connections and remote pipelines list to inspect a
+Cloudflare or Railway deployment. For direct Cloudflare Access service authentication
+set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET. For Railway use --provider railway
+with a URL and set TUBELESS_STUDIO_PASSWORD in the calling environment.
 For a saved Cloud remote, status inspects a run and cancel requests cancellation.
 `,
-    subcommands: ["connect", "create", "list", "run", "status", "cancel", "runner"],
+    subcommands: ["connect", "create", "list", "pipelines", "run", "status", "cancel", "runner"],
+    subcommandPositionals: { pipelines: ["list"] },
     options: {
       host: {
         type: "string",
         description: "Explicit remote origin",
         valueName: "origin",
         completion: "text",
-        commands: ["connect", "create", "run", "status", "cancel", "runner"],
+        commands: ["connect", "create", "pipelines", "run", "status", "cancel", "runner"],
       },
       remote: {
         type: "string",
         description: "Use a saved remote",
         valueName: "name",
-        commands: ["run", "status", "cancel", "runner"],
+        commands: ["pipelines", "run", "status", "cancel", "runner"],
       },
       name: {
         type: "string",
@@ -410,8 +414,8 @@ For a saved Cloud remote, status inspects a run and cancel requests cancellation
         type: "string",
         description: "Choose the hosting provider",
         valueName: "provider",
-        completion: ["tubeless-cloud", "cloudflare"],
-        commands: ["connect", "create"],
+        completion: ["tubeless-cloud", "cloudflare", "railway"],
+        commands: ["connect", "create", "pipelines"],
       },
       account: {
         type: "string",
@@ -451,8 +455,8 @@ For a saved Cloud remote, status inspects a run and cancel requests cancellation
       },
       json: {
         type: "boolean",
-        description: "Emit one JSON receipt or status object",
-        commands: ["run", "status", "cancel", "connect", "create", "list"],
+        description: "Emit machine-readable JSON",
+        commands: ["run", "status", "cancel", "connect", "create", "list", "pipelines"],
       },
       "input-file": {
         type: "string",

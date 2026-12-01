@@ -380,10 +380,11 @@ describe("tubeless/cloudflare on workerd", { timeout: 60_000 }, () => {
     const page = await call("/");
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).toContain("script-src 'sha256-");
-    const { commands } = (await (await call("/api/commands")).json()) as {
+    const catalog = (await (await call("/api/commands")).json()) as {
       commands: { id: string }[];
     };
-    expect(commands.map((command) => command.id)).toEqual([
+    expect(catalog).toMatchObject({ projectId: "worker-test", deploymentId: "worker-test-v1" });
+    expect(catalog.commands.map((command) => command.id)).toEqual([
       "greeting",
       "trace-timeout",
       "slow",

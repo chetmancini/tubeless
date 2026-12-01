@@ -31,6 +31,7 @@ import {
 } from "./http.js";
 
 export interface PipelineRunStudioApiOptions {
+  catalogIdentity?: { readonly projectId: string; readonly deploymentId?: string };
   /** Optional all-history maintenance capability. Omit it to keep history immutable. */
   history?: PipelineRunStudioHistoryMaintenance;
   launchMetadata?: { forRun(runId: string): Promise<StudioLaunchMetadata | undefined> };
@@ -233,7 +234,7 @@ export function createStudioApiHandler(
         return jsonResponse({ cleared: true, ...cleared });
       }
       if (request.method === "GET" && url.pathname === STUDIO_API_PATH.commands) {
-        return jsonResponse({ commands });
+        return jsonResponse({ ...options.catalogIdentity, commands });
       }
       const commandResource = parseStudioResourcePath(url.pathname, STUDIO_API_PATH.commands);
       if (request.method === "POST" && commandResource?.action === STUDIO_API_ACTION.plan) {

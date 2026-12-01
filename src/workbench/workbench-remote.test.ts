@@ -26,6 +26,85 @@ function capture() {
   };
 }
 
+const pipelineCatalog = {
+  projectId: "example",
+  deploymentId: "release-42",
+  commands: [
+    {
+      id: "greeting",
+      name: "Greeting",
+      description: "Build a greeting.",
+      definitionId: "definition-1",
+      canPlan: true,
+      parameters: [
+        {
+          key: "language",
+          flag: "language",
+          type: "string",
+          positional: false,
+          multiple: false,
+          required: false,
+          default: "en",
+          choices: ["en", "es"],
+        },
+        {
+          key: "dryRun",
+          flag: "dry-run",
+          group: "execution",
+          type: "boolean",
+          positional: false,
+          multiple: false,
+          required: false,
+        },
+      ],
+    },
+  ],
+};
+
+it("lists deployed pipelines from the authenticated Studio catalog", async () => {
+  const { io, output, errors } = capture();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(pipelineCatalog));
+  const args = ["pipelines", "list", "--host", HOST];
+  expect(await runRemote([...args, "--json"], io, { fetch, env })).toBe(0);
+  expect(JSON.parse(output[0])).toEqual(pipelineCatalog);
+  expect(fetch.mock.calls[0][0]).toBe(`${HOST}/api/commands`);
+  const headers = new Headers(fetch.mock.calls[0][1]?.headers);
+  expect(headers.get("cf-access-client-id")).toBe(env.CF_ACCESS_CLIENT_ID);
+  expect(headers.get("cf-access-client-secret")).toBe(env.CF_ACCESS_CLIENT_SECRET);
+  expect(await runRemote(args, io, { fetch, env })).toBe(0);
+  expect(output[1]).toBe("greeting  Greeting  Build a greeting.\n");
+  expect(errors).toEqual([]);
+});
+
+it("reads an empty catalog from a Studio version without deployment metadata", async () => {
+  const { io, output } = capture();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ commands: [] }));
+  const args = ["pipelines", "list", "--host", "http://localhost:8787"];
+  expect(await runRemote(args, io, { fetch, env: {} })).toBe(0);
+  expect(await runRemote([...args, "--json"], io, { fetch, env: {} })).toBe(0);
+  expect(output).toEqual(["No launchable pipelines on this deployment.\n", '{"commands":[]}\n']);
+});
+
+it.each([
+  [302, null, "Check the host and Cloudflare Access"],
+  [401, null, "Check the host and Cloudflare Access"],
+  [404, null, "does not serve a Tubeless pipeline catalog"],
+  [200, "<html>Other service</html>", "does not serve a Tubeless pipeline catalog"],
+])("explains catalog HTTP %s without following redirects", async (status, body, message) => {
+  const { io, output, errors } = capture();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(
+      new Response(body, { status, headers: { location: "https://other.example" } })
+    );
+  expect(await runRemote(["pipelines", "list", "--host", HOST], io, { fetch, env })).toBe(2);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1]?.redirect).toBe("manual");
+  expect(output).toEqual([]);
+  expect(errors.join("")).toContain(message);
+  expect(errors.join("")).not.toContain(env.CF_ACCESS_CLIENT_SECRET);
+});
+
 it("retries an uncertain submission with the original normalized request and key", async () => {
   const { io, output, errors } = capture();
   const fetch = vi

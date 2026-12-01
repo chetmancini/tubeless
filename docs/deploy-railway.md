@@ -45,6 +45,17 @@ Open the generated HTTPS domain. Sign in as `admin` with
 `railway up --service tubeless-studio` again. If you switch to a custom domain, set
 `TUBELESS_STUDIO_PUBLIC_URL` to its HTTPS origin and redeploy.
 
+To inspect the deployed commands and their input fields from the CLI, supply
+`TUBELESS_STUDIO_PASSWORD` in the calling environment and list the catalog.
+
+```sh
+tubeless remote pipelines list --host https://jobs.up.railway.app --provider railway --json
+```
+
+See [remote pipeline discovery](./cli.md#list-deployed-pipelines) for saved
+connections and JSON output. Railway supplies the deployment ID through its
+[deployment variables](https://docs.railway.com/variables/reference).
+
 ## Use the bucket
 
 The generated Railway service variables reference the private bucket's
@@ -101,8 +112,8 @@ See [Railway bucket connections](https://docs.railway.com/storage-buckets) and
   it in Railway and redeploy.
 - The service runs pipelines in its Bun process. A browser can disconnect after
   launch while work continues. A restart or redeploy interrupts active work.
-  This starter uses Studio launches and process-local cancellation. Named
-  Railway remotes and durable job admission are follow-up work.
+  This starter uses Studio launches and process-local cancellation. CLI
+  submission and durable job admission are follow-up work.
 - The volume keeps `/data/runs.sqlite` between deploys. Keep one replica and set
   up [volume backups](https://docs.railway.com/volumes/backups) for history you
   need to retain. A volume-backed deploy can briefly interrupt Studio.

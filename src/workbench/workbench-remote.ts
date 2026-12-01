@@ -39,7 +39,9 @@ function executionRequest(
     };
   }
   if (operation !== "run" && operation !== "status" && operation !== "cancel")
-    throw new Error("Choose remote connect, create, list, run, status, cancel or runner.");
+    throw new Error(
+      "Choose remote connect, create, list, pipelines list, run, status, cancel or runner."
+    );
   if (args.length !== 1) throw new Error("Pass one command or execution ID.");
   const id = args[0];
   if (operation === "run") return { ...values, kind: operation, commandId: id };
@@ -48,13 +50,16 @@ function executionRequest(
 }
 
 async function resolveDestination(directory: string, values: Values): Promise<RemoteDestination> {
-  if (values.host === undefined) return selectRemote(directory, values.remote);
+  if (values.host === undefined) {
+    if (values.provider !== undefined) throw new Error("Use --provider with --host.");
+    return selectRemote(directory, values.remote);
+  }
   if (values.remote !== undefined) throw new Error("Choose --host or --remote.");
-  return {
-    provider: "cloudflare",
-    host: normalizeRemoteOrigin(values.host, "Worker host"),
-    access: "service",
-  };
+  const host = normalizeRemoteOrigin(values.host, "Remote host");
+  if (values.provider === "railway") return { provider: "railway", host };
+  if (values.provider !== undefined && values.provider !== "cloudflare")
+    throw new Error("Choose --provider cloudflare or --provider railway for a direct Studio URL.");
+  return { provider: "cloudflare", host, access: "service" };
 }
 
 export async function runRemote(
@@ -70,6 +75,28 @@ export async function runRemote(
         const directory = remoteDirectory(env);
         const context = { io: commandIo, env, execute: dependencies.execute };
         const usage = renderWorkbenchUsage(SPEC, operation);
+        if (operation === "pipelines") {
+          if (args.length !== 1 || args[0] !== "list")
+            return writeUsageError(commandIo, "Use remote pipelines list.", usage);
+          const managed = manageCliSignal(commandIo.signal);
+          try {
+            const destination = await resolveDestination(directory, values);
+            if (destination.provider === "tubeless-cloud")
+              return writeUsageError(commandIo, "Select a Cloudflare or Railway remote.", usage);
+            const { listRemotePipelines } = await import("./remote/catalog.js");
+            await listRemotePipelines(destination, values.json, {
+              ...context,
+              signal: managed.signal,
+              fetch: dependencies.fetch,
+            });
+            return 0;
+          } catch (error) {
+            commandIo.stderr.write(`${terminalSafeText(errorMessage(error))}\n`);
+            return managed.signal.aborted ? 7 : 2;
+          } finally {
+            managed.cleanup();
+          }
+        }
         if (operation === "connect" || operation === "create" || operation === "list") {
           if (args.length > (operation === "connect" ? 1 : 0))
             return writeUsageError(
@@ -101,6 +128,8 @@ export async function runRemote(
         try {
           request = executionRequest(operation, args, values);
           destination = await resolveDestination(directory, values);
+          if (destination.provider === "railway")
+            throw new Error("Use Studio to run and manage pipelines on this Railway remote.");
           if (destination.provider === "tubeless-cloud") {
             if (request.kind === "runner")
               throw new Error("Select a self-hosted Cloudflare remote to enroll a Bun runner.");

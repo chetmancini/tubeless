@@ -12,8 +12,10 @@ export type WorkerRemote = {
   projectId?: string;
   access: "user" | "service";
 };
+export type RailwayRemote = { provider: "railway"; host: string };
 export type RemoteDestination =
   | WorkerRemote
+  | RailwayRemote
   | { provider: "tubeless-cloud"; host: string; workspaceId: string };
 
 export function remoteDirectory(env: Readonly<Record<string, string | undefined>>): string {
@@ -63,6 +65,7 @@ export async function readRemote(directory: string, name: string): Promise<Remot
       (raw.projectId === undefined || typeof raw.projectId === "string")
     )
       return { provider: raw.provider, host, projectId: raw.projectId, access: raw.access };
+    if (raw.provider === "railway") return { provider: raw.provider, host };
   }
   throw new Error(`Invalid remote configuration in ${file}.`);
 }
