@@ -1,5 +1,5 @@
 import type { PipelineRunEventReader } from "../run-store/run-store.js";
-import { createStudioApiHandler } from "../studio/server/api.js";
+import { createStudioApiHandler, type PipelineRunStudioApiOptions } from "../studio/server/api.js";
 import { createStudioRequestHandler } from "../studio/server/handler.js";
 import { createStudioPage } from "../studio/server/page.js";
 import type { PipelineRunStudioLauncher } from "../studio/shared/protocol.js";
@@ -7,6 +7,7 @@ import type { PipelineRunStudioHistoryMaintenance } from "../studio/server/state
 import type { LaunchActor, StudioLaunchMetadata } from "../studio/shared/launch-metadata.js";
 
 export interface StudioHostOptions {
+  readonly catalogIdentity?: PipelineRunStudioApiOptions["catalogIdentity"];
   readonly store: Pick<PipelineRunEventReader, "listEvents" | "transcripts">;
   readonly history?: PipelineRunStudioHistoryMaintenance;
   readonly launchMetadata?: { forRun(runId: string): Promise<StudioLaunchMetadata | undefined> };
@@ -24,6 +25,7 @@ export interface StudioHost {
 /** Compose Studio for a host whose platform already routed the request by hostname. */
 export async function createStudioHost(options: StudioHostOptions): Promise<StudioHost> {
   const api = createStudioApiHandler({
+    catalogIdentity: options.catalogIdentity,
     store: options.store,
     launcher: options.launcher,
     history: options.history,

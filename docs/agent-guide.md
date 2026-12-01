@@ -256,6 +256,10 @@ manifest decoder for data-only inspection.
   `tubeless remote connect`. Both support Tubeless Cloud and self-hosted
   Cloudflare. Use `--remote <name>` to target a saved deployment. See
   [named remotes](./cli.md#named-remotes).
+- Use `tubeless remote pipelines list --remote <name> --json` to inspect the
+  deployed Cloudflare or Railway catalog before launching. Use descriptor `key`
+  values when building structured Cloudflare inputs. See
+  [list deployed pipelines](./cli.md#list-deployed-pipelines).
 - For manual setup, host Studio and a project with `tubeless init cloudflare` and the
   [deploy guide](./deploy-cloudflare.md); do not hand-write the Worker or its
   configuration. Keep the scaffold's `vite.config.ts` and install the exact versions
@@ -299,6 +303,8 @@ manifest decoder for data-only inspection.
   Studio. Give the deployment a catalog of commands appropriate for that team's
   credentials. The Dockerfile and IaC scaffold supply a volume and a private
   S3-compatible bucket. See the [Railway setup guide](./deploy-railway.md).
+- Save a catalog connection with `tubeless remote connect <origin> --provider railway`.
+  Supply `TUBELESS_STUDIO_PASSWORD` in the calling environment.
 - Keep bucket credentials in service variables and include `dryRun: "skip"` on
   publication steps. Plan for process-bound runs during deployments and restarts.
 

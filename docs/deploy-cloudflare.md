@@ -195,6 +195,7 @@ For local development, an unconfigured Access binding permits the API on localho
 with a deployment ID. The CLI sends no credentials over HTTP.
 
 ```sh
+tubeless remote pipelines list --host https://studio.example.com --json
 # input.json contains command parameters, for example { "source": "daily.csv" }.
 tubeless remote run validated-import --host https://studio.example.com \
   --input-file input.json --idempotency-key validated-import.manual.42 --detach --json

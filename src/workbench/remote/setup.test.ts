@@ -87,6 +87,38 @@ it("connects to a Worker that predates collection metadata", async () => {
   expect(JSON.parse(output[0])).toMatchObject({ name: "localhost", provider: "cloudflare" });
 });
 
+it("saves a Railway catalog connection without its password and preserves remote list", async () => {
+  const { io, env, config, errors, output } = await fixture();
+  const password = "ab".repeat(32);
+  const catalog = { projectId: "jobs", deploymentId: "deploy-1", commands: [] };
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
+    expect(url).toBe(worker + "/api/commands");
+    const headers = new Headers(options?.headers);
+    expect(headers.get("authorization")).toBe(
+      `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`
+    );
+    expect(headers.has("cf-access-client-secret")).toBe(false);
+    return Response.json(catalog);
+  });
+  const deps = { fetch, env: { ...env, TUBELESS_STUDIO_PASSWORD: password } };
+  expect(
+    await runRemote(["connect", worker, "--provider", "railway", "--name", "jobs"], io, deps)
+  ).toBe(0);
+  const saved = await readFile(join(config, "tubeless/remotes/jobs.json"), "utf8");
+  expect(JSON.parse(saved)).toEqual({ version: 1, provider: "railway", host: worker });
+  expect(await runRemote(["list", "--json"], io, deps)).toBe(0);
+  expect(JSON.parse(output.at(-1) ?? "null")).toEqual([
+    { name: "jobs", provider: "railway", host: worker },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await runRemote(["pipelines", "list", "--remote", "jobs", "--json"], io, deps)).toBe(0);
+  expect(JSON.parse(output.at(-1) ?? "null")).toEqual(catalog);
+  expect(errors).toEqual([]);
+  expect(await runRemote(["run", "ingest", "--remote", "jobs"], io, deps)).not.toBe(0);
+  expect(errors.join("")).toContain("Use Studio to run and manage pipelines");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it("opens Cloudflare Access login on first connect and keeps the browser token out of output", async () => {
   const { io, errors, output, env } = await fixture();
   let signedIn = false;

@@ -8,6 +8,7 @@ import * as studioListener from "../studio/server/listener.js";
 import { projectPipelineRun } from "../run-store/run-store.js";
 import { openSqlitePipelineRunStore } from "../run-store/run-store-sqlite.js";
 import { TUBELESS_WORKBENCH_EXIT_CODE, runWorkbenchCli } from "./workbench.js";
+import { runRemote } from "./workbench-remote.js";
 import {
   captureIo,
   writeActualPipelineCommandModule,
@@ -548,6 +549,7 @@ it("serves a Railway project with only readiness public and the mounted database
   const password = "ab".repeat(32);
   vi.stubEnv("TUBELESS_STUDIO_PASSWORD", password);
   vi.stubEnv("RAILWAY_PUBLIC_DOMAIN", "studio.example.test");
+  vi.stubEnv("RAILWAY_DEPLOYMENT_ID", "deployment-42");
   vi.stubEnv("RAILWAY_VOLUME_MOUNT_PATH", directory);
   vi.stubEnv("PORT", "8080");
   const start = studioListener.startPipelineRunStudio;
@@ -605,6 +607,36 @@ it("serves a Railway project with only readiness public and the mounted database
     expect((await send("/api/commands", { host })).status).toBe(401);
     expect((await send("/", { authorization })).status).toBe(403);
     expect((await send("/", { host, authorization })).status).toBe(200);
+
+    const client = captureIo(directory);
+    const fetchCatalog: typeof fetch = async (url, options) => {
+      const target = new URL(String(url));
+      const result = await send(target.pathname, {
+        host: target.host,
+        ...Object.fromEntries(new Headers(options?.headers)),
+      });
+      return new Response(result.body, {
+        status: result.status,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    expect(
+      await runRemote(
+        ["pipelines", "list", "--host", `https://${host}`, "--provider", "railway", "--json"],
+        client,
+        { fetch: fetchCatalog, env: { TUBELESS_STUDIO_PASSWORD: password } }
+      )
+    ).toBe(0);
+    expect(JSON.parse(client.output.join(""))).toMatchObject({
+      projectId: "studio",
+      deploymentId: "deployment-42",
+      commands: [
+        {
+          id: "command-fixture",
+          parameters: expect.arrayContaining([expect.objectContaining({ key: "message" })]),
+        },
+      ],
+    });
 
     const endpoint = "/api/commands/command-fixture/runs";
     const headers = {

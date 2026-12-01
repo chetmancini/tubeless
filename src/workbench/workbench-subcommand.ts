@@ -44,7 +44,7 @@ export interface WorkbenchCommandSpec<TOptions extends SubcommandOptions = Subco
   };
   readonly subcommands?: readonly string[];
   readonly defaultSubcommand?: string;
-  readonly subcommandPositionals?: Readonly<Record<string, "file">>;
+  readonly subcommandPositionals?: Readonly<Record<string, "file" | readonly string[]>>;
   readonly passthrough?: boolean;
 }
 

@@ -263,6 +263,7 @@ export class StudioObjectCore implements CloudflareStudioIngest {
   async fetch(request: Request, actor?: LaunchActor): Promise<Response> {
     this.#host ??= createStudioHost({
       store: this.#events,
+      catalogIdentity: { projectId: this.deps.projectId, deploymentId: this.deps.deploymentId },
       launcher: admittedStudioLauncher({
         coordinator: this.#coordinator,
         projectId: this.deps.projectId,

@@ -105,9 +105,11 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
         const sources = directCommandFiles.map((file) =>
           createModuleRegistration(file, io.cwd, parsed.values.export)
         );
+        let projectId: string | undefined;
         if (projectFile) {
           const loaded = await loadPipelineProjectFile(projectFile, io);
           if ("exitCode" in loaded) return loaded.exitCode;
+          projectId = loaded.project.id;
           sources.push(...loaded.registrations);
         }
         const identities = new Set<string>();
@@ -184,6 +186,10 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
             launcher = new WorkbenchStudioLauncher(registrations, writableStore);
           }
           const studioOptions: Parameters<typeof startPipelineRunStudio>[0] = {
+            catalogIdentity:
+              railway && projectId
+                ? { projectId, deploymentId: process.env.RAILWAY_DEPLOYMENT_ID || undefined }
+                : undefined,
             host,
             hosting,
             launcher,
