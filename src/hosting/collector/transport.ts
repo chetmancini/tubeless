@@ -1,3 +1,4 @@
+import { decodeHostedJson } from "../attempt/protocol.js";
 import type { WireSchema } from "../../tracing/wire-schema.js";
 import type { AttemptBatchAcknowledgement } from "../attempt/store.js";
 import { assertAttemptId } from "../attempt/store.js";
@@ -12,7 +13,6 @@ import {
   claimReplySchema,
   controlReplySchema,
   failureReplySchema,
-  decodeCollectorJson,
   parseCollectorToken,
 } from "./protocol.js";
 
@@ -108,7 +108,7 @@ export function createCollectorTransport(options: {
         shouldRetry: (cause) => cause instanceof CollectorRequestError && cause.retryable,
       }
     );
-    return decodeCollectorJson(bytes, reply);
+    return decodeHostedJson(bytes, reply);
   }
 
   return {

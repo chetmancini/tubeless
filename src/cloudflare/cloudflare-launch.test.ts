@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, sideEffect } from "../hosting/run.test-support.js";
+import { SqliteExecutionStore } from "../hosting/execution-store-sqlite.js";
 import type { RunJob } from "../hosting/run-contract.js";
 import { openDurableRunStore } from "./cloudflare-run-store.js";
 import { RunObjectCore } from "./cloudflare-run.js";
@@ -126,11 +127,14 @@ describe("Cloudflare programmatic launch admission", () => {
     ).toBe(false);
   });
 
-  it("defaults to recording no values and clears metadata without deleting admission receipts", async () => {
+  it("clears metadata and prior run links while retaining admission and execution receipts", async () => {
     const { studio, storage, launch, runs } = setup();
     const receipt = await launch("private", { name: "never-save-this" });
     if (!receipt.accepted) throw new Error("Expected admission");
     const rows = () => storage.sql.exec("SELECT * FROM tubeless_launch_metadata").toArray();
+    const previousRuns = () =>
+      storage.sql.exec("SELECT run_id FROM tubeless_recovery_runs").toArray();
+    new SqliteExecutionStore(storage).recordRecoveryRun(receipt.launchId, "previous-run");
     expect(JSON.stringify(rows())).not.toContain("never-save-this");
     expect(JSON.parse(String(rows()[0].metadata_json)).inputs.recorded).toEqual([]);
     const clear = () =>
@@ -142,10 +146,15 @@ describe("Cloudflare programmatic launch admission", () => {
       );
     expect((await clear()).status).toBe(409);
     expect(rows()).toHaveLength(1);
+    expect(previousRuns()).toEqual([{ run_id: "previous-run" }]);
     await studio.alarm();
     await runs.get(receipt.launchId)!.alarm();
+    const completed = studio.getExecution(receipt.launchId);
+    expect(completed?.state).toBe("completed");
     expect((await clear()).status).toBe(200);
     expect(rows()).toEqual([]);
+    expect(previousRuns()).toEqual([]);
+    expect(studio.getExecution(receipt.launchId)).toEqual(completed);
     expect(await launch("private", { name: "never-save-this" })).toEqual(receipt);
     expect(rows()).toEqual([]);
   });

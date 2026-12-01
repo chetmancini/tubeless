@@ -6,7 +6,8 @@ import {
   stageDispatchBinding,
   type RunnerStageRequest,
 } from "../../hosting/runner-protocol.js";
-import { digestRunnerLease, type CloudflareRunnerClaims } from "../runner/claims.js";
+import type { CloudflareRunnerClaims } from "../runner/claims.js";
+import { digestRunnerLease, readRunnerLease } from "../runner/lease.js";
 import type { DurableStorageLike } from "../cloudflare-storage.js";
 import type { WorkerStageIdentity } from "./run.js";
 
@@ -47,8 +48,12 @@ export class WorkerStageDispatch {
         : request,
     ]);
     return this.deps.storage.transaction(async () => {
-      const root = this.deps.claims.active(this.deps.claims.lease(id, digest, deploymentId));
-      if (root?.job.kind !== "root" || !root.job.workerChildren) return { accepted: false };
+      const root = readRunnerLease(
+        this.deps.claims.lease(id, digest, deploymentId),
+        this.deps.now()
+      );
+      if (root.kind !== "active" || root.job.kind !== "root" || !root.job.workerChildren)
+        return { accepted: false };
       const status = this.deps.store.executions.status(id);
       if (status?.state !== "running") return { accepted: false };
       if (root.cancelled && action.kind !== "cancel") return { accepted: true, cancelled: true };
@@ -132,10 +137,12 @@ export class WorkerStageDispatch {
   }
 
   status(job: WorkerStageIdentity) {
-    const row = this.deps.claims.active(this.lookup(job));
+    const row = readRunnerLease(this.lookup(job), this.deps.now());
     return {
-      active: Boolean(row) && this.deps.store.executions.status(job.launchId)?.state === "running",
-      cancelled: row?.cancelled ?? false,
+      active:
+        row.kind === "active" &&
+        this.deps.store.executions.status(job.launchId)?.state === "running",
+      cancelled: row.kind === "active" && row.cancelled,
     };
   }
 }

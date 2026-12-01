@@ -112,7 +112,7 @@ export class WorkerStageCore {
       }
     };
     let watching: Promise<void> | undefined;
-    const { exporter, prepareCompletion, send } = createRunnerAttempt({
+    const { exporter, prepareCompletion } = createRunnerAttempt({
       id: job.id,
       onFailure: (error) => controller.abort(error),
       async send(bytes) {
@@ -138,7 +138,8 @@ export class WorkerStageCore {
         configurations: [commands.get(job.pipelineId)?.tracing, tracing],
         wrapExporter: (destination) => boundCloudflareTraceExporter(destination, job.deadlineAtMs),
       });
-      await send(prepareCompletion(completion, report));
+      const deliverCompletion = await prepareCompletion(completion, report);
+      await deliverCompletion();
     } finally {
       clearTimeout(timeout);
       done.abort();

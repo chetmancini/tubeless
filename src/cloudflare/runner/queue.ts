@@ -1,7 +1,8 @@
 import type { WorkerStageIdentity } from "../stage/run.js";
 import { initializeRunnerQueue } from "./queue-schema.js";
 import { WorkerStageDispatch } from "../stage/dispatch.js";
-import { CloudflareRunnerClaims, digestRunnerLease } from "./claims.js";
+import { CloudflareRunnerClaims } from "./claims.js";
+import { digestRunnerLease, readRunnerLease } from "./lease.js";
 import type { RunnerStageObservation } from "../../hosting/runner/child-placement.js";
 import { HostedAttemptConflict } from "../../hosting/attempt/store.js";
 import { decodeRunnerBatch } from "../../hosting/attempt/batch.js";
@@ -115,8 +116,8 @@ export class CloudflareRunnerQueue {
 
   settleWorkerStage(job: WorkerStageIdentity, message?: string): Promise<void> {
     return this.deps.storage.transaction(async () => {
-      const row = this.claims.active(this.workerStages.lookup(job));
-      if (!row) return;
+      const row = readRunnerLease(this.workerStages.lookup(job), this.deps.now());
+      if (row.kind !== "active") return;
       this.#failStage(
         job.launchId,
         job.id,
@@ -145,14 +146,13 @@ export class CloudflareRunnerQueue {
       const lease = local
         ? this.claims.leaseForAttempt(batch.attemptId, owner.digest, owner.deploymentId)
         : this.workerStages.lookup(owner);
-      const row = this.claims.active(lease);
+      const row = readRunnerLease(lease, this.deps.now());
+      if (row.kind === "inactive") return { accepted: false };
       // A sealed receipt proves an already committed batch, even after the parent consumes the result.
-      if (!row && !(lease?.job_json === null && (lease.lease_digest || lease.lease_until_ms)))
-        return { accepted: false };
       const ledger = this.deps.store.attemptLedger;
       const status = ledger.check(batch);
       if (status.kind === "replay") return { accepted: true };
-      if (!row || status.kind === "gap") return { accepted: false };
+      if (row.kind !== "active" || status.kind === "gap") return { accepted: false };
       const { job } = row;
       const stage = job.kind === "stage" ? job.stage : undefined;
       if (stage && this.deps.store.executions.status(job.launchId)?.state !== "running")
@@ -250,8 +250,11 @@ export class CloudflareRunnerQueue {
   async finish(id: string, token: string, deploymentId: string, result: unknown) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transaction(async () => {
-      const row = this.claims.active(this.claims.lease(id, leaseDigest, deploymentId));
-      if (!row) return { accepted: false };
+      const row = readRunnerLease(
+        this.claims.lease(id, leaseDigest, deploymentId),
+        this.deps.now()
+      );
+      if (row.kind !== "active") return { accepted: false };
       const { job } = row;
       if (job.kind === "root") {
         if (result !== null && typeof result !== "string")

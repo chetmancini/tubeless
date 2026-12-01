@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeNodeCheckPartitionPlan,
-  digestNodeCheckFileRequest,
   digestNodeCheckPartitionPlan,
   digestNodeCheckPartitionTimingContext,
   planNodeCheckPartitions,
-  verifyNodeCheckPartitionCoverage,
-  type NodeCheckFileInventory,
-  type NodeCheckPartitionEvidence,
   type NodeCheckPartitionTimingObservation,
-} from "../node-check-plan.js";
+} from "./partition-plan.js";
+import { digestNodeCheckFileRequest, type NodeCheckFileInventory } from "./files.js";
+import {
+  verifyNodeCheckPartitionCoverage,
+  type NodeCheckPartitionEvidence,
+} from "./partition-coverage.js";
 
 const hash = (letter: string) => letter.repeat(42) + "A";
 const inventory: NodeCheckFileInventory = {

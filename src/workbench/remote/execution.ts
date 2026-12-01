@@ -1,23 +1,26 @@
 import {
   HOSTED_EXECUTIONS_PATH,
+  HOSTED_EXECUTION_GUARD,
   hostedExecutionStatusSchema,
   type HostedExecutionStatus,
 } from "../../hosting/execution-status.js";
+import { STUDIO_JSON_REQUEST_BYTES } from "../../studio/shared/limits.js";
 import { parseStudioLaunchRequest } from "../../studio/shared/protocol.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
 import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
-import { readBoundedBody } from "../../utilities/read-body.js";
+import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
 import { withRetry } from "../../utilities/retry.js";
 import { readCliJson, type CliInputContext } from "../workbench-json-input.js";
 import { manageCliSignal } from "../../cli/cli-signal.js";
 import { errorMessage, terminalSafeText, type WorkbenchCliIo } from "../workbench-shared.js";
 import type { CloudCommandDependencies } from "../cloud/shared.js";
-import { railwayHeaders, workerHeaders } from "./access.js";
 import { followHostedExecution } from "./follow.js";
 import type { RemoteProcessContext } from "./process.js";
-import type { RailwayRemote, WorkerRemote } from "./profiles.js";
-
-type SelfHostedRemote = WorkerRemote | RailwayRemote;
+import {
+  connectStudioTransport,
+  type StudioRemote,
+  type StudioRemoteTransport,
+} from "./transport.js";
 
 export type RemoteExecution =
   | { kind: "runner"; projectFile: string; deploymentId: string }
@@ -50,30 +53,24 @@ function uncertain(error: unknown): boolean {
 }
 
 async function requestExecution(
-  fetcher: typeof fetch,
-  destination: SelfHostedRemote,
-  headers: Headers,
-  signal: AbortSignal,
+  transport: StudioRemoteTransport,
+  provider: StudioRemote["provider"],
   path: string,
   method: "GET" | "POST",
   body?: string
 ): Promise<unknown> {
-  const { host, provider } = destination;
   const railway = provider === "railway";
   const server = railway ? "Railway Studio" : "Worker";
-  const requestHeaders = new Headers(headers);
-  if (method === "POST") requestHeaders.set("x-tubeless-execution", "1");
-  if (body !== undefined) requestHeaders.set("content-type", "application/json");
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  const response = await fetcher(`${host}${HOSTED_EXECUTIONS_PATH}${path}`, {
+  const headers = new Headers();
+  if (method === "POST") headers.set(HOSTED_EXECUTION_GUARD.name, HOSTED_EXECUTION_GUARD.value);
+  if (body !== undefined) headers.set("content-type", "application/json");
+  const { response, signal } = await transport.request(HOSTED_EXECUTIONS_PATH + path, {
     method,
     body,
-    headers: requestHeaders,
-    redirect: "manual",
-    signal: deadline,
+    headers,
   });
   if (response.status >= 300 && response.status < 400) {
-    await response.body?.cancel();
+    cancelBody(response.body);
     throw new HostedRequestError(
       railway
         ? "Railway Studio redirected the request. Check the Studio HTTPS origin."
@@ -83,7 +80,7 @@ async function requestExecution(
   }
   let data: unknown;
   try {
-    const bytes = await readBoundedBody(response.body, 65_536, deadline);
+    const bytes = await readBoundedBody(response.body, 65_536, signal);
     data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     if (response.ok)
@@ -148,7 +145,7 @@ async function prepareSubmission(
       "Input must contain bounded string, number, boolean, string-array or number-array command parameters."
     );
   const body = JSON.stringify({ commandId, values: request.values, idempotencyKey });
-  if (new TextEncoder().encode(body).byteLength > 65_536)
+  if (new TextEncoder().encode(body).byteLength > STUDIO_JSON_REQUEST_BYTES)
     throw new Error("The submission must fit within 64 KiB.");
   return { body, idempotencyKey };
 }
@@ -173,7 +170,7 @@ function showStatus(
 }
 
 export async function executeOnRemote(
-  destination: SelfHostedRemote,
+  destination: StudioRemote,
   request: RemoteExecution,
   context: Omit<RemoteProcessContext, "signal">,
   dependencies: CloudCommandDependencies
@@ -185,15 +182,12 @@ export async function executeOnRemote(
   let admittedId: string | undefined;
   let pendingKey: string | undefined;
   try {
-    const headers =
-      provider === "railway"
-        ? railwayHeaders(host, context)
-        : await workerHeaders(
-            host,
-            { ...context, signal },
-            request.kind === "runner" ? "service" : destination.access
-          );
-    const fetcher = dependencies.fetch ?? fetch;
+    const transport = await connectStudioTransport(
+      destination.provider === "cloudflare" && request.kind === "runner"
+        ? { ...destination, access: "service" }
+        : destination,
+      { ...context, signal, fetch: dependencies.fetch }
+    );
     if (request.kind === "runner") {
       const { runRemoteRunner } = await import("../workbench-remote-runner.js");
       return await runRemoteRunner({
@@ -201,14 +195,14 @@ export async function executeOnRemote(
         projectFile: request.projectFile,
         deploymentId: request.deploymentId,
         io,
-        fetcher,
-        headers,
+        fetcher: dependencies.fetch ?? fetch,
+        headers: transport.headers,
         signal,
         sleep: dependencies.sleep,
       });
     }
     const send = (path: string, method: "GET" | "POST" = "GET", body?: string) =>
-      requestExecution(fetcher, destination, headers, signal, path, method, body);
+      requestExecution(transport, provider, path, method, body);
     let id: string;
     if (request.kind === "run") {
       let submission;
@@ -250,9 +244,8 @@ export async function executeOnRemote(
           initial: snapshot,
           capability: isJsonObject(initial) ? initial.runFollowing : undefined,
           getStatus: async () => executionStatus(await send(path), id),
-          endpoint: `${host}${HOSTED_EXECUTIONS_PATH}${path}`,
-          headers,
-          fetcher,
+          path: HOSTED_EXECUTIONS_PATH + path,
+          transport,
           io,
           json: request.json,
           signal,

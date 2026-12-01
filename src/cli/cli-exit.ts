@@ -13,19 +13,18 @@ export const TUBELESS_WORKBENCH_EXIT_CODE = {
   cancellation: 7,
 } as const;
 
-function errorName(error: unknown): string | undefined {
-  return typeof error === "object" && error !== null && "name" in error
-    ? String(error.name)
-    : undefined;
+// The workbench can load pipelines declared with a different installed copy of the library.
+function hasCompatibleErrorKind(error: unknown, kind: string, legacyName: string): error is object {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (tubelessErrorKind(error) === kind || ("name" in error && String(error.name) === legacyName))
+  );
 }
 
 export function isCliHelpRequested(error: unknown): error is { helpText: string } {
-  // Dual library copies under dynamic import break instanceof. Key on the
-  // brand, then the pre-brand name-and-shape used by older loaded copies.
   return (
-    (tubelessErrorKind(error) === "cli-help" || errorName(error) === "CliHelpRequested") &&
-    typeof error === "object" &&
-    error !== null &&
+    hasCompatibleErrorKind(error, "cli-help", "CliHelpRequested") &&
     "helpText" in error &&
     typeof error.helpText === "string"
   );
@@ -34,12 +33,8 @@ export function isCliHelpRequested(error: unknown): error is { helpText: string 
 export function isCliValidationError(
   error: unknown
 ): error is { errors: readonly string[]; helpText: string } {
-  // Dual library copies under dynamic import break instanceof. Key on the
-  // brand, then the pre-brand name-and-shape used by older loaded copies.
   return (
-    (tubelessErrorKind(error) === "cli-validation" || errorName(error) === "CliValidationError") &&
-    typeof error === "object" &&
-    error !== null &&
+    hasCompatibleErrorKind(error, "cli-validation", "CliValidationError") &&
     "errors" in error &&
     Array.isArray(error.errors) &&
     "helpText" in error &&
@@ -64,13 +59,8 @@ export function cliValidationReportLines(errors: readonly string[], helpText: st
 export function isPipelineExecutionError(
   error: unknown
 ): error is { result: { errors: PipelineError[] } } {
-  // Dual library copies under dynamic import break instanceof. Key on the
-  // brand, then the pre-brand name-and-shape used by older loaded copies.
   return (
-    (tubelessErrorKind(error) === "pipeline-execution" ||
-      errorName(error) === "PipelineExecutionError") &&
-    typeof error === "object" &&
-    error !== null &&
+    hasCompatibleErrorKind(error, "pipeline-execution", "PipelineExecutionError") &&
     "result" in error &&
     typeof error.result === "object" &&
     error.result !== null &&
@@ -79,7 +69,6 @@ export function isPipelineExecutionError(
   );
 }
 
-/** Map a thrown CLI or pipeline error onto the workbench exit-code family. */
 export function toExitCode(error: unknown): number {
   if (isCliHelpRequested(error)) return TUBELESS_WORKBENCH_EXIT_CODE.success;
   if (isCliValidationError(error)) return TUBELESS_WORKBENCH_EXIT_CODE.validation;
@@ -91,7 +80,6 @@ export function toExitCode(error: unknown): number {
     if (errors.some(({ phase }) => phase === "planning")) {
       return TUBELESS_WORKBENCH_EXIT_CODE.planning;
     }
-    return TUBELESS_WORKBENCH_EXIT_CODE.execution;
   }
   return TUBELESS_WORKBENCH_EXIT_CODE.execution;
 }

@@ -1,5 +1,5 @@
 import { isJsonObject } from "../../utilities/canonical-json.js";
-import { decodeNodeCheckPlan, type NodeCheckPlan } from "../../utilities/node-check-plan.js";
+import { decodeNodeCheckPlan, type NodeCheckPlan } from "../../utilities/node-check/plan.js";
 import {
   structuredError,
   projectStructuredErrors,

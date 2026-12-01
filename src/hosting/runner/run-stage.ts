@@ -14,7 +14,7 @@ export async function executeHostedStage(options: {
   readonly pipeline: AnyProjectPipeline;
   readonly cwd: string;
   readonly signal: AbortSignal;
-  readonly exporter: BatchingTraceExporter;
+  readonly exporter: Pick<BatchingTraceExporter, "export" | "flush">;
   readonly confirmStart?: boolean;
   readonly configurations: readonly (
     | PipelineTraceExporterOptions<HostedRunTraceContext>

@@ -1,4 +1,8 @@
-import type { PipelineStepOutputSource } from "../tracing/tracing-constants.js";
+import {
+  PIPELINE_ERROR_CODES as PIPELINE_ERROR_CODE_VALUES,
+  type PIPELINE_PROGRESS_STATUSES,
+  type PipelineStepOutputSource,
+} from "../tracing/tracing-constants.js";
 import type { PipelineMetadata } from "../tracing/graph-metadata.js";
 import type { CheckpointStore } from "../utilities/checkpoint-store.js";
 import type { PipelineStepQuery } from "./pipeline-query.js";
@@ -11,7 +15,6 @@ import type {
   PipelineErrorPhaseContract,
 } from "../tracing/tracing-schema.js";
 import type { RUN_MODEL_VERSION } from "./pipeline-ids.js";
-import { PIPELINE_ERROR_CODES as PIPELINE_ERROR_CODE_VALUES } from "../tracing/tracing-schema.js";
 import type {
   PipelineTraceAttributes,
   PipelineTraceContext,
@@ -189,13 +192,7 @@ export interface PipelineExecutionContext<TOptions extends object> extends Pipel
  * Detail rows are indented under a parent step's progress.
  * Domain-agnostic: mapped children, nested work units, per-file status, etc.
  */
-export type PipelineStepProgressDetailStatus =
-  | "cancelled"
-  | "completed"
-  | "failed"
-  | "pending"
-  | "running"
-  | "skipped";
+export type PipelineStepProgressDetailStatus = (typeof PIPELINE_PROGRESS_STATUSES)[number];
 
 /** One optional nested row in a step progress snapshot. */
 export interface PipelineStepProgressDetail {
@@ -262,7 +259,7 @@ export type PipelineErrorPhase = PipelineErrorPhaseContract;
 export type PipelineErrorKind = PipelineErrorKindContract;
 
 /** Ordered catalog of every stable package-owned pipeline error code. */
-export const PIPELINE_ERROR_CODES = Object.freeze(PIPELINE_ERROR_CODE_VALUES);
+export const PIPELINE_ERROR_CODES = PIPELINE_ERROR_CODE_VALUES;
 
 /** Stable package-owned code for a pipeline error. */
 export type PipelineErrorCode = (typeof PIPELINE_ERROR_CODES)[number];

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createSqliteLaunchMetadataStore } from "../hosting/launch-metadata-sqlite.js";
+import { SqliteExecutionStore } from "../hosting/execution-store-sqlite.js";
 import type { HostedExecutionStatus } from "../hosting/execution-status.js";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import { executionFollowResponse } from "./cloudflare-execution-follow.js";
@@ -32,8 +32,8 @@ const log = (runId: string, message: string): PipelineTraceEvent => ({
 it("pages both attempts, isolates other runs and reports cleared history before the terminal snapshot", async () => {
   const storage = createFakeDurableStorage();
   const store = openDurableRunStore(storage);
-  createSqliteLaunchMetadataStore(storage);
-  storage.sql.exec("INSERT INTO tubeless_recovery_runs VALUES ('earlier', 'execution')");
+  const executions = new SqliteExecutionStore(storage);
+  executions.recordRecoveryRun("execution", "earlier");
   const firstLogs = Array.from({ length: 51 }, (_, index) => String(index));
   const laterLogs = Array.from({ length: 50 }, (_, index) => String(index + 51));
   store.append([

@@ -16,64 +16,6 @@ import { BatchingTraceExporter } from "./trace-batching.js";
 import { withRetry } from "../utilities/retry.js";
 import { CHILD_PLACEMENT, type ChildPlacement } from "../core/child-placement.js";
 
-/**
- * Durable Object SQLite rejects a string or row over 2 MB. These trace strings have no
- * schema limit, so bound each one here; one oversized event would otherwise fail its batch.
- */
-export const HOSTED_TRACE_TEXT_LIMIT = 65_536;
-
-function boundHostedText(text: string): string {
-  if (text.length <= HOSTED_TRACE_TEXT_LIMIT) return text;
-  return `${text.slice(0, HOSTED_TRACE_TEXT_LIMIT)}… [truncated ${text.length - HOSTED_TRACE_TEXT_LIMIT} characters]`;
-}
-
-/** Bound hosted history text without changing the original event or local history. */
-export function boundHostedEvent(event: PipelineTraceEvent): PipelineTraceEvent {
-  let bounded = event;
-  switch (event.name) {
-    case "pipeline.log": {
-      const message = boundHostedText(event.payload.message);
-      if (message !== event.payload.message) {
-        bounded = { ...event, payload: { ...event.payload, message } };
-      }
-      break;
-    }
-    case "step.running": {
-      const progress = event.payload.progress;
-      if (progress?.message !== undefined) {
-        const message = boundHostedText(progress.message);
-        if (message !== progress.message) {
-          bounded = { ...event, payload: { ...event.payload, progress: { ...progress, message } } };
-        }
-      }
-      break;
-    }
-    case "step.skipped": {
-      if (event.payload.message !== undefined) {
-        const message = boundHostedText(event.payload.message);
-        if (message !== event.payload.message) {
-          bounded = { ...event, payload: { ...event.payload, message } };
-        }
-      }
-      break;
-    }
-    default:
-      break;
-  }
-  if ("error" in bounded && bounded.error) {
-    const error = bounded.error;
-    const message = boundHostedText(error.message);
-    const stack = error.stack === undefined ? undefined : boundHostedText(error.stack);
-    if (message !== error.message || stack !== error.stack) {
-      return {
-        ...bounded,
-        error: { ...error, message, ...(stack === undefined ? {} : { stack }) },
-      };
-    }
-  }
-  return bounded;
-}
-
 const isTopLevelStart = (event: PipelineTraceEvent) =>
   event.name === "pipeline.started" && event.parentRunId === undefined;
 
@@ -159,21 +101,19 @@ export async function runHostedJob(
   // Core does not await exporters, so a refused batch could arrive after a step's side effects.
   // Admission precedes command execution; a refused launch was already closed by Studio.
   if (!options.recovery && !(await admitted(options.ingest(), job.launchId))) return;
+  let sequence = 0;
   const batches = new BatchingTraceExporter(
-    async (sequence, events) => {
+    async (events) => {
+      const batch = sequence++;
       const { accepted } = await withRetry(
-        () => ingest().appendEvents(job.launchId, sequence, events),
+        () => ingest().appendEvents(job.launchId, batch, events),
         { maxAttempts: 5, baseDelayMs: 250 }
       );
       // Studio already failed this launch (for example, after an unconfirmed start), so
       // nothing more would be recorded and the run could not be cancelled.
       if (!accepted) controller.abort(new Error("Studio closed this launch; stopping the run."));
     },
-    {
-      maxEvents: 50,
-      maxDelayMs: 250,
-      onFailure: (error) => controller.abort(error),
-    }
+    (error) => controller.abort(error)
   );
   const { exitCode, history } = await executeHostedRun({
     job,
@@ -244,7 +184,7 @@ export async function executeHostedRun(options: {
       ) {
         history = { status: "complete" };
       }
-      return options.exporter.export(boundHostedEvent(event));
+      return options.exporter.export(event);
     },
     flush: async () => options.exporter.flush(),
   };

@@ -1,7 +1,7 @@
 ---
 import Base from "./Base.astro";
 import { DOC_NAV } from "../lib/docs";
-import { href } from "../lib/paths";
+import { docPath, href } from "../lib/paths";
 
 type Heading = { id: string; text: string; level: number };
 
@@ -13,16 +13,17 @@ type Props = {
 };
 
 const { title, description, slug, headings = [] } = Astro.props;
+const markdown = slug ? docPath(slug, "markdown") : "docs.md";
 ---
 
-<Base title={title} description={description} markdown={slug ? `docs/${slug}.md` : "docs.md"}>
+<Base title={title} description={description} markdown={markdown}>
   <main class="wrap doc-shell">
     <nav class="doc-nav" aria-label="Documentation">
       <a class="jump-article" href="#article">Jump to article ↓</a>
       <p>Docs</p>
       <a href={href("docs")} aria-current={slug ? undefined : "page"}>Index</a>
       {DOC_NAV.map((item) => (
-        <a href={href(`docs/${item.slug}`)} aria-current={item.slug === slug ? "page" : undefined}>
+        <a href={href(docPath(item.slug))} aria-current={item.slug === slug ? "page" : undefined}>
           {item.label}
         </a>
       ))}
@@ -31,7 +32,7 @@ const { title, description, slug, headings = [] } = Astro.props;
       <a href={href("llms.txt")}>llms.txt</a>
     </nav>
     <article class="doc-body" id="article">
-      <div class="doc-tools"><a href={href(slug ? `docs/${slug}.md` : "docs.md")}>Markdown</a></div>
+      <div class="doc-tools"><a href={href(markdown)}>Markdown</a></div>
       {slug && <h1>{title}</h1>}
       {headings.length > 0 && (
         <nav class="toc" aria-label="On this page">

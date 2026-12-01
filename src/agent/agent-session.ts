@@ -1,4 +1,4 @@
-import { PipelineExecutionError } from "../core/pipeline-execution-error.js";
+import { runValueOrThrow } from "../core/pipeline-execution-error.js";
 import type {
   Pipeline,
   PipelineContext,
@@ -95,10 +95,7 @@ export function createAgentSession<Input extends object, Result>(
       controls?: PipelineRunControls<"agent", "agent">,
       context?: Partial<PipelineContext>
     ) {
-      const result = await run(input, controls, context);
-      if (result.status !== "completed") throw new PipelineExecutionError(result);
-      // SAFETY: a completed run always carries its result value, as in Pipeline.runOrThrow.
-      return result.value as Result;
+      return runValueOrThrow(await run(input, controls, context));
     },
     get conversation() {
       return committed;

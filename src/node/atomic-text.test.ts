@@ -55,3 +55,31 @@ it("rejects a competing temporary file without overwriting it or the destination
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it.each(["write", "rename"] as const)(
+  "preserves the previous complete artifact and removes its temp file after a failed %s",
+  async (operation) => {
+    const actualFs = await vi.importActual<typeof import("fs")>("fs");
+    const dir = fs.mkdtempSync(join(tmpdir(), "atomic-text-test-"));
+    const file = join(dir, "artifact.json");
+    actualFs.writeFileSync(file, "original");
+    if (operation === "write") {
+      vi.mocked(fs.writeFileSync).mockImplementationOnce((temporary, contents, options) => {
+        actualFs.writeFileSync(temporary, contents, options);
+        throw new Error("write failed");
+      });
+    } else {
+      vi.mocked(fs.renameSync).mockImplementationOnce(() => {
+        throw new Error("rename failed");
+      });
+    }
+    try {
+      expect(() => writeAtomicText(file, "replacement")).toThrow(`${operation} failed`);
+      expect(actualFs.readdirSync(dir)).toEqual(["artifact.json"]);
+      expect(actualFs.readFileSync(file, "utf8")).toBe("original");
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);

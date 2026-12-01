@@ -1,3 +1,4 @@
+import { providerCallInput, providerDecision, type ProviderCall } from "./provider-tools.js";
 import { record, strictParameter } from "./provider-schema.js";
 
 export function outputItems(body: unknown): Record<string, unknown>[] {
@@ -7,7 +8,7 @@ export function outputItems(body: unknown): Record<string, unknown>[] {
 }
 
 export function openaiDecision(output: readonly Record<string, unknown>[]) {
-  const calls: { id: string; tool: string; input: unknown }[] = [];
+  const calls: ProviderCall[] = [];
   for (const item of output) {
     if (item.type === "reasoning") continue;
     if (item.type === "message") {
@@ -31,17 +32,15 @@ export function openaiDecision(output: readonly Record<string, unknown>[]) {
     } catch {
       throw new Error("OpenAI function arguments must be JSON");
     }
-    const key = item.name === "_finish" ? "result" : "input";
-    if (!record(args) || Object.keys(args).length !== 1 || !Object.hasOwn(args, key))
-      throw new Error(`OpenAI function arguments require exactly one ${key} field`);
-    calls.push({ id: item.call_id, tool: item.name, input: args[key] });
+    calls.push({
+      id: item.call_id,
+      tool: item.name,
+      input: providerCallInput("OpenAI function", item.name, args),
+    });
   }
-  if (calls.length === 0) throw new Error("OpenAI returned no function calls");
-  if (calls.some((call) => call.tool === "_finish")) {
-    if (calls.length !== 1) throw new Error("OpenAI must finish without other calls");
-    return { kind: "finish", result: calls[0].input };
-  }
-  return { kind: "continue", calls };
+  const decision = providerDecision("OpenAI", calls);
+  if (!decision) throw new Error("OpenAI returned no function calls");
+  return decision;
 }
 
 export function parameter(name: string, schema: Readonly<Record<string, unknown>>, label = name) {

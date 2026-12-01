@@ -1,40 +1,44 @@
 import { defineMdastPlugin, type MdastPluginEntry, type PluginFactoryContext } from "satteri";
-import { GITHUB_BLOB } from "./paths";
+import { absUrl, docPath, GITHUB_BLOB, type DocFormat } from "./paths";
 
-type SiteHref = (path: string) => string;
-
-const rootHref: SiteHref = (path) => `/${path.replace(/^\/+/, "")}`;
-
-function rewriteDocTarget(target: string, siteHref: SiteHref): string {
+function rewriteDocTarget(target: string, format: DocFormat): string {
   const angle = target.match(/^<(.*)>$/);
   const value = angle?.[1] ?? target;
-  const [path, hash] = value.split("#");
-  const suffix = hash ? `#${hash}` : "";
-  if (!path || /^(?:https?:|mailto:)/.test(path)) return target;
-  let rewritten: string | undefined;
-  if (path === "./llms.txt" || path === "llms.txt") {
-    rewritten = `${siteHref("llms.txt")}${suffix}`;
-  } else if (path === "./api-report.json" || path === "api-report.json") {
-    rewritten = `${siteHref("api-report.json")}${suffix}`;
-  } else if (path === "./pipeline-document.schema.json" || path === "pipeline-document.schema.json") {
-    rewritten = `${siteHref("schemas/pipeline-document-v1.schema.json")}${suffix}`;
-  } else if (path.startsWith("../")) {
-    rewritten = `${GITHUB_BLOB}/${path.slice(3)}${suffix}`;
-  } else if (path.endsWith(".md")) {
-    const slug = path.replace(/^\.\//, "").replace(/\.md$/, "");
-    rewritten = slug === "README" ? `${GITHUB_BLOB}/README.md${suffix}` : `${siteHref(`docs/${slug}`)}${suffix}`;
+  const hash = value.indexOf("#");
+  const path = hash === -1 ? value : value.slice(0, hash);
+  const suffix = hash === -1 ? "" : value.slice(hash);
+  if (!path || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path)) return target;
+  const relative = path.replace(/^\.\//, "");
+  const siteHref = format === "markdown" ? absUrl : (route: string) => `/${route}`;
+  let destination: string;
+  if (relative === "llms.txt" || relative === "api-report.json") {
+    destination = siteHref(relative);
+  } else if (relative === "pipeline-document.schema.json") {
+    destination = siteHref("schemas/pipeline-document-v1.schema.json");
+  } else if (path.startsWith("../") || relative === "README.md") {
+    destination = `${GITHUB_BLOB}/${path.startsWith("../") ? path.slice(3) : relative}`;
+  } else if (format === "markdown" && path.startsWith("/")) {
+    const url = new URL(path, absUrl());
+    if (url.pathname.startsWith(new URL(absUrl("docs/")).pathname) && !url.pathname.endsWith(".md")) {
+      url.pathname += ".md";
+    }
+    destination = url.href;
+  } else if (relative.endsWith(".md")) {
+    destination = siteHref(docPath(relative.slice(0, -3), format));
+  } else {
+    return target;
   }
-  if (!rewritten) return target;
+  const rewritten = destination + suffix;
   return angle ? `<${rewritten}>` : rewritten;
 }
 
-export function rewriteDocLinks(markdown: string, siteHref: SiteHref): string {
+export function rewriteDocLinks(markdown: string): string {
   const inline = markdown.replace(/\]\(([^)]+)\)/g, (full, target: string) => {
-    const rewritten = rewriteDocTarget(target, siteHref);
+    const rewritten = rewriteDocTarget(target, "markdown");
     return rewritten === target ? full : `](${rewritten})`;
   });
   return inline.replace(/^(\s*\[[^\]\n]+\]:\s*)(<[^>\n]+>|[^\s\n]+)(.*)$/gm, (_full, prefix, target, suffix) => {
-    return `${prefix}${rewriteDocTarget(target, siteHref)}${suffix}`;
+    return `${prefix}${rewriteDocTarget(target, "markdown")}${suffix}`;
   });
 }
 
@@ -45,13 +49,13 @@ export function rewriteDocLinks(markdown: string, siteHref: SiteHref): string {
 const docLinksPlugin = defineMdastPlugin({
   name: "doc-links",
   link(node, ctx) {
-    ctx.setProperty(node, "url", rewriteDocTarget(node.url, rootHref));
+    ctx.setProperty(node, "url", rewriteDocTarget(node.url, "html"));
   },
   image(node, ctx) {
-    ctx.setProperty(node, "url", rewriteDocTarget(node.url, rootHref));
+    ctx.setProperty(node, "url", rewriteDocTarget(node.url, "html"));
   },
   definition(node, ctx) {
-    ctx.setProperty(node, "url", rewriteDocTarget(node.url, rootHref));
+    ctx.setProperty(node, "url", rewriteDocTarget(node.url, "html"));
   },
 });
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { rewriteDocLinks } from "./doc-links";
-import { absUrl, href } from "./paths";
+import { absUrl, docPath } from "./paths";
 
 const docsDir = join(__REPO_ROOT__, "docs");
 
@@ -48,10 +48,15 @@ export const DOC_NAV = [
   { slug: "api-reference", label: "API reference", blurb: "Public exports and TypeScript signatures, generated from the package." },
 ] as const;
 
-export const DOC_SLUGS = new Set(DOC_NAV.map((item) => item.slug));
+const docSlugs: ReadonlySet<string> = new Set(DOC_NAV.map((item) => item.slug));
+
+function readDoc(slug: string): string {
+  if (!docSlugs.has(slug)) throw new Error(`Unknown documentation page: ${slug}`);
+  return readFileSync(join(docsDir, `${slug}.md`), "utf8");
+}
 
 export function loadDoc(slug: string): DocPage {
-  const source = readFileSync(join(docsDir, `${slug}.md`), "utf8");
+  const source = readDoc(slug);
   const title = source.match(/^#\s+(.+)$/m)?.[1]?.replace(/`/g, "") ?? slug;
   const description =
     source
@@ -62,13 +67,11 @@ export function loadDoc(slug: string): DocPage {
 }
 
 export function loadMarkdown(slug: string): string {
-  if (!DOC_SLUGS.has(slug as (typeof DOC_NAV)[number]["slug"])) {
-    throw new Error(`Unknown documentation page: ${slug}`);
-  }
-  return rewriteDocLinks(readFileSync(join(docsDir, `${slug}.md`), "utf8"), href)
-    .replace(/\]\((\/[^)]+)\)/g, (_match, path: string) => {
-      const url = new URL(path, absUrl());
-      if (url.pathname.startsWith(href("docs/"))) url.pathname += ".md";
-      return `](${url.href})`;
-    });
+  return rewriteDocLinks(readDoc(slug));
+}
+
+export function markdownDocIndex(): string {
+  return DOC_NAV.map(({ label, slug, blurb }) =>
+    `- [${label}](${absUrl(docPath(slug, "markdown"))}): ${blurb}`
+  ).join("\n");
 }

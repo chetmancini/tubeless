@@ -1,6 +1,6 @@
 import { abortableSleep, throwIfAborted } from "../utilities/abort.js";
 import { utf8ByteLength } from "./provider-utf8.js";
-import { BodyLimitError, readBoundedBody } from "../utilities/read-body.js";
+import { BodyLimitError, cancelBody, readBoundedBody } from "../utilities/read-body.js";
 import { MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES } from "./provider-limits.js";
 
 export function providerBaseUrl(provider: string, value: string): string {
@@ -111,7 +111,7 @@ export async function providerRequest(
   }
   if (!response.ok) {
     const extra = onHttpError ? await onHttpError(response) : "";
-    if (!onHttpError) await response.body?.cancel().catch(() => {});
+    if (!onHttpError) cancelBody(response.body);
     const status = response.status;
     throw new ProviderRequestError(`${provider} ${endpoint} failed (HTTP ${status})${extra}`, {
       status,

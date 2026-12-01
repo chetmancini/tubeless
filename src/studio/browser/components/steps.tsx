@@ -4,18 +4,7 @@ import type { GraphStep } from "../graph/input.js";
 import { producedStepOutput, tripsFailureGate } from "../step-outcome.js";
 import { progressWidthClass, STUDIO_PROGRESS_MAX_PERCENT } from "../../shared/progress.js";
 import { StepArtifacts } from "./artifacts.js";
-
-export const shortId = (id: string) => (id.length > 24 ? id.slice(0, 12) + "…" + id.slice(-7) : id);
-
-export function duration(ms: number | null | undefined): string {
-  return ms == null
-    ? "—"
-    : ms < 1000
-      ? Math.max(0, Math.round(ms)) + " ms"
-      : ms < 60000
-        ? (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + " s"
-        : Math.floor(ms / 60000) + "m " + Math.round((ms % 60000) / 1000) + "s";
-}
+import { duration } from "../format.js";
 
 function statusMark(value: string): string {
   return value === "completed"

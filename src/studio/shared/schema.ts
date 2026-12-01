@@ -6,7 +6,12 @@ import {
 } from "./limits.js";
 import type { CliParameterDescriptor } from "../../cli/cli.js";
 import { studioLaunchMetadataSchema } from "./launch-metadata.js";
-import type { PipelinePlan, PipelineError, PipelineChildRunControls } from "../../core/pipeline.js";
+import type {
+  PipelineChildRunControls,
+  PipelineError,
+  PipelinePlan,
+  PipelineRunControls,
+} from "../../core/pipeline.js";
 import {
   storedDefinitionSummarySchema,
   storedPipelineDefinitionSchema,
@@ -238,6 +243,35 @@ export const studioClearResultSchema = wireObject({
 export const studioCancelResultSchema = wireObject({ cancelled: wireLiteral(true), runId: text });
 export const studioLaunchResultSchema = wireObject({ accepted: wireLiteral(true), runId: id });
 export const studioPlanResponseSchema = wireObject({ plan: studioPlanSchema });
+
+const planSelection = wireOptional(
+  wireArray(wireString({ allowEmpty: true, maxLength: 4_096 }), {
+    maxItems: 128,
+  })
+);
+const planInputFields = {
+  dryRun: wireOptional(wireBoolean()),
+  stepIds: planSelection,
+  targets: planSelection,
+};
+const planInputSchema = wireObject(planInputFields);
+export type StudioPlanInput = InferWireSchema<typeof planInputSchema>;
+
+export function isStudioPlanInputField(key: string): key is keyof StudioPlanInput {
+  return Object.hasOwn(planInputFields, key);
+}
+
+export function parseStudioPlanInput(value: unknown): PipelineRunControls | undefined {
+  const input = parseStudioPayload(planInputSchema, value);
+  if (!input) return undefined;
+  // The planner owns validation of empty and mutually exclusive selections.
+  const controls: PipelineRunControls = {};
+  if (input.dryRun === true) controls.dryRun = true;
+  if (input.stepIds !== undefined) controls.stepIds = input.stepIds;
+  if (input.targets !== undefined) controls.targets = input.targets;
+  return controls;
+}
+
 export type StudioSnapshot = InferWireSchema<typeof studioSnapshotSchema>;
 export type StudioPipelineSummary = InferWireSchema<typeof studioPipelineSummarySchema>;
 export type StudioChildStep = InferWireSchema<typeof studioChildStepSchema>;

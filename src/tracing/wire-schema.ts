@@ -220,7 +220,7 @@ export function wireUnion<const TSchemas extends readonly WireSchema<unknown>[]>
       try {
         return candidate.decode(value, path) as InferWireSchema<TSchemas[number]>;
       } catch {
-        // This candidate did not match; try the next schema.
+        continue;
       }
     }
     throw new Error(message?.(path) ?? `${path} is unsupported`);

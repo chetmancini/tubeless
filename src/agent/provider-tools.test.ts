@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AgentModelRequest } from "./model-types.js";
-import { boundedToolOutputs } from "./provider-tool-outputs.js";
+import { boundedToolOutputs } from "./provider-tools.js";
 
 const toolOutputs = (outcomes: AgentModelRequest["outcomes"], availableBytes: number) =>
   boundedToolOutputs("Test", outcomes, availableBytes, (outcome, output) => ({

@@ -4,17 +4,20 @@ import {
   PipelineExecutionError,
 } from "../core/pipeline-execution-error.js";
 import type { PipelineHooks, PipelineStepContext } from "../core/pipeline-types.js";
-import { callInvocation, type PreparedCall } from "./decision.js";
+import type { AgentOutcome, Tools } from "./agent-types.js";
+import { callInvocation, preparedCallInput, type PreparedCall } from "./decision.js";
 import { expectedToolFailure } from "./tool-failure.js";
 import type { ToolActivity } from "./tool-progress.js";
 import type { ToolInvocation } from "./tools.js";
 import { agentTranscript } from "./transcript.js";
 
 type ToolExecutionResult =
-  | { readonly ok: true; readonly value: unknown; readonly label?: string }
   | {
-      readonly ok: false;
-      readonly error: { readonly code: string; readonly message: string };
+      readonly outcome: Extract<AgentOutcome<Tools>, { ok: true }>;
+      readonly label: string | undefined;
+    }
+  | {
+      readonly outcome: Extract<AgentOutcome<Tools>, { ok: false }>;
       readonly failure: PipelineExecutionError;
     };
 
@@ -33,14 +36,12 @@ export async function executePreparedToolCall(
       },
     });
     // Code-mode calls run under a script deadline; the agent drains delivery outside it.
-    void agentTranscript(context)?.record(invocation.turn, {
+    const transcript = agentTranscript(context);
+    const identity = { id: call.id, tool: call.tool.name };
+    void transcript?.record(invocation.turn, {
       kind: "call",
-      id: call.id,
-      tool: call.tool.name,
-      input:
-        call.kind === "handler"
-          ? call.input
-          : call.preparedOptions.read(call.tool.pipeline.optionsSchema, call.options),
+      ...identity,
+      input: preparedCallInput(call),
     });
     const run = await invokeChildPipeline(call.tool.pipeline, prepared.options, prepared.context, {
       ...child,
@@ -52,22 +53,18 @@ export async function executePreparedToolCall(
       const label = activity?.complete(run.value);
       if (label !== undefined) context.log.log(label);
       activity = undefined;
-      void agentTranscript(context)?.record(invocation.turn, {
-        kind: "outcome",
-        outcome: { id: call.id, tool: call.tool.name, ok: true, value: run.value },
-      });
-      return { ok: true, value: run.value, label };
+      const outcome = { ...identity, ok: true, value: run.value } as const;
+      void transcript?.record(invocation.turn, { kind: "outcome", outcome });
+      return { outcome, label };
     }
     const failure = new PipelineExecutionError(run);
     const expected = !context.signal?.aborted && expectedToolFailure(run);
     if (!expected) throw failure;
     if (activity) context.log.warn(`${activity.action}: failed`);
     activity = undefined;
-    void agentTranscript(context)?.record(invocation.turn, {
-      kind: "outcome",
-      outcome: { id: call.id, tool: call.tool.name, ok: false, error: expected },
-    });
-    return { ok: false, error: expected, failure };
+    const outcome = { ...identity, ok: false, error: expected } as const;
+    void transcript?.record(invocation.turn, { kind: "outcome", outcome });
+    return { outcome, failure };
   } catch (error) {
     if (activity)
       context.log.warn(

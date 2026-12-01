@@ -1,6 +1,12 @@
 export const GITHUB_REPO = "https://github.com/chetmancini/tubeless";
 export const GITHUB_BLOB = `${GITHUB_REPO}/blob/main`;
 
+export type DocFormat = "html" | "markdown";
+
+export function docPath(slug: string, format: DocFormat = "html"): string {
+  return `docs/${slug}${format === "markdown" ? ".md" : ""}`;
+}
+
 export function href(path = ""): string {
   const base = import.meta.env.BASE_URL.replace(/\/+$/, "");
   const clean = path.replace(/^\/+/, "");

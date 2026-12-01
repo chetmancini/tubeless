@@ -1,5 +1,6 @@
 import { BodyLimitError, readBoundedBody } from "../../utilities/read-body.js";
 import { jsonResponse } from "../../utilities/http-response.js";
+import { STUDIO_JSON_REQUEST_BYTES } from "../shared/limits.js";
 
 /** Format a host literal for an HTTP URL or authority. */
 export function formatHttpUrlHost(host: string): string {
@@ -67,8 +68,6 @@ export function decodePathSegment(value: string): string {
   }
 }
 
-const MAX_REQUEST_BODY_BYTES = 65_536;
-
 export function errorResponse(
   status: number,
   code: string,
@@ -82,7 +81,7 @@ export function errorResponse(
 export async function readJsonBody(request: Request): Promise<unknown> {
   let bytes: Uint8Array;
   try {
-    bytes = await readBoundedBody(request.body, MAX_REQUEST_BODY_BYTES, request.signal);
+    bytes = await readBoundedBody(request.body, STUDIO_JSON_REQUEST_BYTES, request.signal);
   } catch (error) {
     if (!(error instanceof BodyLimitError)) throw error;
     throw new StudioRequestError(

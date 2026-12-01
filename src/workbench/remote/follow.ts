@@ -11,6 +11,7 @@ import { abortableSleep } from "../../utilities/abort.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
 import { cancelBody, NdjsonFormatError, readNdjson } from "../../utilities/read-body.js";
 import { terminalSafeText, writeCliChunk, type WorkbenchCliIo } from "../workbench-shared.js";
+import type { StudioRemoteTransport } from "./transport.js";
 
 class FollowConnectionError extends Error {}
 
@@ -40,10 +41,9 @@ function renderOutput(event: ExecutionFollowOutput): string {
 }
 
 async function* readWindow(
-  request: () => Promise<Response>,
-  signal: AbortSignal
+  request: () => ReturnType<StudioRemoteTransport["request"]>
 ): AsyncGenerator<unknown> {
-  const response = await request().catch((cause: unknown) => {
+  const { response, signal } = await request().catch((cause: unknown) => {
     throw new FollowConnectionError("Could not connect to the Worker event stream.", { cause });
   });
   if (!response.ok) {
@@ -86,15 +86,14 @@ export async function followHostedExecution(options: {
   initial: HostedExecutionStatus;
   capability: unknown;
   getStatus(): Promise<HostedExecutionStatus>;
-  endpoint: string;
-  headers: Headers;
-  fetcher: typeof fetch;
+  path: string;
+  transport: StudioRemoteTransport;
   io: WorkbenchCliIo;
   json?: boolean;
   signal: AbortSignal;
   sleep?(ms: number, signal: AbortSignal): Promise<void>;
 }): Promise<HostedExecutionStatus> {
-  const { initial, capability, getStatus, endpoint, fetcher, io, json, signal } = options;
+  const { initial, capability, getStatus, path, transport, io, json, signal } = options;
   const sleep =
     options.sleep ??
     ((ms: number, waitSignal: AbortSignal) => abortableSleep(ms, waitSignal, "Follow execution"));
@@ -114,8 +113,7 @@ export async function followHostedExecution(options: {
   )
     throw new Error("The Worker advertised an unsupported run-following capability.");
 
-  const headers = new Headers(options.headers);
-  headers.set("accept", EXECUTION_FOLLOW_MEDIA_TYPE);
+  const headers = { accept: EXECUTION_FOLLOW_MEDIA_TYPE };
   const id = initial.executionId;
   let cursor = 0;
   let failures = 0;
@@ -123,16 +121,10 @@ export async function followHostedExecution(options: {
   let lastActiveStatus: string | undefined;
   for (;;) {
     const before = cursor;
-    const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-    const request = () =>
-      fetcher(`${endpoint}/events?cursor=${before}`, {
-        headers,
-        redirect: "manual",
-        signal: requestSignal,
-      });
+    const request = () => transport.request(`${path}/events?cursor=${before}`, { headers }, 30_000);
     try {
       let first = true;
-      for await (const value of readWindow(request, requestSignal)) {
+      for await (const value of readWindow(request)) {
         const event = decodeEvent(value);
         const { type, payload } = event;
         if (event.executionId !== id || first !== (type === "snapshot")) return invalidFollow();

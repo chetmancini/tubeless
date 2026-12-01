@@ -24,6 +24,7 @@ import type {
 } from "./tracing-contracts.js";
 import {
   JOURNAL_OUTCOME_UNKNOWN,
+  PIPELINE_PROGRESS_STATUSES,
   PIPELINE_TRACE_DETAIL_BYTE_LIMIT,
   PIPELINE_TRACE_LIST_LIMIT,
   PIPELINE_TRACE_STRING_LIMIT,
@@ -82,14 +83,7 @@ function compactAttributes(
 }
 
 const traceEncoder = new TextEncoder();
-const DETAIL_STATUSES = new Set([
-  "cancelled",
-  "completed",
-  "failed",
-  "pending",
-  "running",
-  "skipped",
-]);
+const detailStatuses: ReadonlySet<string> = new Set(PIPELINE_PROGRESS_STATUSES);
 
 function boundTraceString(value: string): string {
   return value.length > PIPELINE_TRACE_STRING_LIMIT
@@ -125,7 +119,7 @@ function traceProgress(
       if (Number.isFinite(detail[key])) row[key] = detail[key];
     }
     if (detail.label) row.label = boundTraceString(detail.label);
-    if (detail.status && DETAIL_STATUSES.has(detail.status)) row.status = detail.status;
+    if (detail.status && detailStatuses.has(detail.status)) row.status = detail.status;
     const size =
       traceEncoder.encode(JSON.stringify(row)).byteLength + (retained.length > 0 ? 1 : 0);
     if (bytes + size > PIPELINE_TRACE_DETAIL_BYTE_LIMIT) break;

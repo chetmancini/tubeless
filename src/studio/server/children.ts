@@ -11,8 +11,7 @@ import { compareChildRuns, groupChildRunsByStep } from "../shared/children.js";
 export function pageDirectChildren(
   children: readonly StoredRunSummary[],
   stepIds: readonly string[],
-  page: number,
-  pageSize = STUDIO_CHILD_PAGE_SIZE
+  page: number
 ): { children: StoredRunSummary[]; childCount: number; childSteps: StudioChildStep[] } {
   const groups = groupChildRunsByStep(children);
   const known = new Set(stepIds);
@@ -21,8 +20,8 @@ export function pageDirectChildren(
     ...[...groups.keys()].filter((key) => key !== undefined && !known.has(key)).sort(),
     ...(groups.has(undefined) ? [undefined] : []),
   ];
-  const start = page * pageSize;
-  const end = start + pageSize;
+  const start = page * STUDIO_CHILD_PAGE_SIZE;
+  const end = start + STUDIO_CHILD_PAGE_SIZE;
   const window: StoredRunSummary[] = [];
   const childSteps: StudioChildStep[] = [];
   for (const key of keys) {

@@ -10,6 +10,7 @@ import {
   readRequest,
   resolveTubelessInvocation,
   stickyMarker,
+  type ActionRequest,
   type CommandResult,
 } from "./report.js";
 
@@ -50,8 +51,7 @@ export function runTubeless(
   return { stdout, stderr, exitCode: result.status ?? 1 };
 }
 
-function createHost(cwd: string, env: NodeJS.ProcessEnv): ActionHost {
-  const request = readRequest(env);
+function createHost(cwd: string, env: NodeJS.ProcessEnv, request: ActionRequest): ActionHost {
   const invocation = resolveTubelessInvocation(cwd, existsSync);
   const childEnv = commandEnvironment(env);
   return {
@@ -91,7 +91,8 @@ function createHost(cwd: string, env: NodeJS.ProcessEnv): ActionHost {
 }
 
 export async function runAction(env: NodeJS.ProcessEnv, cwd: string): Promise<number> {
-  return executeAction(readRequest(env), createHost(cwd, env));
+  const request = readRequest(env);
+  return executeAction(request, createHost(cwd, env, request));
 }
 
 function isDirectRun(): boolean {

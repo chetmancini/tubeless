@@ -1,5 +1,5 @@
 import type { CloudflareRunnerQueue } from "./runner/queue.js";
-import { CollectorInputError, COLLECTOR_BATCH_BYTES } from "../hosting/collector/protocol.js";
+import { HostedInputError, ATTEMPT_BATCH_BYTE_LIMIT } from "../hosting/attempt/protocol.js";
 import { HostedAttemptConflict } from "../hosting/attempt/store.js";
 import { HostedJournalConflict } from "../hosting/execution-journal-sqlite.js";
 import {
@@ -51,7 +51,7 @@ export async function serveRunnerRequest(
     const bytes = await readBoundedBody(
       request.body,
       path === "/events"
-        ? COLLECTOR_BATCH_BYTES
+        ? ATTEMPT_BATCH_BYTE_LIMIT
         : path === "/journal"
           ? RUNNER_JOURNAL_BYTES
           : RUNNER_VALUE_BYTES,
@@ -116,7 +116,7 @@ export async function serveRunnerRequest(
   } catch (error) {
     if (
       error instanceof BodyLimitError ||
-      (error instanceof CollectorInputError && error.status === 413)
+      (error instanceof HostedInputError && error.status === 413)
     )
       return errorResponse(
         413,
@@ -141,7 +141,7 @@ export async function serveRunnerRequest(
     if (
       error instanceof TypeError ||
       error instanceof SyntaxError ||
-      error instanceof CollectorInputError
+      error instanceof HostedInputError
     )
       return errorResponse(
         400,

@@ -1,5 +1,11 @@
 import { digestCanonicalJson, isJsonObject } from "../canonical-json.js";
-import { exactFields, isDigest } from "./data.js";
+import {
+  exactFields,
+  isDigest,
+  isNodeCheckStepId,
+  NODE_CHECK_TOOLCHAIN,
+  NODE_CHECK_VITEST_VERSION,
+} from "./data.js";
 
 /** Exact file selectors for one configured Vitest step. */
 export type NodeCheckFileRequest = { version: 1; stepId: string } & (
@@ -35,7 +41,7 @@ export const NODE_CHECK_FILE_LIMITS = Object.freeze({
   listBytes: 512 * 1024,
 } as const);
 const utf8 = new TextEncoder();
-const stepIdPattern = /^[a-z][a-z0-9-]{0,47}$/;
+const nodeVersionPattern = new RegExp(`^${NODE_CHECK_TOOLCHAIN.node}\\.[0-9]{1,8}\\.[0-9]{1,8}$`);
 const gitSha = (value: unknown): value is string | null =>
   value === null || (typeof value === "string" && /^[a-f0-9]{40}$/.test(value));
 const systemId = (value: unknown): value is string =>
@@ -76,8 +82,7 @@ export function decodeNodeCheckFileRequest(value: unknown): NodeCheckFileRequest
   if (
     !isJsonObject(value) ||
     value.version !== 1 ||
-    typeof value.stepId !== "string" ||
-    !stepIdPattern.test(value.stepId) ||
+    !isNodeCheckStepId(value.stepId) ||
     Object.keys(value).some((key) => !["version", "stepId", "mode", "files"].includes(key))
   )
     throw new TypeError("Invalid or unsupported Node check file request.");
@@ -126,13 +131,7 @@ export function decodeNodeCheckFileInventory(value: unknown): NodeCheckFileInven
       ],
       "Vitest file inventory"
     );
-  if (
-    version !== 1 ||
-    complete !== true ||
-    typeof stepId !== "string" ||
-    !stepIdPattern.test(stepId) ||
-    !isDigest(planDigest)
-  )
+  if (version !== 1 || complete !== true || !isNodeCheckStepId(stepId) || !isDigest(planDigest))
     throw new TypeError("Expected a complete v1 Vitest file inventory.");
   const { commit, treeSha, lockfileDigest } = exactFields(
     source,
@@ -148,9 +147,9 @@ export function decodeNodeCheckFileInventory(value: unknown): NodeCheckFileInven
   );
   if (
     typeof node !== "string" ||
-    !/^24\.[0-9]{1,8}\.[0-9]{1,8}$/.test(node) ||
-    bun !== "1.4.4" ||
-    vitest !== "5.1.0" ||
+    !nodeVersionPattern.test(node) ||
+    bun !== NODE_CHECK_TOOLCHAIN.bun ||
+    vitest !== NODE_CHECK_VITEST_VERSION ||
     !systemId(platform) ||
     !systemId(arch)
   )

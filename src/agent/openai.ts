@@ -11,7 +11,12 @@ import {
 import { providerBaseUrl, withProviderDeadline, withProviderRetry } from "./provider-http.js";
 import { record } from "./provider-schema.js";
 import { openaiDecision, outputItems, parameter } from "./openai-protocol.js";
-import { boundedToolOutputs } from "./provider-tool-outputs.js";
+import {
+  FINISH_INSTRUCTIONS,
+  FINISH_TOOL,
+  TOOL_INPUT_FIELD,
+  boundedToolOutputs,
+} from "./provider-tools.js";
 import { modelRequestReporter } from "./provider-usage.js";
 import { throwIfAborted } from "../utilities/abort.js";
 import { agentTranscript } from "./transcript.js";
@@ -143,7 +148,7 @@ export function openaiModel(options: OpenAIModelOptions = {}): AgentModel {
           ...(reasoningEffort === null ? {} : { reasoning: { effort: reasoningEffort } }),
           include: ["reasoning.encrypted_content"],
           max_output_tokens: 8192,
-          instructions: `${request.instructions}\n\nCall _finish alone with the final answer. Never mix _finish with tool calls.`,
+          instructions: `${request.instructions}\n\n${FINISH_INSTRUCTIONS}`,
           input,
           tools,
           tool_choice: "required",
@@ -226,7 +231,7 @@ export function openaiModel(options: OpenAIModelOptions = {}): AgentModel {
         // A completed user prompt may be continued later. Close the adapter's
         // synthetic tool call before another user message enters native history.
         const finish = output.find(
-          (item) => item.type === "function_call" && item.name === "_finish"
+          (item) => item.type === "function_call" && item.name === FINISH_TOOL.name
         );
         if (finish)
           conversation.push({
@@ -249,14 +254,14 @@ function openaiTools({ capabilities, resultJsonSchema }: AgentModelDescriptors) 
       type: "function",
       name: tool.name,
       description: tool.description,
-      parameters: parameter("input", tool.inputJsonSchema, `tool ${tool.name}`),
+      parameters: parameter(TOOL_INPUT_FIELD, tool.inputJsonSchema, `tool ${tool.name}`),
       strict: true,
     })),
     {
       type: "function",
-      name: "_finish",
-      description: "Finish with the final answer.",
-      parameters: parameter("result", resultJsonSchema, "tool _finish"),
+      name: FINISH_TOOL.name,
+      description: FINISH_TOOL.description,
+      parameters: parameter(FINISH_TOOL.field, resultJsonSchema, `tool ${FINISH_TOOL.name}`),
       strict: true,
     },
   ];

@@ -12,11 +12,7 @@ export interface MappedChildProgressSnapshot {
   readonly failedItems: number;
   readonly finishedItems: number;
   readonly itemCount: number;
-  /**
-   * Maximum selected child steps per item seen so far. This is retained for
-   * compatibility with callers that provide uniform plans; exact fan-out
-   * totals use `plannedChildSteps` once every item plan is known.
-   */
+  /** Maximum selected child steps per item seen so far. */
   readonly stepsPerItem: number;
   /** Total selected child steps across the item plans discovered so far. */
   readonly plannedChildSteps?: number;
@@ -27,6 +23,9 @@ export interface MappedChildProgressSnapshot {
   /** Optional one-off note (e.g. the item that just finished or failed). */
   readonly spotlight?: string;
 }
+
+type PlannedProgressSnapshot = MappedChildProgressSnapshot &
+  Required<Pick<MappedChildProgressSnapshot, "plannedItems" | "plannedChildSteps">>;
 
 export interface MappedChildProgressUnits {
   completed: number;
@@ -40,12 +39,6 @@ export interface FormatMappedChildProgressOptions {
    * Set > 0 when a plain/one-line consumer needs samples in `message`.
    */
   sampleLimit?: number;
-  /**
-   * For `forEachPipeline`, cap visible item groups, including the final snapshot.
-   * By default, live snapshots show up to 32 groups and the final snapshot shows all.
-   * Larger caps increase per-event presentation work.
-   */
-  detailLimit?: number;
   /**
    * Plural noun for the mapped work unit in the default message.
    * Defaults to `"items"`. Domain packages pass their own label
@@ -61,50 +54,26 @@ export interface FormatMappedChildProgressOptions {
  * using the exact sum of selected steps across items. The transition preserves
  * the prior item-level completion fraction, rounding up when necessary, so a
  * newly discovered denominator cannot make the reporter move backward. Until
- * then it falls back to item-level accounting. Legacy snapshots without the
- * exact plan fields retain the uniform `stepsPerItem` behavior.
+ * then it falls back to item-level accounting.
  */
 export function mappedChildProgressUnits(
-  snapshot: MappedChildProgressSnapshot
+  snapshot: PlannedProgressSnapshot
 ): MappedChildProgressUnits {
   if (snapshot.itemCount <= 0) {
     return { completed: 0, total: 0 };
   }
-  const plannedItems = snapshot.plannedItems;
-  const plannedChildSteps = snapshot.plannedChildSteps;
-  if (plannedItems !== undefined && plannedChildSteps !== undefined) {
-    if (plannedItems >= snapshot.itemCount && plannedChildSteps > 0) {
-      const completedItems = Math.min(
-        snapshot.finishedItems + snapshot.failedItems,
-        snapshot.itemCount
-      );
-      const preservedItemProgress =
-        completedItems === 0
-          ? 0
-          : Math.ceil((completedItems * plannedChildSteps) / snapshot.itemCount);
-      return {
-        completed: Math.min(
-          plannedChildSteps,
-          Math.max(snapshot.terminalChildSteps, preservedItemProgress)
-        ),
-        total: plannedChildSteps,
-      };
-    }
-    return {
-      completed: Math.min(snapshot.finishedItems + snapshot.failedItems, snapshot.itemCount),
-      total: snapshot.itemCount,
-    };
+  const { itemCount, plannedItems, plannedChildSteps } = snapshot;
+  const completedItems = Math.min(snapshot.finishedItems + snapshot.failedItems, itemCount);
+  if (plannedItems < itemCount || plannedChildSteps <= 0) {
+    return { completed: completedItems, total: itemCount };
   }
-  if (snapshot.stepsPerItem > 0) {
-    const total = snapshot.itemCount * snapshot.stepsPerItem;
-    return {
-      completed: Math.min(snapshot.terminalChildSteps, total),
-      total,
-    };
-  }
+  const preservedItemProgress = Math.ceil((completedItems * plannedChildSteps) / itemCount);
   return {
-    completed: Math.min(snapshot.finishedItems + snapshot.failedItems, snapshot.itemCount),
-    total: snapshot.itemCount,
+    completed: Math.min(
+      plannedChildSteps,
+      Math.max(snapshot.terminalChildSteps, preservedItemProgress)
+    ),
+    total: plannedChildSteps,
   };
 }
 
@@ -157,6 +126,12 @@ export function formatMappedChildProgressMessage(
 
 export interface ToMappedChildStepProgressOptions extends FormatMappedChildProgressOptions {
   /**
+   * Cap visible item groups, including the final snapshot.
+   * By default, live snapshots show up to 32 groups and the final snapshot shows all.
+   * Larger caps increase per-event presentation work.
+   */
+  detailLimit?: number;
+  /**
    * Replace the default message while keeping the same completed/total units.
    * Use this for domain labels without forking the fan-out runner.
    *
@@ -171,7 +146,7 @@ export interface ToMappedChildStepProgressOptions extends FormatMappedChildProgr
 
 /** Build progress counts and a summary; the child projector owns detail rows. */
 export function mappedChildProgressSummary(
-  snapshot: MappedChildProgressSnapshot,
+  snapshot: PlannedProgressSnapshot,
   options: ToMappedChildStepProgressOptions = {}
 ) {
   const units = mappedChildProgressUnits(snapshot);

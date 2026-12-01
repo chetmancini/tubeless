@@ -1,7 +1,10 @@
 import type { CliParameterDescriptor } from "../../cli/cli.js";
-import type { PipelineRunControls } from "../../core/pipeline.js";
 import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
-import type { StudioRunDetail } from "../shared/schema.js";
+import {
+  isStudioPlanInputField,
+  type StudioPlanInput,
+  type StudioRunDetail,
+} from "../shared/schema.js";
 import type {
   PipelineRunStudioCommand,
   PipelineRunStudioLaunchRequest,
@@ -156,22 +159,20 @@ export function serializeLaunchValues(
   return Object.fromEntries(entries);
 }
 
-/** Select execution controls from the same form representation used for launching. */
 export function serializePlanInput(
   command: PipelineRunStudioCommand,
   form: StudioLaunchForm
-): PipelineRunControls {
-  const entries: [string, boolean | readonly string[]][] = [];
+): StudioPlanInput {
+  const input: StudioPlanInput = {};
   command.parameters.forEach((parameter, index) => {
-    if (parameter.group !== "execution") return;
+    const { key } = parameter;
+    if (parameter.group !== "execution" || !isStudioPlanInputField(key)) return;
     const values = readValues(form, parameter, index);
-    if (parameter.type === "boolean") {
-      if (values[0] === true) entries.push([parameter.key, true]);
-    } else if (parameter.multiple && values.length)
-      entries.push([
-        parameter.key,
-        values.filter((value): value is string => typeof value === "string"),
-      ]);
+    if (key === "dryRun") {
+      if (parameter.type === "boolean" && values[0] === true) input.dryRun = true;
+    } else if (parameter.multiple && values.length) {
+      input[key] = values.filter((value): value is string => typeof value === "string");
+    }
   });
-  return Object.fromEntries(entries);
+  return input;
 }

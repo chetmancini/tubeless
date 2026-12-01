@@ -8,7 +8,6 @@ describe("MCP HTTP transport", () => {
     "parses multiline SSE across every byte boundary using %j",
     async (newline) => {
       const receive = vi.fn();
-      const cancel = vi.fn();
       const bytes = new TextEncoder().encode(
         `: heartbeat${newline}data: {"jsonrpc":"2.0",${newline}data: "id":1,"result":{"text":"café"}}${newline}${newline}`
       );
@@ -18,7 +17,6 @@ describe("MCP HTTP transport", () => {
           if (offset < bytes.length) controller.enqueue(bytes.slice(offset, ++offset));
           else controller.close();
         },
-        cancel,
       });
       vi.stubGlobal(
         "fetch",
@@ -42,8 +40,8 @@ describe("MCP HTTP transport", () => {
     }
   );
 
-  it("releases a stream as soon as its response arrives", async () => {
-    const cancel = vi.fn();
+  it("releases a stream as soon as its response arrives even if cancellation never settles", async () => {
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(
@@ -68,6 +66,7 @@ describe("MCP HTTP transport", () => {
       new AbortController().signal
     );
     expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
     await transport.close();
   });
 

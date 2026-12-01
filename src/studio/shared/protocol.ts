@@ -1,15 +1,7 @@
-import { parseStudioPayload, studioParameterSchema } from "./schema.js";
 import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
 import type { CliParameterDescriptor } from "../../cli/cli.js";
 import type { PipelinePlan, PipelineRunControls } from "../../core/pipeline.js";
 import type { StudioLaunchContext } from "./launch-metadata.js";
-
-/** Untyped wire shape of a studio plan input; fields validated before use. */
-interface StudioPlanInputWire {
-  dryRun?: unknown;
-  stepIds?: unknown;
-  targets?: unknown;
-}
 
 export interface PipelineRunStudioCommand {
   canPlan: boolean;
@@ -80,34 +72,4 @@ export function parseStudioLaunchRequest(
     values: values as PipelineRunStudioLaunchRequest["values"],
     ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
   };
-}
-
-export function parseStudioPlanInput(value: unknown): PipelineRunControls | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const input = value as StudioPlanInputWire;
-  if (input.dryRun !== undefined && typeof input.dryRun !== "boolean") return undefined;
-  const selection = (key: "stepIds" | "targets"): readonly string[] | false | undefined => {
-    const selected = input[key];
-    if (selected === undefined) return undefined;
-    if (
-      !Array.isArray(selected) ||
-      selected.length > 128 ||
-      !selected.every((item) => typeof item === "string" && item.length <= 4_096)
-    ) {
-      return false;
-    }
-    return selected;
-  };
-  const stepIds = selection("stepIds");
-  const targets = selection("targets");
-  if (stepIds === false || targets === false) return undefined;
-  const controls: PipelineRunControls = {};
-  if (input.dryRun === true) controls.dryRun = true;
-  if (stepIds !== undefined) controls.stepIds = stepIds;
-  if (targets !== undefined) controls.targets = targets;
-  return controls;
-}
-
-export function isPipelineRunStudioParameter(value: unknown): value is CliParameterDescriptor {
-  return parseStudioPayload(studioParameterSchema, value) !== undefined;
 }

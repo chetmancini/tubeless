@@ -482,12 +482,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isNumberValue(value: string | number): value is number {
-  return typeof value === "number";
-}
-
-function structuredShapeError(key: string, param: CliParam, value: unknown): string | undefined {
-  const label = `--${param.flag ?? key}`;
+function structuredShapeError(label: string, param: CliParam, value: unknown): string | undefined {
   if (param.type === "boolean") {
     return isBooleanValue(value) ? undefined : `${label} must be a boolean value.`;
   }
@@ -505,25 +500,22 @@ function structuredShapeError(key: string, param: CliParam, value: unknown): str
 }
 
 export function resolveParam(
-  key: string,
-  param: CliParam,
+  { flag, key, param }: CliParamEntry,
   raw: unknown,
   cwd: string,
   errors: string[],
-  source: ParamValueSource = "argv"
+  source: ParamValueSource
 ): ResolvedParamValue {
   if (source === "structured") {
-    const shapeError = structuredShapeError(key, param, raw);
+    const shapeError = structuredShapeError(`--${param.flag ?? key}`, param, raw);
     if (shapeError !== undefined) {
       errors.push(shapeError);
       return undefined;
     }
   }
 
-  const flag = flagName(key, param);
-  const reportedSource = source === "structured" ? "argv" : source;
-  const sourceLabel = reportedSource === "env" ? `environment variable ${param.env}` : `--${flag}`;
-  const showRawValue = reportedSource !== "env";
+  const showRawValue = source !== "env";
+  const sourceLabel = showRawValue ? `--${flag}` : `environment variable ${param.env}`;
 
   if (param.type === "boolean") {
     if (isBooleanValue(raw)) return raw;
@@ -557,14 +549,7 @@ export function resolveParam(
       }
       const numericItem =
         typeof item === "string" || typeof item === "number" ? item : String(item);
-      const value = validateNumberValue(
-        flag,
-        param,
-        numericItem,
-        errors,
-        reportedSource,
-        param.env
-      );
+      const value = validateNumberValue(sourceLabel, param, numericItem, errors, showRawValue);
       if (value !== undefined) resolved.push(value);
     }
     return resolved;
@@ -590,7 +575,7 @@ export function resolveParam(
       errors.push(`Missing required option --${flag}`);
       return undefined;
     }
-    return validateNumberValue(flag, param, rawValue, errors, reportedSource, param.env);
+    return validateNumberValue(sourceLabel, param, rawValue, errors, showRawValue);
   }
 
   const rawString = isStringValue(raw) ? raw : param.default;
@@ -648,17 +633,14 @@ function choiceError(
 }
 
 function validateNumberValue(
-  flag: string,
+  label: string,
   param: CliNumberParam,
   rawValue: string | number,
   errors: string[],
-  source: "argv" | "env" | "default" = "argv",
-  envName?: string
+  showRawValue: boolean
 ): number | undefined {
-  const value = isNumberValue(rawValue) ? rawValue : decimalNumber(rawValue);
-  const displayValue = String(rawValue);
-  const label = source === "env" ? `environment variable ${envName}` : `--${flag}`;
-  const received = source === "env" ? "" : `, got "${displayValue}"`;
+  const value = typeof rawValue === "number" ? rawValue : decimalNumber(rawValue);
+  const received = showRawValue ? `, got "${rawValue}"` : "";
   if (value === undefined || !Number.isFinite(value)) {
     errors.push(`${label} must be a number${received}`);
     return undefined;
@@ -668,19 +650,11 @@ function validateNumberValue(
     return undefined;
   }
   if (param.min !== undefined && value < param.min) {
-    errors.push(
-      source === "env"
-        ? `${label} must be >= ${param.min}`
-        : `${label} must be >= ${param.min}, got ${value}`
-    );
+    errors.push(`${label} must be >= ${param.min}${showRawValue ? `, got ${value}` : ""}`);
     return undefined;
   }
   if (param.max !== undefined && value > param.max) {
-    errors.push(
-      source === "env"
-        ? `${label} must be <= ${param.max}`
-        : `${label} must be <= ${param.max}, got ${value}`
-    );
+    errors.push(`${label} must be <= ${param.max}${showRawValue ? `, got ${value}` : ""}`);
     return undefined;
   }
   return value;

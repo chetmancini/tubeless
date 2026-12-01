@@ -66,6 +66,14 @@ type AnySkip<TOptions extends object> = StepSkipPredicate<
   unknown
 >;
 
+function childPipelineMetadata(pipeline: Pipeline<object, unknown>) {
+  return {
+    pipelineId: pipeline.id,
+    identity: pipeline.definition?.identity,
+    stepIds: pipeline.stepIds,
+  };
+}
+
 type ArtifactStepFields<TOptions extends object> = Omit<
   StepDefinitionBody<TOptions>,
   "run" | "dryRun" | "cache" | "outputSchema" | "skip"
@@ -150,9 +158,7 @@ export function buildPipelineStep<TOptions extends object>(
   const definition: StepDefinitionBody<TOptions> = {
     [STEP_NESTED_PIPELINE]: {
       mode: "single" as const,
-      pipelineId: config.pipeline.id,
-      identity: config.pipeline.definition?.identity,
-      stepIds: config.pipeline.stepIds,
+      ...childPipelineMetadata(config.pipeline),
     },
     dependsOn: config.dependsOn,
     optionalDependsOn: config.optionalDependsOn,
@@ -254,9 +260,7 @@ export function buildMappedPipelineStep<TOptions extends object>(
       mode: "for-each" as const,
       concurrency:
         typeof configuredConcurrency === "function" ? "dynamic" : (configuredConcurrency ?? 1),
-      pipelineId: config.pipeline.id,
-      identity: config.pipeline.definition?.identity,
-      stepIds: config.pipeline.stepIds,
+      ...childPipelineMetadata(config.pipeline),
     },
     dependsOn: config.dependsOn,
     optionalDependsOn: config.optionalDependsOn,
@@ -307,9 +311,7 @@ export function buildIterationStep<TOptions extends object>(
       mode: "iterate",
       maxIterations: config.maxIterations,
       controls: config.controls,
-      pipelineId: config.pipeline.id,
-      identity: config.pipeline.definition?.identity,
-      stepIds: config.pipeline.stepIds,
+      ...childPipelineMetadata(config.pipeline),
     },
     name: config.name,
     description: config.description,

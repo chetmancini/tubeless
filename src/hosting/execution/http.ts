@@ -1,5 +1,9 @@
 import type { HostedLaunchResult, HostedLaunchValues } from "../launch-admission.js";
-import { HOSTED_EXECUTIONS_PATH, type HostedExecutionStatus } from "../execution-status.js";
+import {
+  HOSTED_EXECUTIONS_PATH,
+  HOSTED_EXECUTION_GUARD,
+  type HostedExecutionStatus,
+} from "../execution-status.js";
 import { errorResponse, readJsonBody, StudioRequestError } from "../../studio/server/http.js";
 import { parseStudioLaunchRequest } from "../../studio/shared/protocol.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
@@ -30,7 +34,7 @@ export async function serveHostedExecutionRequest(
     const origin = request.headers.get("origin");
     if (
       (origin !== null && origin !== app.origin) ||
-      request.headers.get("x-tubeless-execution") !== "1"
+      request.headers.get(HOSTED_EXECUTION_GUARD.name) !== HOSTED_EXECUTION_GUARD.value
     ) {
       return errorResponse(
         403,

@@ -16,7 +16,6 @@ function sameRevision(left: Revision | undefined, right: Revision | undefined): 
 export class RunDetailLoader {
   #wanted: Revision | undefined;
   #loaded: Revision | undefined;
-  #detail: StudioRunDetail | null = null;
   #request: object | undefined;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #disposed = false;
@@ -24,7 +23,7 @@ export class RunDetailLoader {
   constructor(
     private readonly api: Pick<StudioApi, "loadRunDetail">,
     private readonly runId: string,
-    private readonly accept: (detail: StudioRunDetail | null) => void,
+    private readonly accept: (detail: StudioRunDetail) => void,
     private readonly retryMs = DEFAULT_DETAIL_RETRY_MS
   ) {}
 
@@ -36,12 +35,11 @@ export class RunDetailLoader {
   }
 
   /** Retire pending reads after an explicit mutation, retaining the last displayed detail. */
-  invalidate(delayMs = 0): void {
+  invalidate(delayMs: number): void {
     if (this.#disposed) return;
     this.#retire();
     this.#loaded = undefined;
-    if (delayMs > 0) this.#schedule(delayMs);
-    else this.#load();
+    this.#schedule(delayMs);
   }
 
   dispose(): void {
@@ -66,11 +64,9 @@ export class RunDetailLoader {
         if (this.#request !== request) return;
         this.#request = undefined;
         if (detail?.run.runId !== this.runId) {
-          if (detail === null && this.#detail === null) this.accept(null);
           this.#schedule(this.retryMs);
           return;
         }
-        this.#detail = detail;
         this.#loaded = revision;
         this.accept(detail);
         this.#load();

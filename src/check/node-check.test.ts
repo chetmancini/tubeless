@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -92,9 +92,13 @@ describe("native recipe execution", () => {
     10000
   );
   it.runIf(process.versions.node.startsWith("24."))(
-    "runs a complete clean gate and collects the original failing test once",
+    "collects complete reports through a symlinked working directory",
     async () => {
-      const cwd = await fixture();
+      const root = await fixture();
+      const aliasParent = await mkdtemp(join(tmpdir(), "node-check-alias-"));
+      roots.push(aliasParent);
+      const cwd = join(aliasParent, "checkout");
+      await symlink(root, cwd, "dir");
       const plan = await readNodeCheckPlan(cwd);
       stubBunVersion(plan.toolchain.bun);
       const mutablePlan = structuredClone(plan);
@@ -173,6 +177,7 @@ describe("native recipe execution", () => {
     "collects an interrupted test's report before classifying cancellation",
     async () => {
       const cwd = await fixture();
+      const reportRoot = await realpath(cwd);
       const plan = await readNodeCheckPlan(cwd);
       const controller = new AbortController();
       const rawReport = await readFile(
@@ -184,7 +189,7 @@ describe("native recipe execution", () => {
         if (argv.some((arg) => arg.endsWith("vitest.mjs"))) {
           await writeFile(
             join(cwd, ".tubeless-reports/vitest.json"),
-            rawReport.replaceAll("/fixture/", `${cwd}/`)
+            rawReport.replaceAll("/fixture/", `${reportRoot}/`)
           );
           controller.abort();
           return { status: "cancelled", exitCode: null, signal: null, outputComplete: false };

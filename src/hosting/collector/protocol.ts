@@ -1,20 +1,11 @@
-import {
-  wireObject,
-  wireString,
-  wireBoolean,
-  wireLiteral,
-  type WireSchema,
-} from "../../tracing/wire-schema.js";
-import { MAX_ATTEMPT_ID_LENGTH } from "../attempt/store.js";
+import { wireObject, wireString, wireBoolean, wireLiteral } from "../../tracing/wire-schema.js";
+import { attemptIdSchema } from "../attempt/protocol.js";
 
-export const COLLECTOR_BATCH_BYTES = 1_048_576;
-export const COLLECTOR_BATCH_EVENTS = 50;
 export const COLLECTOR_CLAIM_BYTES = 8192;
 export const COLLECTOR_CONTROL_BYTES = 8192;
 export const COLLECTOR_FAILURE_BYTES = 65_536;
 export const COLLECTOR_MESSAGE_BYTES = 8192;
 export const COLLECTOR_RESPONSE_BYTES = 8192;
-export const collectorId = wireString({ maxLength: MAX_ATTEMPT_ID_LENGTH });
 
 export const COLLECTOR_CREDENTIAL_ID_BYTES = 16;
 export const COLLECTOR_SECRET_BYTES = 32;
@@ -42,18 +33,22 @@ export function encodeCollectorToken(credentialId: string, secret: string): stri
 }
 
 export const claimSchema = wireObject(
-  { attemptId: collectorId, deploymentId: collectorId },
+  { attemptId: attemptIdSchema, deploymentId: attemptIdSchema },
   { strict: true }
 );
 export const failureSchema = wireObject(
-  { attemptId: collectorId, failureId: collectorId, message: wireString({ allowEmpty: true }) },
+  {
+    attemptId: attemptIdSchema,
+    failureId: attemptIdSchema,
+    message: wireString({ allowEmpty: true }),
+  },
   { strict: true }
 );
-export const controlSchema = wireObject({ attemptId: collectorId }, { strict: true });
+export const controlSchema = wireObject({ attemptId: attemptIdSchema }, { strict: true });
 export const controlReplySchema = wireObject({ cancelRequested: wireBoolean() }, { strict: true });
 export const claimReplySchema = wireObject({ admitted: wireBoolean() }, { strict: true });
 export const batchReplySchema = wireObject(
-  { accepted: wireLiteral(true), runId: collectorId },
+  { accepted: wireLiteral(true), runId: attemptIdSchema },
   { strict: true }
 );
 export const failureReplySchema = wireObject({ recorded: wireBoolean() }, { strict: true });
@@ -78,25 +73,8 @@ export function assertCollectorFailureMessage(message: string): void {
     throw new CollectorRequestError(413, false);
 }
 
-export class CollectorInputError extends Error {
-  constructor(readonly status = 400) {
-    super(status === 413 ? "Collector request body is too large." : "Invalid collector request.");
-  }
-}
 export class CollectorAuthorityError extends Error {
   constructor() {
     super("Invalid collector authority.");
-  }
-}
-
-/** Sanitize wire diagnostics; envelope strictness belongs to each declared schema. */
-export function decodeCollectorJson<T>(body: Uint8Array, schema: WireSchema<T>): T {
-  try {
-    return schema.decode(
-      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)),
-      "request"
-    );
-  } catch {
-    throw new CollectorInputError();
   }
 }

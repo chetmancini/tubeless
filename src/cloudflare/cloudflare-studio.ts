@@ -278,7 +278,7 @@ export class StudioObjectCore implements CloudflareStudioIngest {
           this.deps.storage.transactionSync(() => {
             if (this.#store.hasActiveLaunches()) throw new PipelineRunStudioHistoryBusyError();
             this.#events.clearHistory();
-            this.#store.metadata.clear();
+            this.#store.clearHistoryIndexes();
           }),
       },
     });

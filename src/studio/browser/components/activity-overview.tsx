@@ -7,7 +7,8 @@ import type { StudioSnapshot } from "../transport.js";
 import { EmptyView } from "./common.js";
 import type { RailPipeline } from "./rail.js";
 import { RunList } from "./runs.js";
-import { duration, shortId, Status } from "./steps.js";
+import { Status } from "./steps.js";
+import { duration, shortId } from "../format.js";
 
 export function activitySuccessRate(
   snapshot: Pick<StudioSnapshot, "completedRunCount" | "failedRunCount">

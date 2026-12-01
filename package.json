@@ -88,6 +88,7 @@
     "@types/aws-lambda": "8.10.164",
     "@types/node": "22.20.6",
     "@vitest/coverage-v8": "5.1.2",
+    "ajv": "8.20.0",
     "cf": "1.0.0-rc.6",
     "inngest": "4.27.0",
     "knip": "6.49.0",

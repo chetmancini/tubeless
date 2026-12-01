@@ -9,6 +9,7 @@ import {
 } from "../tracing/wire-schema.js";
 
 export const HOSTED_EXECUTIONS_PATH = "/api/executions/v1";
+export const HOSTED_EXECUTION_GUARD = { name: "x-tubeless-execution", value: "1" } as const;
 
 export const HOSTED_EXECUTION_STATES = [
   "queued",

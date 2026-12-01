@@ -10,23 +10,23 @@ import {
   type WireSchema,
 } from "../../tracing/wire-schema.js";
 import {
-  COLLECTOR_BATCH_BYTES,
-  COLLECTOR_BATCH_EVENTS,
-  CollectorInputError,
-  decodeCollectorJson,
-  collectorId,
-} from "../collector/protocol.js";
+  ATTEMPT_BATCH_BYTE_LIMIT,
+  ATTEMPT_BATCH_EVENT_LIMIT,
+  HostedInputError,
+  decodeHostedJson,
+  attemptIdSchema,
+} from "./protocol.js";
 import { assertAttemptId } from "./store.js";
 import type { PipelineTraceEvent } from "../../tracing/tracing.js";
 
 const envelope = {
-  attemptId: collectorId,
+  attemptId: attemptIdSchema,
   sequence: wireNumber({ integer: true, minimum: 0 }),
 };
 const collectorEnvelope = wireObject(
   {
     ...envelope,
-    events: wireArray(wireCustom({}, decodeAttemptEvent), { maxItems: COLLECTOR_BATCH_EVENTS }),
+    events: wireArray(wireCustom({}, decodeAttemptEvent), { maxItems: ATTEMPT_BATCH_EVENT_LIMIT }),
   },
   { strict: true }
 );
@@ -34,7 +34,7 @@ const runnerEnvelope = wireObject(
   {
     ...envelope,
     events: wireArray(wireCustom({}, decodeCurrentTraceEvent), {
-      maxItems: COLLECTOR_BATCH_EVENTS,
+      maxItems: ATTEMPT_BATCH_EVENT_LIMIT,
     }),
     report: wireOptional(wireCustom<unknown>({}, (value) => value)),
   },
@@ -47,7 +47,7 @@ export function encodeAttemptBatches(
   sequence: number,
   events: readonly PipelineTraceEvent[]
 ): Uint8Array[] {
-  if (events.length === 0) throw new CollectorInputError();
+  if (events.length === 0) throw new HostedInputError();
   const batches: Uint8Array[] = [];
   const encoder = new TextEncoder();
   let group: PipelineTraceEvent[] = [];
@@ -62,15 +62,15 @@ export function encodeAttemptBatches(
   for (const event of events) {
     const candidate = [...group, event];
     if (
-      candidate.length > COLLECTOR_BATCH_EVENTS ||
-      encode(candidate).byteLength > COLLECTOR_BATCH_BYTES
+      candidate.length > ATTEMPT_BATCH_EVENT_LIMIT ||
+      encode(candidate).byteLength > ATTEMPT_BATCH_BYTE_LIMIT
     ) {
-      if (group.length === 0) throw new CollectorInputError(413);
+      if (group.length === 0) throw new HostedInputError(413);
       batches.push(encode(group));
       group = [];
     }
     group.push(event);
-    if (encode(group).byteLength > COLLECTOR_BATCH_BYTES) throw new CollectorInputError(413);
+    if (encode(group).byteLength > ATTEMPT_BATCH_BYTE_LIMIT) throw new HostedInputError(413);
   }
   if (group.length) batches.push(encode(group));
   return batches;
@@ -86,7 +86,7 @@ export function encodeRunnerCompletion(
   const body = new TextEncoder().encode(
     JSON.stringify({ attemptId, sequence, events: [event], report })
   );
-  if (body.byteLength > COLLECTOR_BATCH_BYTES) throw new CollectorInputError(413);
+  if (body.byteLength > ATTEMPT_BATCH_BYTE_LIMIT) throw new HostedInputError(413);
   return body;
 }
 
@@ -112,10 +112,10 @@ async function decodeBatch<T extends { events: PipelineTraceEvent[] }>(
   body: Uint8Array,
   schema: WireSchema<T>
 ): Promise<T & { digest: string }> {
-  if (body.byteLength > COLLECTOR_BATCH_BYTES) throw new CollectorInputError(413);
+  if (body.byteLength > ATTEMPT_BATCH_BYTE_LIMIT) throw new HostedInputError(413);
   const bytes = new Uint8Array(body);
-  const envelope = decodeCollectorJson(bytes, schema);
-  if (envelope.events.length === 0) throw new CollectorInputError();
+  const envelope = decodeHostedJson(bytes, schema);
+  if (envelope.events.length === 0) throw new HostedInputError();
   return { ...envelope, digest: await sha256Hex(bytes) };
 }
 
@@ -130,6 +130,6 @@ export function decodeAttemptEvent(value: unknown): PipelineTraceEvent {
 
 function decodeCurrentTraceEvent(value: unknown): PipelineTraceEvent {
   const event = decodeStoredTraceEvent(value);
-  if (event.version !== PIPELINE_TRACE_VERSION) throw new CollectorInputError();
+  if (event.version !== PIPELINE_TRACE_VERSION) throw new HostedInputError();
   return event;
 }

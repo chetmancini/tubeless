@@ -1,3 +1,4 @@
+export const STUDIO_JSON_REQUEST_BYTES = 65_536;
 export const STUDIO_HISTORY_PAGE_SIZE = 50;
 /** Active top-level runs shown on the Activity overview. */
 export const STUDIO_ACTIVITY_LIVE_LIMIT = 6;

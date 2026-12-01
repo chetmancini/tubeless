@@ -1,3 +1,4 @@
+import { HostedInputError, decodeHostedJson } from "./attempt/protocol.js";
 import { SqliteAttemptLedger } from "./attempt/ledger-sqlite.js";
 import type {
   HostedCollectorStore,
@@ -7,10 +8,8 @@ import type {
 } from "./collector/store.js";
 import {
   CollectorAuthorityError,
-  CollectorInputError,
   COLLECTOR_FAILURE_BYTES,
   COLLECTOR_MESSAGE_BYTES,
-  decodeCollectorJson,
   failureSchema,
   isCollectorCredentialId,
   isCollectorVerifier,
@@ -38,7 +37,8 @@ import {
 import { JOURNAL_OUTCOME_UNKNOWN, PIPELINE_TRACE_VERSION } from "../tracing/tracing-constants.js";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import type { HostedFailureReason } from "./run-contract.js";
-import { SqliteExecutionStore, TRUSTED_LAUNCHES } from "./execution-store-sqlite.js";
+import { SqliteExecutionStore } from "./execution-store-sqlite.js";
+import { LAUNCH_OWNERSHIP, TRUSTED_LAUNCHES } from "./execution/launch-ownership.js";
 import { sha256Hex } from "../utilities/sha256.js";
 import type { SqliteStorage } from "./sqlite-storage.js";
 
@@ -187,6 +187,12 @@ export class SqliteHostedLaunchStore
     );
   }
 
+  /** Caller excludes active launches and clears recorded event content in the same transaction. */
+  clearHistoryIndexes(): void {
+    this.metadata.clear();
+    this.executions.clearRecoveryRuns();
+  }
+
   async create(launchId: string, commandId: string, nowMs: number): Promise<void> {
     this.#create(launchId, commandId, nowMs);
   }
@@ -221,12 +227,7 @@ export class SqliteHostedLaunchStore
 
   #get(launchId: string): LaunchRecord | undefined {
     const row = this.storage.sql
-      .exec(
-        `SELECT launch.*, attempt.attempt_id FROM tubeless_launches AS launch
-         LEFT JOIN tubeless_attempts AS attempt ON attempt.launch_id = launch.launch_id
-         WHERE launch.launch_id = ?`,
-        launchId
-      )
+      .exec(`${LAUNCH_OWNERSHIP} SELECT * FROM launch_ownership WHERE launch_id = ?`, launchId)
       .toArray()[0];
     if (!row) return undefined;
     return {
@@ -238,7 +239,7 @@ export class SqliteHostedLaunchStore
       stepCount: Number(row.step_count),
       // SAFETY: state is only ever written from LaunchState literals in this class.
       state: row.state as LaunchState,
-      ownership: row.attempt_id === null ? "trusted" : "attempt",
+      ownership: Number(row.has_attempt) === 1 ? "attempt" : "trusted",
       admitted: Number(row.admitted) === 1,
       lastBatch: Number(row.last_batch),
       ...(typeof row.recovery_generation === "number"
@@ -341,7 +342,6 @@ export class SqliteHostedLaunchStore
       if (launch.ownership === "attempt") throw new HostedAttemptConflict("ownership");
       if (sequence <= launch.lastBatch)
         return { accepted: true, ...(launch.runId === undefined ? {} : { runId: launch.runId }) };
-      // Rejected writes never consume a committed sequence.
       if (TERMINAL.has(launch.state)) return { accepted: false };
       if (sequence > launch.lastBatch + 1)
         throw new Error(
@@ -372,11 +372,7 @@ export class SqliteHostedLaunchStore
         stepCount = event.payload.stepCount;
         state = "running";
         if (launch.recoveryGeneration !== undefined)
-          this.storage.sql.exec(
-            "INSERT INTO tubeless_recovery_runs (run_id, launch_id) VALUES (?, ?)",
-            runId,
-            launch.launchId
-          );
+          this.executions.recordRecoveryRun(launch.launchId, runId);
       } else if (event.name === "pipeline.completed" && event.runId === runId) {
         state = "finished";
         if (launch.ownership === "trusted") {
@@ -592,7 +588,7 @@ export class SqliteHostedLaunchStore
       credential.notBeforeMs < 0 ||
       credential.expiresAtMs <= credential.notBeforeMs
     )
-      throw new CollectorInputError();
+      throw new HostedInputError();
     this.storage.transactionSync(() => {
       this.#createAttempt(definition);
       this.storage.sql.exec(
@@ -701,11 +697,11 @@ export class SqliteHostedLaunchStore
   ): Promise<boolean> {
     const snapshot = { ...authority };
     assertAttemptId(workerId);
-    if (body.byteLength > COLLECTOR_FAILURE_BYTES) throw new CollectorInputError(413);
+    if (body.byteLength > COLLECTOR_FAILURE_BYTES) throw new HostedInputError(413);
     const bytes = new Uint8Array(body);
-    const failure = decodeCollectorJson(bytes, failureSchema);
+    const failure = decodeHostedJson(bytes, failureSchema);
     if (new TextEncoder().encode(failure.message).byteLength > COLLECTOR_MESSAGE_BYTES)
-      throw new CollectorInputError(413);
+      throw new HostedInputError(413);
     const digest = await sha256Hex(bytes);
     return this.storage.transactionSync(() => {
       this.#requireCollectorAuthority(snapshot);

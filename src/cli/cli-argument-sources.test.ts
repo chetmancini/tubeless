@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { createSteps, definePipeline } from "../core/pipeline.js";
-import { renderPipelinePlan } from "../render/render.js";
 import { defineCommand, definePipelineCommand } from "./cli.js";
 
 describe("defineCommand: aliases, positionals, and environment fallbacks", () => {
@@ -163,7 +162,7 @@ describe("defineCommand: aliases, positionals, and environment fallbacks", () =>
     ).toThrow(/combines multiple: true with env/);
   });
 
-  it("marks runtime policy skips as conditional in a pipeline plan", async () => {
+  it("preserves conditional skip metadata in a command plan", () => {
     const { step } = createSteps();
     const conditional = step("conditional", {
       skip: () => "disabled by configuration",
@@ -180,6 +179,6 @@ describe("defineCommand: aliases, positionals, and environment fallbacks", () =>
     });
     const plan = command.plan();
 
-    expect(renderPipelinePlan(plan)).toContain("  - conditional: run (policy may skip)");
+    expect(plan.steps).toMatchObject([{ id: "conditional", runtimeSkipPossible: true }]);
   });
 });

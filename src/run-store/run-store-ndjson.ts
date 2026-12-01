@@ -22,9 +22,6 @@ export interface OpenNdjsonPipelineRunStoreOptions {
   readonly maxEvents?: number;
 }
 
-/** A read-only, in-memory view of one validated NDJSON trace artifact. */
-export interface NdjsonPipelineRunStore extends PipelineRunEventReader {}
-
 function positiveInteger(value: number | undefined, fallback: number, name: string): number {
   const resolved = value ?? fallback;
   if (!Number.isSafeInteger(resolved) || resolved <= 0) {
@@ -41,7 +38,7 @@ function positiveInteger(value: number | undefined, fallback: number, name: stri
 export async function openNdjsonPipelineRunStore(
   filename: string,
   options: OpenNdjsonPipelineRunStoreOptions = {}
-): Promise<NdjsonPipelineRunStore> {
+): Promise<PipelineRunEventReader> {
   const resolvedFilename = path.resolve(filename);
   const maxBytes = positiveInteger(options.maxBytes, DEFAULT_MAX_BYTES, "maxBytes");
   const maxEventBytes = positiveInteger(

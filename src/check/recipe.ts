@@ -6,7 +6,7 @@ import {
   type PipelineStepContext,
   type Step,
 } from "../core/pipeline.js";
-import type { NodeCheckCommand, NodeCheckPlan } from "../utilities/node-check-plan.js";
+import type { NodeCheckCommand, NodeCheckPlan } from "../utilities/node-check/plan.js";
 import { vitestCheckReport } from "../node/vitest-report.js";
 import { prepareCheckReport, readCheckReportFile } from "../node/check-files.js";
 import type { CheckProcessOutcome } from "../utilities/check-report.js";
@@ -39,13 +39,12 @@ const PIPELINE_ID = "node-check";
 export async function collectVitestReport(
   command: VitestCommand,
   context: ReportContext,
-  process: CheckProcessOutcome,
-  physicalRoot: boolean
+  process: CheckProcessOutcome
 ): Promise<NodeCheckExecution["reports"][number]["result"]> {
   const file = await readCheckReportFile(context.cwd, command.report.path);
   if ("result" in file) return file.result;
   return vitestCheckReport(file.content, {
-    root: physicalRoot ? await realpath(context.cwd) : context.cwd,
+    root: await realpath(context.cwd),
     toolVersion: command.report.version,
     context: {
       pipelineId: PIPELINE_ID,
@@ -115,7 +114,7 @@ export async function executeNodeCheckPlan(
           const outcome = observation?.process ?? (await run(command, ctx));
           commands.push({ id: command.id, process: outcome });
           if (report && command.kind === "vitest") {
-            report.result = await collectVitestReport(command, ctx, outcome, Boolean(observation));
+            report.result = await collectVitestReport(command, ctx, outcome);
           }
           ctx.signal?.throwIfAborted();
           requireCheckSuccess(`Native command ${command.id}`, outcome, observation?.evidenceError);

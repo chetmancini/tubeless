@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import { compilePipelineDocument } from "./project-compiler.js";
 import { PipelineDocumentError, validatePipelineDocument } from "./project-document.js";
@@ -6,36 +7,23 @@ import { PipelineDocumentError, validatePipelineDocument } from "./project-docum
 const jsonSchema = JSON.parse(
   readFileSync(new URL("../../docs/pipeline-document.schema.json", import.meta.url), "utf8")
 );
+const validateJsonSchema = new Ajv2020({
+  strict: true,
+  strictRequired: false,
+  validateFormats: false,
+}).compile(jsonSchema);
 const pipeline = { steps: [{ id: "work", run: "work" }], finalize: { run: "done" } };
 const document = { version: 1, pipelines: { example: pipeline } };
 
 describe("pipeline document JSON Schema", () => {
-  it("publishes draft 2020-12 shape for editors and agents", () => {
+  it("publishes a stable schema identity and a date annotation for editors", () => {
     expect(jsonSchema).toMatchObject({
       $schema: "https://json-schema.org/draft/2020-12/schema",
       $id: "https://tubeless.io/schemas/pipeline-document-v1.schema.json",
-      type: "object",
-      additionalProperties: false,
-      required: ["version", "pipelines"],
-      properties: {
-        version: { const: 1 },
-        metadata: { $ref: "#/$defs/metadata" },
-        pipelines: { type: "object", minProperties: 1 },
-      },
       $defs: {
         metadata: {
           properties: {
-            date: {
-              type: "string",
-              format: "date",
-              pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            },
-          },
-        },
-        pipeline: {
-          properties: {
-            name: { $ref: "#/$defs/text" },
-            description: { $ref: "#/$defs/text" },
+            date: { format: "date" },
           },
         },
       },
@@ -126,11 +114,12 @@ describe("validatePipelineDocument", () => {
         },
       },
     ],
-  ])("accepts %s", (_label, value) => {
+  ])("accepts %s in both validators", (_label, value) => {
+    expect(validateJsonSchema(value), JSON.stringify(validateJsonSchema.errors)).toBe(true);
     expect(() => validatePipelineDocument(value)).not.toThrow();
   });
 
-  it.each([
+  const invalidDocuments = [
     null,
     [],
     { ...document, version: 2 },
@@ -143,8 +132,6 @@ describe("validatePipelineDocument", () => {
     { ...document, metadata: { description: 1 } },
     { ...document, metadata: { authors: "Maintainer" } },
     { ...document, metadata: { authors: [""] } },
-    { ...document, metadata: { date: "2025-02-29" } },
-    { ...document, metadata: { date: "2026-04-31" } },
     { ...document, metadata: { date: "2026-09-17T00:00:00Z" } },
     { ...document, metadata: { typo: "unknown" } },
     { ...document, typo: true },
@@ -231,9 +218,25 @@ describe("validatePipelineDocument", () => {
       pipelines: { example: { ...pipeline, finalize: { run: "done", unknown: true } } },
     },
     { version: 1, pipelines: { example: { ...pipeline, targets: [4] } } },
-  ])("rejects invalid documents: %j", (value) => {
-    expect(() => validatePipelineDocument(value)).toThrow(PipelineDocumentError);
-  });
+  ];
+  it.each(invalidDocuments.map((value) => [value] as const))(
+    "rejects invalid documents in both validators: %j",
+    (value) => {
+      expect(validateJsonSchema(value)).toBe(false);
+      expect(() => validatePipelineDocument(value)).toThrow(PipelineDocumentError);
+    }
+  );
+
+  it.each(["2025-02-29", "2026-04-31"])(
+    "rejects nonexistent calendar date %s at runtime",
+    (date) => {
+      const value = { ...document, metadata: { date } };
+      expect(validateJsonSchema(value)).toBe(true);
+      expect(() => validatePipelineDocument(value)).toThrow(
+        "$.metadata.date: Expected a valid YYYY-MM-DD date"
+      );
+    }
+  );
 
   it("preserves a snapshot of metadata without changing graph semantics or calling handlers", () => {
     const metadata = { name: "Peloton", authors: ["Maintainer"], date: "2026-09-17" };
@@ -278,6 +281,7 @@ describe("validatePipelineDocument", () => {
 
   it("leaves semantic graph checking to compilation", () => {
     const value = { version: 1, pipelines: { example: { ...pipeline, targets: ["missing"] } } };
+    expect(validateJsonSchema(value)).toBe(true);
     expect(() => validatePipelineDocument(value)).not.toThrow();
     expect(() =>
       compilePipelineDocument(value, { steps: { work: () => 1 }, finalizers: { done: () => 1 } })

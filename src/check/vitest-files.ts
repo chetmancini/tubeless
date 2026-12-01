@@ -19,7 +19,7 @@ import {
   type NodeCheckFileInventory,
   type NodeCheckFileRequest,
 } from "../utilities/node-check/files.js";
-import type { NodeCheckCommand, NodeCheckPlan } from "../utilities/node-check-plan.js";
+import type { NodeCheckCommand, NodeCheckPlan } from "../utilities/node-check/plan.js";
 import { runCheckProcess } from "./process.js";
 
 type VitestCommand = Extract<NodeCheckCommand, { kind: "vitest" }>;

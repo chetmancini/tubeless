@@ -23,7 +23,12 @@ import {
   withProviderRetry,
 } from "./provider-http.js";
 import { record } from "./provider-schema.js";
-import { boundedToolOutputs } from "./provider-tool-outputs.js";
+import {
+  FINISH_INSTRUCTIONS,
+  FINISH_TOOL,
+  TOOL_INPUT_FIELD,
+  boundedToolOutputs,
+} from "./provider-tools.js";
 import { modelRequestReporter } from "./provider-usage.js";
 import { throwIfAborted } from "../utilities/abort.js";
 
@@ -76,8 +81,7 @@ export interface AnthropicModelOptions {
 
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-const TOOL_RULE =
-  "Respond only by calling tools. Call _finish alone with the final answer. Never mix _finish with tool calls.";
+const TOOL_RULE = `Respond only by calling tools. ${FINISH_INSTRUCTIONS}`;
 const SUMMARY_INSTRUCTIONS =
   "Summarize this agent conversation so the agent can continue the task. Preserve the task, decisions, file paths, commands run, verified results, failures, and remaining work. Do not call tools; respond with the summary text only.";
 // `{"role":"user","content":[]}` plus a separator, rounded up.
@@ -323,13 +327,19 @@ function anthropicTools(
 ) {
   if (strict && capabilities.length + 1 > MAX_STRICT_TOOLS)
     throw new Error(
-      `Anthropic strict mode allows at most ${MAX_STRICT_TOOLS} tools per request, including _finish; this agent has ${capabilities.length + 1}. Set strict: false, or advertise fewer tools with defaultTools, allowlists or codemode`
+      `Anthropic strict mode allows at most ${MAX_STRICT_TOOLS} tools per request, including ${FINISH_TOOL.name}; this agent has ${capabilities.length + 1}. Set strict: false, or advertise fewer tools with defaultTools, allowlists or codemode`
     );
   return [
     ...capabilities.map((tool) =>
-      anthropicTool(tool.name, tool.description, "input", tool.inputJsonSchema, strict)
+      anthropicTool(tool.name, tool.description, TOOL_INPUT_FIELD, tool.inputJsonSchema, strict)
     ),
-    anthropicTool("_finish", "Finish with the final answer.", "result", resultJsonSchema, strict),
+    anthropicTool(
+      FINISH_TOOL.name,
+      FINISH_TOOL.description,
+      FINISH_TOOL.field,
+      resultJsonSchema,
+      strict
+    ),
   ];
 }
 
@@ -340,7 +350,7 @@ function closeFinishedTools(messages: readonly unknown[]): unknown[] {
     return [...messages];
   const uses = last.content.filter((block) => record(block) && block.type === "tool_use");
   if (uses.length === 0) return [...messages];
-  if (uses.some((block) => block.name !== "_finish"))
+  if (uses.some((block) => block.name !== FINISH_TOOL.name))
     throw new Error("Anthropic conversation has unfinished tool calls");
   return [
     ...messages,
@@ -350,8 +360,8 @@ function closeFinishedTools(messages: readonly unknown[]): unknown[] {
         type: "tool_result",
         tool_use_id: block.id,
         content: JSON.stringify(
-          record(block.input) && Object.hasOwn(block.input, "result")
-            ? block.input.result
+          record(block.input) && Object.hasOwn(block.input, FINISH_TOOL.field)
+            ? block.input[FINISH_TOOL.field]
             : block.input
         ),
       })),

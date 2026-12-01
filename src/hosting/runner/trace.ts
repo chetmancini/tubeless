@@ -1,8 +1,7 @@
 import type { PipelineRun } from "../../core/pipeline-types.js";
 import type { PipelineTraceEvent } from "../../tracing/tracing.js";
 import { encodeAttemptBatches, encodeRunnerCompletion } from "../attempt/batch.js";
-import { boundHostedEvent } from "../run.js";
-import { BatchingTraceExporter } from "../trace-batching.js";
+import { BatchingTraceExporter, boundHostedEvent } from "../trace-batching.js";
 
 /** Serialize progress and terminal delivery against the same acknowledged sequence. */
 export function createRunnerAttempt(options: {
@@ -11,23 +10,35 @@ export function createRunnerAttempt(options: {
   onFailure(error: unknown): void;
 }) {
   let sequence = 0;
-  const send = async (body: Uint8Array) => {
-    await options.send(body);
-    sequence++;
+  let sealed = false;
+  const batches = new BatchingTraceExporter(async (events) => {
+    for (const body of encodeAttemptBatches(options.id, sequence, events)) {
+      await options.send(body);
+      sequence++;
+    }
+  }, options.onFailure);
+  const assertOpen = () => {
+    if (sealed) throw new Error("Runner trace attempt is sealed.");
   };
-  const exporter = new BatchingTraceExporter(
-    async (_sequence, events) => {
-      for (const body of encodeAttemptBatches(options.id, sequence, events.map(boundHostedEvent)))
-        await send(body);
-    },
-    { maxEvents: 50, maxDelayMs: 250, onFailure: options.onFailure }
-  );
   return {
-    exporter,
-    // The stage runner flushes progress before encoding its terminal batch.
-    prepareCompletion(completion: PipelineTraceEvent, report: PipelineRun<unknown>) {
-      return encodeRunnerCompletion(options.id, sequence, boundHostedEvent(completion), report);
+    exporter: {
+      export(event: PipelineTraceEvent) {
+        assertOpen();
+        return batches.export(event);
+      },
+      flush: () => batches.flush(),
     },
-    send,
+    async prepareCompletion(completion: PipelineTraceEvent, report: PipelineRun<unknown>) {
+      assertOpen();
+      sealed = true;
+      await batches.flush();
+      const body = encodeRunnerCompletion(
+        options.id,
+        sequence,
+        boundHostedEvent(completion),
+        report
+      );
+      return () => options.send(body);
+    },
   };
 }

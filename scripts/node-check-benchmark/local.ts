@@ -4,6 +4,7 @@ import {
 } from "../../dist/check/reproduction-source.js";
 import { readCheckToolVersion, runCheckProcess } from "../../dist/check/process.js";
 import { executeNodeCheckPlan } from "../../dist/check/recipe.js";
+import { NODE_CHECK_TOOLCHAIN } from "../../dist/utilities/node-check/data.js";
 import { checkOutcome } from "./workload.ts";
 import type { Checkpoint, LocalSample } from "./sample.ts";
 
@@ -18,8 +19,11 @@ export async function runLocal(sample: LocalSample, signal: AbortSignal, checkpo
     sample.tools.node = node ?? null;
     sample.tools.bun = bun ?? null;
     signal.throwIfAborted();
-    if (!node?.startsWith("24.") || bun !== "1.4.4")
-      throw new Error("The local workload requires Node 24 and Bun 1.4.4 on PATH.");
+    const required = NODE_CHECK_TOOLCHAIN;
+    if (node?.split(".")[0] !== required.node || bun !== required.bun)
+      throw new Error(
+        `The local workload requires Node ${required.node} and Bun ${required.bun} on PATH.`
+      );
     const { commit, treeSha, repository, lockfileDigest, planDigest } = sample.workload;
     const plan = await prepareReproductionPlan(
       {

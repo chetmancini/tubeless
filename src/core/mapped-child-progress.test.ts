@@ -3,18 +3,19 @@ import {
   formatMappedChildProgressMessage,
   mappedChildProgressUnits,
   mappedChildProgressSummary,
-  type MappedChildProgressSnapshot,
 } from "./mapped-child-progress.js";
 
-function snapshot(
-  overrides: Partial<MappedChildProgressSnapshot> = {}
-): MappedChildProgressSnapshot {
+type Snapshot = Parameters<typeof mappedChildProgressUnits>[0];
+
+function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     active: new Map(),
     concurrency: 4,
     failedItems: 0,
     finishedItems: 0,
     itemCount: 10,
+    plannedItems: 0,
+    plannedChildSteps: 0,
     stepsPerItem: 0,
     terminalChildSteps: 0,
     ...overrides,
@@ -28,19 +29,6 @@ describe("mappedChildProgressUnits", () => {
         snapshot({ finishedItems: 2, failedItems: 1, itemCount: 10, stepsPerItem: 0 })
       )
     ).toEqual({ completed: 3, total: 10 });
-  });
-
-  it("switches to step-granular units once stepsPerItem is known", () => {
-    expect(
-      mappedChildProgressUnits(
-        snapshot({
-          finishedItems: 1,
-          itemCount: 4,
-          stepsPerItem: 5,
-          terminalChildSteps: 7,
-        })
-      )
-    ).toEqual({ completed: 7, total: 20 });
   });
 
   it("uses the exact sum when item plans have different selected step counts", () => {
@@ -149,12 +137,14 @@ describe("formatMappedChildProgressMessage", () => {
 });
 
 describe("mappedChildProgressSummary", () => {
-  it("builds counts and a message without allocating detail rows", () => {
+  it("keeps step counts and item counts in the same progress summary", () => {
     expect(
       mappedChildProgressSummary(
         snapshot({
           finishedItems: 1,
           itemCount: 2,
+          plannedItems: 2,
+          plannedChildSteps: 6,
           stepsPerItem: 3,
           terminalChildSteps: 4,
           active: new Map([["a", "run"]]),
