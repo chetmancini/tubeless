@@ -58,6 +58,10 @@ The build fails when only one variable is set.
 Refresh captured CLI tapes by running the workbench against `examples/` and
 replacing the strings in `src/data/tapes.ts`.
 
+Run `bun scripts/rasterize-og.mjs --github` from `website/` to regenerate the
+1280×640 JPEG at `../.github/assets/social-preview.jpg`. Upload it under
+**Social preview** in the GitHub repository settings.
+
 ## Deploy
 
 The GitHub repo already uses **GitHub Actions** as the Pages source.
