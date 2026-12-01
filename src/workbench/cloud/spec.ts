@@ -17,6 +17,7 @@ export const CLOUD_SPEC = {
   list [--json]
   run <pipeline-name-or-slug> [--ref <branch|tag|sha>] [--input-file <path|->] [--detach|--poll] [--json]
   run --id <cloud-pipeline-id> [--ref <branch|tag|sha>] [--input-file <path|->] [--detach|--poll] [--json]
+  run --id <cloud-pipeline-id> --partition-plan <path> --source <json|@path|-> [--detach|--poll] [--json]
   inspect <run-id> [--json]
   cancel <run-id> [--json]
   follow <run-id> [--cursor <cursor>|--poll] [--json]
@@ -33,7 +34,8 @@ Ctrl-C stops observation and leaves the run active. Use --poll on older services
 Automation uses TUBELESS_TOKEN and --workspace. Run --id with --detach needs run scope.
 Inspection and observation need read scope. Cancellation needs cancel and read.
 Use --ref or --source to select GitHub source. The default is the branch HEAD.
-Reuse --idempotency-key with the same pipeline/input/source after uncertain admission.
+Use --partition-plan to submit a saved v1 plan with empty input and an immutable --source.
+Reuse --idempotency-key with the same pipeline/input/source/plan after uncertain admission.
 Set up pipelines in the Cloud dashboard. Cloud runs use the admitted GitHub source.
 
 Artifact metadata and manifests need read scope. Artifact bytes also need artifacts:read.
@@ -83,6 +85,13 @@ requires Git, Node 24 and Bun 1.4.4 on PATH. Only execute revisions you trust.
       completion: "file",
       commands: ["run"],
     },
+    "partition-plan": {
+      type: "string",
+      description: "Submit a saved hosted Vitest partition plan",
+      valueName: "path",
+      completion: "file",
+      commands: ["run"],
+    },
     detach: {
       type: "boolean",
       description: "Return after printing the admitted run ID",
@@ -104,7 +113,8 @@ requires Git, Node 24 and Bun 1.4.4 on PATH. Only execute revisions you trust.
     },
     "idempotency-key": {
       type: "string",
-      description: "Reuse an admission key with identical pipeline, input and source",
+      description:
+        "Reuse an admission key with identical pipeline, input, source and partition plan",
       valueName: "key",
       completion: "text",
       commands: ["run"],

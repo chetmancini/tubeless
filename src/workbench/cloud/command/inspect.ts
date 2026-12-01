@@ -1,6 +1,7 @@
 import type { CheckFailure, StructuredError } from "../../../utilities/check-report.js";
 import { terminalSafeText } from "../../workbench-shared.js";
 import type { cloudOutput } from "../output.js";
+import { formatPartitionStatus } from "../partition-response.js";
 import type { CliRun } from "../protocol.js";
 
 type Output = ReturnType<typeof cloudOutput>;
@@ -44,6 +45,7 @@ export function formatRunInspection(run: CliRun, output: Output, url: string): s
   ];
   if (run.sourceIdentity)
     lines.push(`Source identity: ${terminalSafeText(json(run.sourceIdentity))}`);
+  if (run.partitionCheck) lines.push(formatPartitionStatus(run.partitionCheck));
   if (run.error) lines.push(`Error: ${text(run.error)}`);
 
   if (run.steps.length) lines.push("Steps:");

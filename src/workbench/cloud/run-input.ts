@@ -17,8 +17,11 @@ import {
   type CloudJsonValue,
 } from "./protocol.js";
 
+import { readPartitionSubmission } from "./partition-submission.js";
+
 export interface CloudRunInputArguments {
   "input-file"?: string;
+  "partition-plan"?: string;
   source?: string;
   ref?: string;
   "idempotency-key"?: string;
@@ -28,6 +31,7 @@ export interface PreparedCloudRunInput {
   readonly input: CliRunRequest["input"];
   readonly source?: CliRunRequest["source"];
   readonly idempotencyKey: string;
+  readonly nodeCheckPartitions?: CliRunRequest["nodeCheckPartitions"];
 }
 
 /** Argument combinations report usage errors, independently of invalid JSON/data. */
@@ -54,6 +58,14 @@ export async function prepareRunInput(
       "invalid_request"
     );
 
+  const partitionPath = args["partition-plan"];
+  if (partitionPath !== undefined && (!partitionPath.trim() || partitionPath === "-"))
+    throw new CloudRunUsageError("Pass a file path with --partition-plan.");
+  if (partitionPath !== undefined && args.source === undefined)
+    throw new CloudRunUsageError(
+      "Hosted partitions require an immutable main or pull_request selector with --source."
+    );
+
   try {
     let source: CliRunRequest["source"];
     if (args.ref !== undefined) {
@@ -72,8 +84,23 @@ export async function prepareRunInput(
       args["input-file"] === undefined
         ? {}
         : cloudJsonObject(await readCliJson(args["input-file"], context, "Input"), "Input");
+    if (partitionPath !== undefined && source?.kind !== "main" && source?.kind !== "pull_request")
+      throw new CloudClientError(
+        "Hosted partitions require an immutable main or pull_request selector with --source.",
+        "invalid_request"
+      );
+    if (partitionPath !== undefined && Object.keys(input).length)
+      throw new CloudClientError(
+        "Hosted partition requests require empty pipeline input.",
+        "invalid_request"
+      );
+    const nodeCheckPartitions =
+      partitionPath === undefined
+        ? undefined
+        : await readPartitionSubmission(partitionPath, context);
     return {
       input,
+      ...(nodeCheckPartitions ? { nodeCheckPartitions } : {}),
       ...(source ? { source } : {}),
       idempotencyKey: args["idempotency-key"] ?? randomUUID(),
     };

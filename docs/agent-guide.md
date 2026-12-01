@@ -207,6 +207,10 @@ manifest decoder for data-only inspection.
   and resume with the cursor in
   `cloud_follow_error.recovery` on stderr. For older services, attach with
   `--poll`. See [Cloud CLI](./cli.md#tubeless-cloud).
+- Submit a [saved hosted partition plan](./cli.md#submit-a-hosted-vitest-partition-plan)
+  with `cloud run --partition-plan <path> --source @source.json` and empty pipeline
+  input. Use `--id --detach` with run-only credentials. Require
+  `partitionCheck.outcome === "full-passed"` for a whole-suite gate.
 - Use `cloud artifacts <run-id> --json` for retained artifact metadata. Use
   `cloud download <run-id> <artifact-name> --output <path>` for bytes with
   `read` and `artifacts:read` scopes. Use `cloud manifest <run-id> --output <path>`

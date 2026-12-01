@@ -790,6 +790,41 @@ key conflicts, and a replay returns the original admission receipt, not later
 status. Never reuse an uncertain key for new work, and never start a fresh run to
 retry an uncertain admission.
 
+### Submit a hosted Vitest partition plan
+
+```sh
+tubeless cloud run --id <cloud-pipeline-id> --workspace <workspace-id> \
+  --partition-plan partition-plan.json --source @source-selector.json \
+  --idempotency-key ci.partitions.123 --detach --json
+```
+
+Save the `NodeCheckPartitionPlan` from
+[`planNodeCheckPartitions`](./node-check-recipe.md#plan-and-run-local-vitest-partitions)
+as UTF-8 JSON in a regular file of at most 64 KiB. The CLI reads it as data.
+The request carries the original mode and inventory identity in
+`nodeCheckPartitions: { version: 1, plan, digest }`, with the canonical
+partition-plan digest. Supply an immutable `main` or `pull_request` selector with
+`--source`. Pipeline input defaults to `{}` and must be empty.
+
+The CLI checks the service's advertised partition, file-request and plan
+versions, runtime and limits before starting the run. The current hosted
+profile allows eight inventory files, four partitions and 4,096 canonical plan
+bytes. Build the plan with the advertised Linux runner toolchain, a null timing
+context, and an inventory whose commit and tree fields are null. Cloud verifies
+the supplied immutable source separately. Unsupported or incompatible plans
+fail before submission. Exact-ID detached submission works with a run-only
+credential. Following needs read access.
+
+For uncertain admission, replay the same plan, source, input and idempotency
+key under the same host, workspace, pipeline ID and principal. For an admitted
+run, attach with `cloud follow <run-id>`.
+
+Human output identifies full-suite or selected-subset scope. The bounded
+`partitionCheck` object in JSON carries the original mode, outcome, plan and
+inventory digests, and per-partition details. Detached exit `0` confirms
+admission. Foreground exit `0` can mean `subset-passed` or `full-passed`. Gate
+whole-suite checks on `partitionCheck.outcome === "full-passed"`.
+
 ### Inspect or cancel a run
 
 ```sh
@@ -836,6 +871,7 @@ automation access to production deployment artifacts. The CLI times out an
 artifact transfer after 15 seconds without data.
 
 `cloud manifest` needs read access to an eligible retained portable Node check.
+Reproduction manifest v1 is unavailable for partitioned runs in either mode.
 The CLI validates the manifest version, run ID and 64 KiB limit before saving.
 Run `cloud reproduce --execute <manifest.json>` as a separate command to fetch
 and execute the pinned source. See [reproduction manifests](./reproduction-manifest.md)
@@ -888,8 +924,9 @@ run ID to attach.
 
 `--json` writes one value to stdout on a terminal result and leaves stdout empty
 when observation fails. Foreground `cloud run` and `cloud follow` return the full
-terminal run including retained structured diagnostics. `logs --follow --json`
-keeps its `{id, pipelineId, status, logs}` shape. Human output neutralizes terminal
+terminal run including retained structured diagnostics. Logs JSON returns
+`{id, pipelineId, status, logs}` and includes `partitionCheck` for partitioned
+runs. Human output neutralizes terminal
 controls in remote text. JSON retains remote data with the active bearer redacted
 from output.
 
