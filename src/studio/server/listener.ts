@@ -16,6 +16,7 @@ import {
   createStudioRequestHandler,
   untrustedHostResponse,
   type StudioRequestContext,
+  type StudioRequestHandlerOptions,
 } from "./handler.js";
 import { createStudioApiHandler, type PipelineRunStudioApiOptions } from "./api.js";
 import { studioRoute, type StudioHosting } from "./hosting.js";
@@ -28,6 +29,7 @@ export interface PipelineRunStudioOptions extends PipelineRunStudioApiOptions {
   /** HTTP port. Pass `0` to select an available port. Defaults to `4317`. */
   port?: number;
   hosting?: StudioHosting;
+  executionApi?: StudioRequestHandlerOptions["executionApi"];
 }
 
 export interface PipelineRunStudioServer {
@@ -113,6 +115,7 @@ export async function startPipelineRunStudio(
     : undefined;
   const handle = createStudioRequestHandler({
     api,
+    executionApi: options.executionApi,
     page,
     mount: hosting?.mount ?? "",
     authenticate,

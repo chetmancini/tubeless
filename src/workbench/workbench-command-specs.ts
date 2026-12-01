@@ -379,7 +379,8 @@ Sign in to Tubeless Cloud with an expiring first-party session.
        tubeless remote create [--provider <provider>] [--name <name>]
        tubeless remote list [--json]
        tubeless remote pipelines list [--remote <name> | --host <origin> [--provider <provider>]] [--json]
-       tubeless remote <run|status|cancel> <command-id|execution-id> [--remote <name> | --host <origin>]
+       tubeless remote <run|status> <command-id|execution-id> [--remote <name> | --host <origin> [--provider <provider>]]
+       tubeless remote cancel <execution-id> [--remote <name> | --host <origin>]
        tubeless remote runner --deployment-id <id> [--remote <name> | --host <origin>] [--project <file>]
 
 Use remote list to list saved connections and remote pipelines list to inspect a
@@ -415,7 +416,7 @@ For a saved Cloud remote, status inspects a run and cancel requests cancellation
         description: "Choose the hosting provider",
         valueName: "provider",
         completion: ["tubeless-cloud", "cloudflare", "railway"],
-        commands: ["connect", "create", "pipelines"],
+        commands: ["connect", "create", "pipelines", "run", "status"],
       },
       account: {
         type: "string",

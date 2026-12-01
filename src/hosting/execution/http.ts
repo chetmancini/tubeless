@@ -1,41 +1,35 @@
-import type { HostedLaunchResult, HostedLaunchValues } from "../hosting/launch-admission.js";
-import { HOSTED_EXECUTIONS_PATH, type HostedExecutionStatus } from "../hosting/execution-status.js";
-import { errorResponse, readJsonBody, StudioRequestError } from "../studio/server/http.js";
-import { parseStudioLaunchRequest } from "../studio/shared/protocol.js";
-import { isJsonObject } from "../utilities/canonical-json.js";
-import { jsonResponse } from "../utilities/http-response.js";
-import { isLaunchIdentifier } from "../utilities/launch-identifier.js";
-import { executionFollowResponse } from "./cloudflare-execution-follow.js";
-import { EXECUTION_FOLLOW_CAPABILITY } from "../hosting/execution/follow.js";
-import type { ReadExecutionFollowPage } from "../hosting/execution/follow-store.js";
+import type { HostedLaunchResult, HostedLaunchValues } from "../launch-admission.js";
+import { HOSTED_EXECUTIONS_PATH, type HostedExecutionStatus } from "../execution-status.js";
+import { errorResponse, readJsonBody, StudioRequestError } from "../../studio/server/http.js";
+import { parseStudioLaunchRequest } from "../../studio/shared/protocol.js";
+import { isJsonObject } from "../../utilities/canonical-json.js";
+import { jsonResponse } from "../../utilities/http-response.js";
+import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
+import { EXECUTION_FOLLOW_CAPABILITY } from "./follow.js";
 
 export function isExecutionPath(pathname: string): boolean {
   return pathname === HOSTED_EXECUTIONS_PATH || pathname.startsWith(`${HOSTED_EXECUTIONS_PATH}/`);
 }
 
-/** The Worker checks Access before supplying these capabilities. */
-export async function serveExecutionRequest(
+export interface HostedExecutionApi {
+  readonly origin: string;
+  readonly deployment: { projectId: string; deploymentId?: string };
+  launch(commandId: string, values: HostedLaunchValues, key: string): Promise<HostedLaunchResult>;
+  get(id: string): Promise<HostedExecutionStatus | undefined> | HostedExecutionStatus | undefined;
+  cancel?(id: string): Promise<HostedExecutionStatus | undefined>;
+  events?(id: string, cursor: number): Promise<Response | undefined>;
+}
+
+/** Route the versioned execution API after the host has authenticated the caller. */
+export async function serveHostedExecutionRequest(
   request: Request,
   url: URL,
-  app: {
-    deployment: { projectId: string; deploymentId: string | undefined };
-    launch(commandId: string, values: HostedLaunchValues, key: string): Promise<HostedLaunchResult>;
-    get(id: string): Promise<HostedExecutionStatus | undefined>;
-    cancel(id: string): Promise<HostedExecutionStatus | undefined>;
-    readFollowPage: ReadExecutionFollowPage;
-  }
+  app: HostedExecutionApi
 ): Promise<Response> {
-  if (app.deployment.deploymentId === undefined)
-    return errorResponse(
-      503,
-      "execution_api_not_configured",
-      "The execution API requires a deploymentId.",
-      "Set deploymentId on createCloudflareApp and redeploy."
-    );
   if (request.method === "POST") {
     const origin = request.headers.get("origin");
     if (
-      (origin !== null && origin !== url.origin) ||
+      (origin !== null && origin !== app.origin) ||
       request.headers.get("x-tubeless-execution") !== "1"
     ) {
       return errorResponse(
@@ -104,6 +98,13 @@ export async function serveExecutionRequest(
   if (isLaunchIdentifier(id)) {
     const action = match?.[2];
     const cancel = action === "cancel";
+    if ((cancel && !app.cancel) || (action === "events" && !app.events))
+      return errorResponse(
+        405,
+        "method_not_allowed",
+        "This execution operation is unavailable.",
+        "Use GET on the execution ID to read its status."
+      );
     if (request.method !== (cancel ? "POST" : "GET"))
       return errorResponse(
         405,
@@ -121,16 +122,13 @@ export async function serveExecutionRequest(
           "Invalid execution cursor.",
           "Use the last cursor from this execution or omit it to read from the beginning."
         );
-      const page = await app.readFollowPage(id, cursor);
-      return page
-        ? executionFollowResponse(id, cursor, page, app.readFollowPage)
-        : executionNotFound();
+      return (await app.events?.(id, cursor)) ?? executionNotFound();
     }
-    const status = await (cancel ? app.cancel(id) : app.get(id));
+    const status = await (cancel ? app.cancel?.(id) : app.get(id));
     if (status) {
       const cancelling = cancel && status.cancellationRequested && status.state === "running";
       return jsonResponse(
-        cancel ? status : { ...status, runFollowing: EXECUTION_FOLLOW_CAPABILITY },
+        cancel || !app.events ? status : { ...status, runFollowing: EXECUTION_FOLLOW_CAPABILITY },
         cancelling ? 202 : 200
       );
     }

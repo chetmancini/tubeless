@@ -1,5 +1,16 @@
 import { remoteProcess, type RemoteProcessContext } from "./process.js";
 
+export function railwayHeaders(host: string, context: Pick<RemoteProcessContext, "env">): Headers {
+  if (!host.startsWith("https:")) throw new Error("Railway Studio requires an HTTPS origin.");
+  const password = context.env.TUBELESS_STUDIO_PASSWORD;
+  if (!password || !/^[0-9a-f]{64}$/.test(password))
+    throw new Error("Set TUBELESS_STUDIO_PASSWORD to the Railway Studio admin password.");
+  return new Headers({
+    accept: "application/json",
+    authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`,
+  });
+}
+
 export async function workerHeaders(
   host: string,
   context: RemoteProcessContext,

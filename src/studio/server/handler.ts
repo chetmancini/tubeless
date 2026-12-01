@@ -25,6 +25,8 @@ export interface StudioRequestContext {
 
 export interface StudioRequestHandlerOptions {
   readonly api: (request: Request, url: URL, actor?: LaunchActor) => Promise<Response>;
+  /** Host-owned CLI routes, with their own mutation guard after Studio authentication. */
+  readonly executionApi?: (request: Request, url: URL) => Promise<Response | undefined>;
   readonly page: StudioPage;
   /** Validated mount path; empty for root mounts. */
   readonly mount: string;
@@ -50,6 +52,12 @@ export function createStudioRequestHandler(
       if (!options.trustsAuthority(context.authority)) {
         return untrustedHostResponse();
       }
+      const route = studioRoute(context.rawTarget, options.mount);
+      const url = route && new URL(route.path + route.search, "http://studio.local");
+      if (url && options.executionApi) {
+        const response = await options.executionApi(request, url);
+        if (response) return response;
+      }
       const method = request.method;
       if (
         options.allowedOrigin &&
@@ -63,8 +71,7 @@ export function createStudioRequestHandler(
           "Send mutations from the configured Studio origin."
         );
       }
-      const route = studioRoute(context.rawTarget, options.mount);
-      if (!route) {
+      if (!route || !url) {
         return errorResponse(
           404,
           "not_found",
@@ -78,7 +85,6 @@ export function createStudioRequestHandler(
           headers: { "cache-control": "no-store", location: options.mount + "/" + route.search },
         });
       }
-      const url = new URL(route.path + route.search, "http://studio.local");
       if (method === "GET" && url.pathname === STUDIO_API_PATH.health) {
         const ready = options.isReady();
         return jsonResponse({ ready }, ready ? 200 : 503);

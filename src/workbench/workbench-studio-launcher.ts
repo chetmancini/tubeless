@@ -14,7 +14,7 @@ import type {
 } from "../studio/shared/protocol.js";
 import type { PipelineTraceExporter } from "../tracing/tracing.js";
 import { executeHostedCommand, hostedCommandContext } from "../hosting/hosting-commands.js";
-import { WorkbenchLaunchSession } from "./workbench-launch-session.js";
+import { WorkbenchLaunchSession, type TrackedWorkbenchLaunch } from "./workbench-launch-session.js";
 import { errorMessage, type WorkbenchCliIo } from "./workbench-shared.js";
 
 /** Loaded and validated by the UI command before opening its store. */
@@ -25,12 +25,21 @@ export interface WorkbenchStudioRegistration {
   readonly tracing?: ProjectOptions["tracing"];
 }
 
+export interface WorkbenchLaunch {
+  readonly acknowledgement: Promise<PipelineRunStudioLaunchResult>;
+  readonly outcome: Promise<{
+    readonly exitCode: number | undefined;
+    readonly stopping: boolean;
+    readonly runId: string | undefined;
+  }>;
+}
+
 /** Own live Studio executions; the caller owns the server and trace destination. */
 export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
   readonly commands: readonly PipelineRunStudioCommand[];
   readonly #commandById: ReadonlyMap<string, WorkbenchStudioRegistration>;
   readonly #sessions = new Map<string, WorkbenchLaunchSession>();
-  readonly #active = new Set<Promise<void>>();
+  readonly #active = new Set<WorkbenchLaunch["outcome"]>();
   readonly #controller = new AbortController();
   readonly #stopping: Promise<void>;
   #markStopping!: () => void;
@@ -58,11 +67,22 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
     commandId: string,
     values: PipelineRunStudioLaunchRequest["values"]
   ): Promise<PipelineRunStudioLaunchResult> {
+    const launch = this.prepareLaunch(commandId, values);
+    return "errors" in launch
+      ? { accepted: false, errors: launch.errors }
+      : launch.start().acknowledgement;
+  }
+
+  /** Parse once before the host commits its admission record. */
+  prepareLaunch(
+    commandId: string,
+    values: PipelineRunStudioLaunchRequest["values"]
+  ): { errors: readonly string[] } | { start(): WorkbenchLaunch } {
     if (this.#controller.signal.aborted) {
-      return { accepted: false, errors: ["The local studio is stopping."] };
+      return { errors: ["The local studio is stopping."] };
     }
     const registration = this.#commandById.get(commandId);
-    if (!registration) return { accepted: false, errors: ["Pipeline command not found."] };
+    if (!registration) return { errors: ["Pipeline command not found."] };
     const session = new WorkbenchLaunchSession({
       onRunRecorded: (runId) => this.#sessions.set(runId, session),
       signal: this.#controller.signal,
@@ -78,12 +98,20 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
         })
       );
     } catch (error) {
-      return { accepted: false, errors: [errorMessage(error)] };
+      return { errors: [errorMessage(error)] };
     }
-    if (parsed.kind === "error") return { accepted: false, errors: parsed.errors };
+    if (parsed.kind === "error") return { errors: parsed.errors };
     if (parsed.kind === "help") {
-      return { accepted: false, errors: ["Help is not a launchable value set."] };
+      return { errors: ["Help is not a launchable value set."] };
     }
+    return { start: () => this.#start(registration, parsed.values, session) };
+  }
+
+  #start(
+    registration: WorkbenchStudioRegistration,
+    values: Record<string, unknown>,
+    session: WorkbenchLaunchSession
+  ): WorkbenchLaunch {
     const launchTracing = createLaunchTracing({
       context: {
         pipelineId: registration.descriptor.id,
@@ -97,30 +125,40 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
     try {
       tracing = launchTracing.prepare();
     } catch (error) {
-      await launchTracing.close();
-      return { accepted: false, errors: [errorMessage(error)] };
+      const closing = launchTracing.close();
+      return this.#track(session, {
+        acknowledgement: closing.then(() => ({ accepted: false, errors: [errorMessage(error)] })),
+        exitCode: closing.then(() => undefined),
+      });
     }
     const execution = executeHostedCommand(
       registration.command,
-      parsed.values,
+      values,
       registration.commandIo,
       session.signal,
       { tracing }
     ).finally(() => launchTracing.close());
-    const tracked = session.track(execution, (error) => {
-      try {
-        registration.commandIo.stderr.write(`Error: ${errorMessage(error)}\n`);
-      } catch {
-        console.error(error instanceof Error ? (error.stack ?? error.message) : error);
-      }
-    });
-    this.#active.add(tracked.settled);
-    void tracked.settled.then(() => {
-      this.#active.delete(tracked.settled);
+    return this.#track(
+      session,
+      session.track(execution, (error) => {
+        try {
+          registration.commandIo.stderr.write(`Error: ${errorMessage(error)}\n`);
+        } catch {
+          console.error(error instanceof Error ? (error.stack ?? error.message) : error);
+        }
+      })
+    );
+  }
+
+  #track(session: WorkbenchLaunchSession, launch: TrackedWorkbenchLaunch): WorkbenchLaunch {
+    const outcome = launch.exitCode.then((exitCode) => {
+      this.#active.delete(outcome);
       const runId = session.runId;
       if (runId && this.#sessions.get(runId) === session) this.#sessions.delete(runId);
+      return { exitCode, stopping: this.#controller.signal.aborted, runId };
     });
-    return tracked.acknowledgement;
+    this.#active.add(outcome);
+    return { acknowledgement: launch.acknowledgement, outcome };
   }
 
   cancel(runId: string): PipelineRunStudioCancelResult {

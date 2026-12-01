@@ -82,7 +82,7 @@ function decodeEvent(value: unknown) {
   }
 }
 
-export async function followWorkerExecution(options: {
+export async function followHostedExecution(options: {
   initial: HostedExecutionStatus;
   capability: unknown;
   getStatus(): Promise<HostedExecutionStatus>;
@@ -99,7 +99,7 @@ export async function followWorkerExecution(options: {
     options.sleep ??
     ((ms: number, waitSignal: AbortSignal) => abortableSleep(ms, waitSignal, "Follow execution"));
   if (capability === undefined) {
-    // Only a successful status read can select legacy polling.
+    // Poll when the host's status response does not advertise streaming.
     let status = initial;
     while (executionIsActive(status)) {
       await sleep(2000, signal);

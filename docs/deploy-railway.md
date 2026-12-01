@@ -56,6 +56,36 @@ See [remote pipeline discovery](./cli.md#list-deployed-pipelines) for saved
 connections and JSON output. Railway supplies the deployment ID through its
 [deployment variables](https://docs.railway.com/variables/reference).
 
+## Submit and wait from CI
+
+Set `TUBELESS_STUDIO_PASSWORD` from your CI secret store. Save a connection or
+pass `--host <https-origin> --provider railway` to each command. The input file
+contains the command parameter keys shown by `remote pipelines list --json`.
+Use `--input-file -` to read the same JSON from stdin.
+
+```sh
+tubeless remote connect https://jobs.up.railway.app --provider railway --name jobs
+tubeless remote run ingest --remote jobs --input-file input.json \
+  --idempotency-key ingest.release-42 --json
+```
+
+`remote run` waits by polling for the terminal outcome. Add `--detach` to get
+the `executionId` as soon as Railway accepts the job, then run
+`tubeless remote status <execution-id> --remote jobs --follow --json` to wait
+from another process. Without `--follow`, `status` returns the current snapshot.
+An attached run or followed status exits with `0` on completion, `6` on failure
+or an unknown outcome, and `7` on cancellation or local interruption. Use Studio
+for live logs and to request cancellation.
+
+Use a stable idempotency key for each intended launch. If the submission reply
+is lost, retry with the same key, command, and JSON values to receive the
+original execution ID. Reusing the key with different input returns a conflict.
+Receipts and statuses survive restarts on the mounted volume. After a restart or
+redeploy, unfinished executions report `outcome_unknown` with reason
+`host_terminated`. Inspect history and side effects before deliberately launching
+again with a new key. If polling disconnects during a deploy, resume it with the
+execution ID once Studio is reachable.
+
 ## Use the bucket
 
 The generated Railway service variables reference the private bucket's
@@ -112,8 +142,8 @@ See [Railway bucket connections](https://docs.railway.com/storage-buckets) and
   it in Railway and redeploy.
 - The service runs pipelines in its Bun process. A browser can disconnect after
   launch while work continues. A restart or redeploy interrupts active work.
-  This starter uses Studio launches and process-local cancellation. CLI
-  submission and durable job admission are follow-up work.
+  CLI admission and status are persisted in `/data/runs.sqlite`. The service
+  records an intent digest and execution metadata for each CLI submission.
 - The volume keeps `/data/runs.sqlite` between deploys. Keep one replica and set
   up [volume backups](https://docs.railway.com/volumes/backups) for history you
   need to retain. A volume-backed deploy can briefly interrupt Studio.

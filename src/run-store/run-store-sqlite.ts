@@ -92,7 +92,7 @@ async function loadSqliteModule(): Promise<SqliteModule> {
   return (await import(specifier)) as SqliteModule;
 }
 
-async function openDatabase(
+export async function openSqliteDatabase(
   filename: string,
   options: { create?: boolean; readOnly?: boolean } = {}
 ): Promise<SqliteDatabase> {
@@ -251,7 +251,7 @@ export async function upgradeSqlitePipelineRunStore(
 ): Promise<{ from: number; to: number }> {
   assertRunStoreMigrationConfigured();
   const resolvedFilename = path.resolve(filename);
-  const database = await openDatabase(resolvedFilename, { create: false });
+  const database = await openSqliteDatabase(resolvedFilename, { create: false });
   try {
     const version = readSqliteUserVersion(database);
     if (version === 0) throw new Error(`${resolvedFilename} is not a pipeline run store.`);
@@ -291,7 +291,7 @@ export async function openSqlitePipelineRunStore(
       throw new Error(`${resolvedFilename} is not a pipeline run store.`);
     }
   }
-  const database = await openDatabase(resolvedFilename, { create: initialize, readOnly });
+  const database = await openSqliteDatabase(resolvedFilename, { create: initialize, readOnly });
   let legacyAttributes = false;
   try {
     if (!readOnly) assertRunStoreMigrationConfigured();

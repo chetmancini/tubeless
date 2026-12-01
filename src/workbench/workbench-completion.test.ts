@@ -410,6 +410,7 @@ describe("tubeless __complete", () => {
       [
         "--host",
         "--remote",
+        "--provider",
         "--json",
         "--input-file",
         "--idempotency-key",
@@ -418,7 +419,11 @@ describe("tubeless __complete", () => {
         "--help",
       ],
     ],
-    ["remote", "status", ["--host", "--remote", "--json", "--follow", "--poll", "--help"]],
+    [
+      "remote",
+      "status",
+      ["--host", "--remote", "--provider", "--json", "--follow", "--poll", "--help"],
+    ],
     ["remote", "cancel", ["--host", "--remote", "--json", "--help"]],
     ["auth", "login", ["--host", "--no-browser", "--help"]],
     ["auth", "status", ["--host", "--json", "--help"]],

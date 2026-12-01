@@ -70,7 +70,7 @@ describe("WorkbenchLaunchSession", () => {
     expect(session.runId).toBe("run-1");
 
     execution.resolve(0);
-    await tracked.settled;
+    await expect(tracked.exitCode).resolves.toBe(0);
   });
 
   it("surfaces start-event persistence failure instead of acknowledging the launch", async () => {
@@ -96,7 +96,7 @@ describe("WorkbenchLaunchSession", () => {
     expect(session.runId).toBeUndefined();
 
     execution.resolve(1);
-    await tracked.settled;
+    await expect(tracked.exitCode).resolves.toBe(1);
   });
 
   it("reports a command rejection that occurs after acknowledgement exactly once", async () => {
@@ -115,7 +115,7 @@ describe("WorkbenchLaunchSession", () => {
     await session.exporter.export(startedEvent());
     await expect(tracked.acknowledgement).resolves.toEqual({ accepted: true, runId: "run-1" });
     execution.reject(failure);
-    await tracked.settled;
+    await expect(tracked.exitCode).resolves.toBeUndefined();
 
     expect(reportLateFailure).toHaveBeenCalledOnce();
     expect(reportLateFailure).toHaveBeenCalledWith(failure);

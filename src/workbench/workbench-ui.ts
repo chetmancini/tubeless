@@ -10,6 +10,7 @@ import {
   createModuleRegistration,
 } from "./workbench-project-loader.js";
 import { readRailwayStudioSettings } from "./railway/studio.js";
+import type { openRailwayExecutions } from "./railway/executions.js";
 import { onFirstProcessSignal } from "../cli/cli-signal.js";
 import type { PipelineRunEventReader } from "../run-store/run-store.js";
 import type { AgentTranscriptReader } from "../tracing/agent-transcript.js";
@@ -163,6 +164,7 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
           | undefined;
         let disposeProcessSignals: (() => void) | undefined;
         let launcher: WorkbenchStudioLauncher | undefined;
+        let executions: Awaited<ReturnType<typeof openRailwayExecutions>> | undefined;
         let storeOpened = false;
         try {
           const { startPipelineRunStudio } = await import("../studio/server/listener.js");
@@ -182,14 +184,25 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
             store = writableStore;
           }
           storeOpened = true;
-          if (registrations.length > 0 && writableStore) {
+          if ((railway || registrations.length > 0) && writableStore) {
             launcher = new WorkbenchStudioLauncher(registrations, writableStore);
           }
+          const catalogIdentity =
+            railway && projectId
+              ? { projectId, deploymentId: process.env.RAILWAY_DEPLOYMENT_ID || undefined }
+              : undefined;
+          if (catalogIdentity && launcher && hosting?.kind === "railway") {
+            const { openRailwayExecutions } = await import("./railway/executions.js");
+            executions = await openRailwayExecutions({
+              filename,
+              origin: hosting.origin,
+              deployment: catalogIdentity,
+              launcher,
+            });
+          }
           const studioOptions: Parameters<typeof startPipelineRunStudio>[0] = {
-            catalogIdentity:
-              railway && projectId
-                ? { projectId, deploymentId: process.env.RAILWAY_DEPLOYMENT_ID || undefined }
-                : undefined,
+            catalogIdentity,
+            executionApi: executions?.serve,
             host,
             hosting,
             launcher,
@@ -238,6 +251,7 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
           launcher?.stop();
           await server?.close();
           await launcher?.drain();
+          await executions?.close();
           await store?.close();
           await transcripts?.close();
           disposeProcessSignals?.();
