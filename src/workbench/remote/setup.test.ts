@@ -114,8 +114,8 @@ it("saves a Railway catalog connection without its password and preserves remote
   expect(await runRemote(["pipelines", "list", "--remote", "jobs", "--json"], io, deps)).toBe(0);
   expect(JSON.parse(output.at(-1) ?? "null")).toEqual(catalog);
   expect(errors).toEqual([]);
-  expect(await runRemote(["run", "ingest", "--remote", "jobs"], io, deps)).not.toBe(0);
-  expect(errors.join("")).toContain("Use Studio to run and manage pipelines");
+  expect(await runRemote(["cancel", "ingest", "--remote", "jobs"], io, deps)).not.toBe(0);
+  expect(errors.join("")).toContain("Use Studio to cancel runs");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 

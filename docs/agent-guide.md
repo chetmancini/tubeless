@@ -258,7 +258,7 @@ manifest decoder for data-only inspection.
   [named remotes](./cli.md#named-remotes).
 - Use `tubeless remote pipelines list --remote <name> --json` to inspect the
   deployed Cloudflare or Railway catalog before launching. Use descriptor `key`
-  values when building structured Cloudflare inputs. See
+  values when building structured inputs. See
   [list deployed pipelines](./cli.md#list-deployed-pipelines).
 - For manual setup, host Studio and a project with `tubeless init cloudflare` and the
   [deploy guide](./deploy-cloudflare.md); do not hand-write the Worker or its
@@ -303,8 +303,11 @@ manifest decoder for data-only inspection.
   Studio. Give the deployment a catalog of commands appropriate for that team's
   credentials. The Dockerfile and IaC scaffold supply a volume and a private
   S3-compatible bucket. See the [Railway setup guide](./deploy-railway.md).
-- Save a catalog connection with `tubeless remote connect <origin> --provider railway`.
-  Supply `TUBELESS_STUDIO_PASSWORD` in the calling environment.
+- Save a connection with `tubeless remote connect <origin> --provider railway`.
+  Supply `TUBELESS_STUDIO_PASSWORD` in the calling environment. Use `remote run`
+  with a stable `--idempotency-key` and `remote status --follow` for detached
+  submissions. After `outcome_unknown`, inspect history and side effects before
+  submitting a new run. See [Railway CLI submission](./deploy-railway.md#submit-and-wait-from-ci).
 - Keep bucket credentials in service variables and include `dryRun: "skip"` on
   publication steps. Plan for process-bound runs during deployments and restarts.
 

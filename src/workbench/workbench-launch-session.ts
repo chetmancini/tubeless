@@ -16,10 +16,9 @@ interface WorkbenchLaunchSessionOptions {
   readonly store: PipelineTraceExporter;
 }
 
-interface TrackedWorkbenchLaunch {
+export interface TrackedWorkbenchLaunch {
   readonly acknowledgement: Promise<PipelineRunStudioLaunchResult>;
-  /** Always fulfills after the launched command exits or rejects. */
-  readonly settled: Promise<void>;
+  readonly exitCode: Promise<number | undefined>;
 }
 
 /** Own one Studio launch from pre-execution parsing through recorded completion. */
@@ -69,10 +68,11 @@ export class WorkbenchLaunchSession {
       (exitCode) => ({ exitCode, kind: "exited" }),
       (error: unknown) => ({ error, kind: "failed" })
     );
-    const acknowledgement = this.#acknowledge(executionSettlement, reportLateFailure);
     return {
-      acknowledgement,
-      settled: executionSettlement.then(() => undefined),
+      acknowledgement: this.#acknowledge(executionSettlement, reportLateFailure),
+      exitCode: executionSettlement.then((result) =>
+        result.kind === "exited" ? result.exitCode : undefined
+      ),
     };
   }
 

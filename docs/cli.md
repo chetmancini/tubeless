@@ -661,11 +661,12 @@ tubeless remote pipelines list --remote jobs
 
 The JSON response contains `commands` and includes `projectId` and `deploymentId`
 when the deployment provides them. Each command contains its ID, name and parameter
-descriptors. To build a Cloudflare submission file, use the parameter `key` values
+descriptors. To build a submission file, use the parameter `key` values
 as JSON keys, for example `{ "source": "daily.csv", "dryRun": true }` for the
 `validated-import` example. Use `remote run <command-id> --input-file input.json`
 with the same remote. The server checks command-specific validation at submission.
-For Railway launches, open the command's form in Studio.
+See [Railway CLI submission](./deploy-railway.md#submit-and-wait-from-ci) for
+authentication, receipts, and restart behavior.
 
 ## Self-hosted Cloudflare executions
 

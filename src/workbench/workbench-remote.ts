@@ -128,11 +128,12 @@ export async function runRemote(
         try {
           request = executionRequest(operation, args, values);
           destination = await resolveDestination(directory, values);
-          if (destination.provider === "railway")
-            throw new Error("Use Studio to run and manage pipelines on this Railway remote.");
-          if (destination.provider === "tubeless-cloud") {
-            if (request.kind === "runner")
+          if (destination.provider === "railway" && request.kind === "cancel")
+            throw new Error("Use Studio to cancel runs on this Railway remote.");
+          if (request.kind === "runner") {
+            if (destination.provider !== "cloudflare")
               throw new Error("Select a self-hosted Cloudflare remote to enroll a Bun runner.");
+          } else if (destination.provider === "tubeless-cloud") {
             const { host, workspaceId: workspace } = destination;
             if (
               values.poll &&
@@ -171,8 +172,8 @@ export async function runRemote(
         } catch (error) {
           return writeUsageError(commandIo, errorMessage(error), usage);
         }
-        const { executeOnWorker } = await import("./remote/execution.js");
-        return executeOnWorker(destination, request, context, dependencies);
+        const { executeOnRemote } = await import("./remote/execution.js");
+        return executeOnRemote(destination, request, context, dependencies);
       },
     },
     argv,

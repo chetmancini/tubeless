@@ -12,10 +12,12 @@ import { readCliJson, type CliInputContext } from "../workbench-json-input.js";
 import { manageCliSignal } from "../../cli/cli-signal.js";
 import { errorMessage, terminalSafeText, type WorkbenchCliIo } from "../workbench-shared.js";
 import type { CloudCommandDependencies } from "../cloud/shared.js";
-import { workerHeaders } from "./access.js";
-import { followWorkerExecution } from "./follow.js";
+import { railwayHeaders, workerHeaders } from "./access.js";
+import { followHostedExecution } from "./follow.js";
 import type { RemoteProcessContext } from "./process.js";
-import type { WorkerRemote } from "./profiles.js";
+import type { RailwayRemote, WorkerRemote } from "./profiles.js";
+
+type SelfHostedRemote = WorkerRemote | RailwayRemote;
 
 export type RemoteExecution =
   | { kind: "runner"; projectFile: string; deploymentId: string }
@@ -49,13 +51,16 @@ function uncertain(error: unknown): boolean {
 
 async function requestExecution(
   fetcher: typeof fetch,
-  host: string,
+  destination: SelfHostedRemote,
   headers: Headers,
   signal: AbortSignal,
   path: string,
   method: "GET" | "POST",
   body?: string
 ): Promise<unknown> {
+  const { host, provider } = destination;
+  const railway = provider === "railway";
+  const server = railway ? "Railway Studio" : "Worker";
   const requestHeaders = new Headers(headers);
   if (method === "POST") requestHeaders.set("x-tubeless-execution", "1");
   if (body !== undefined) requestHeaders.set("content-type", "application/json");
@@ -70,7 +75,9 @@ async function requestExecution(
   if (response.status >= 300 && response.status < 400) {
     await response.body?.cancel();
     throw new HostedRequestError(
-      "The Worker redirected the request. Check the host and Access Service Auth policy.",
+      railway
+        ? "Railway Studio redirected the request. Check the Studio HTTPS origin."
+        : "The Worker redirected the request. Check the host and Access Service Auth policy.",
       response.status
     );
   }
@@ -80,7 +87,7 @@ async function requestExecution(
     data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     if (response.ok)
-      throw new HostedRequestError("The Worker returned an invalid execution response.");
+      throw new HostedRequestError(`The ${server} returned an invalid execution response.`);
   }
   if (response.ok) return data;
   const error = isJsonObject(data) ? data : {};
@@ -92,20 +99,29 @@ async function requestExecution(
     : "";
   const message = diagnostics || (typeof error.message === "string" ? error.message : "");
   const original = isLaunchIdentifier(error.executionId) ? ` Execution ${error.executionId}.` : "";
+  if (
+    railway &&
+    ((response.status === 404 && error.code === "endpoint_not_found") ||
+      (response.status === 403 && error.code === "untrusted_origin"))
+  )
+    throw new HostedRequestError(
+      "Railway Studio does not serve the execution API. Update Tubeless in the deployment.",
+      response.status
+    );
   throw new HostedRequestError(
-    `Worker returned HTTP ${response.status}.${message ? ` ${message}` : ""}${original}`,
+    `${server} returned HTTP ${response.status}.${message ? ` ${message}` : ""}${original}`,
     response.status
   );
 }
 
 function executionStatus(data: unknown, id: string): HostedExecutionStatus {
   try {
-    const status = hostedExecutionStatusSchema.decode(data, "Worker status");
+    const status = hostedExecutionStatusSchema.decode(data, "Execution status");
     if (status.executionId !== id) throw new Error("Execution ID mismatch.");
     return status;
   } catch (cause) {
     throw new HostedRequestError(
-      "The Worker returned an invalid execution status.",
+      "The remote returned an invalid execution status.",
       undefined,
       cause
     );
@@ -156,23 +172,27 @@ function showStatus(
   if (runId !== undefined) io.stdout.write(`${host}/?run=${encodeURIComponent(runId)}\n`);
 }
 
-export async function executeOnWorker(
-  { host, access }: WorkerRemote,
+export async function executeOnRemote(
+  destination: SelfHostedRemote,
   request: RemoteExecution,
   context: Omit<RemoteProcessContext, "signal">,
   dependencies: CloudCommandDependencies
 ): Promise<number> {
   const { io } = context;
+  const { host, provider } = destination;
   const managed = manageCliSignal(io.signal);
   const { signal } = managed;
   let admittedId: string | undefined;
   let pendingKey: string | undefined;
   try {
-    const headers = await workerHeaders(
-      host,
-      { ...context, signal },
-      request.kind === "runner" ? "service" : access
-    );
+    const headers =
+      provider === "railway"
+        ? railwayHeaders(host, context)
+        : await workerHeaders(
+            host,
+            { ...context, signal },
+            request.kind === "runner" ? "service" : destination.access
+          );
     const fetcher = dependencies.fetch ?? fetch;
     if (request.kind === "runner") {
       const { runRemoteRunner } = await import("../workbench-remote-runner.js");
@@ -188,7 +208,7 @@ export async function executeOnWorker(
       });
     }
     const send = (path: string, method: "GET" | "POST" = "GET", body?: string) =>
-      requestExecution(fetcher, host, headers, signal, path, method, body);
+      requestExecution(fetcher, destination, headers, signal, path, method, body);
     let id: string;
     if (request.kind === "run") {
       let submission;
@@ -208,7 +228,7 @@ export async function executeOnWorker(
         async () => {
           const receipt = await send("", "POST", submission.body);
           if (!isJsonObject(receipt) || !isLaunchIdentifier(receipt.executionId))
-            throw new HostedRequestError("The Worker returned an invalid admission receipt.");
+            throw new HostedRequestError("The remote returned an invalid admission receipt.");
           return receipt.executionId;
         },
         { maxAttempts: 2, baseDelayMs: 0, signal, shouldRetry: uncertain }
@@ -226,7 +246,7 @@ export async function executeOnWorker(
       request.kind === "cancel" ? await send(`${path}/cancel`, "POST") : await send(path);
     const snapshot = executionStatus(initial, id);
     const status = follow
-      ? await followWorkerExecution({
+      ? await followHostedExecution({
           initial: snapshot,
           capability: isJsonObject(initial) ? initial.runFollowing : undefined,
           getStatus: async () => executionStatus(await send(path), id),

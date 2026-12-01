@@ -2,23 +2,12 @@ import { STUDIO_API_PATH } from "../../studio/shared/api-paths.js";
 import { parseStudioPayload, studioCommandsSchema } from "../../studio/shared/schema.js";
 import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
 import { terminalSafeText } from "../workbench-shared.js";
-import { workerHeaders } from "./access.js";
+import { railwayHeaders, workerHeaders } from "./access.js";
 import type { RemoteProcessContext } from "./process.js";
 import type { RailwayRemote, WorkerRemote } from "./profiles.js";
 
 const MAX_CATALOG_BYTES = 4 * 1024 * 1024;
 type CatalogContext = RemoteProcessContext & { fetch?: typeof fetch };
-
-function railwayHeaders(host: string, context: CatalogContext): Headers {
-  if (!host.startsWith("https:")) throw new Error("Railway Studio requires an HTTPS origin.");
-  const password = context.env.TUBELESS_STUDIO_PASSWORD;
-  if (!password || !/^[0-9a-f]{64}$/.test(password))
-    throw new Error("Set TUBELESS_STUDIO_PASSWORD to the Railway Studio admin password.");
-  return new Headers({
-    accept: "application/json",
-    authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`,
-  });
-}
 
 async function readCatalog(destination: RailwayRemote | WorkerRemote, context: CatalogContext) {
   const { host, provider } = destination;

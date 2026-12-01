@@ -19,7 +19,7 @@ import type {
 } from "../hosting/launch-admission.js";
 import type { HostedExecutionStatus as CloudflareExecutionStatus } from "../hosting/execution-status.js";
 import { isLaunchIdentifier } from "../utilities/launch-identifier.js";
-import { isExecutionPath, serveExecutionRequest } from "./cloudflare-execution-api.js";
+import { isExecutionPath, serveExecutionRequest } from "./cloudflare-execution-follow.js";
 import type { ReadExecutionFollowPage } from "../hosting/execution/follow-store.js";
 import { isRunnerPath } from "./cloudflare-runner-api.js";
 import { placeRunnerChild, type RunnerStageStore } from "../hosting/runner/child-placement.js";
