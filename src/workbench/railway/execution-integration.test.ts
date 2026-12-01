@@ -7,7 +7,11 @@ import { join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HOSTED_EXECUTIONS_PATH } from "../../hosting/execution-status.js";
-import { openSqlitePipelineRunStore } from "../../run-store/run-store-sqlite.js";
+import {
+  openSqliteDatabase,
+  openSqlitePipelineRunStore,
+} from "../../run-store/run-store-sqlite.js";
+import { sqliteStatement } from "../../run-store/sqlite-database.js";
 import { runRemote } from "../workbench-remote.js";
 import {
   captureIo,
@@ -92,8 +96,63 @@ async function startStudio(directory: string, deploymentId: string) {
     },
     { timeout: 5_000 }
   );
-  return { request, stop };
+  return { request, stop, logs: () => logs };
 }
+
+it("repairs a terminal status after SQLite temporarily rejects the write", async () => {
+  const { directory } = await writeActualPipelineCommandModule();
+  await writeStudioConfig(directory);
+  const studio = await startStudio(directory, "release-1");
+  const db = await openSqliteDatabase(join(directory, "runs.sqlite"), { create: false });
+  try {
+    db.exec(`CREATE TRIGGER reject_completion BEFORE UPDATE OF state ON tubeless_railway_executions
+      WHEN NEW.state = 'completed' BEGIN SELECT RAISE(ABORT, 'test outcome write blocked'); END;`);
+    const response = await studio.request(host + HOSTED_EXECUTIONS_PATH, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json", "x-tubeless-execution": "1" },
+      body: JSON.stringify({
+        commandId: "command-fixture",
+        values: { message: "CI" },
+        idempotencyKey: "write-retry",
+      }),
+    });
+    expect(response.status).toBe(202);
+    const { executionId } = await response.json();
+    await vi.waitFor(() => expect(studio.logs()).toContain("test outcome write blocked"));
+    const read = sqliteStatement(
+      db,
+      "SELECT state FROM tubeless_railway_executions WHERE execution_id = ?"
+    );
+    expect(read.all(executionId)).toEqual([{ state: "running" }]);
+    const unavailable = await studio.request(`${host}${HOSTED_EXECUTIONS_PATH}/${executionId}`, {
+      headers: { authorization },
+    });
+    expect(unavailable.status).toBe(500);
+
+    db.exec("DROP TRIGGER reject_completion");
+    const status = captureIo(directory);
+    expect(
+      await runRemote(
+        ["status", executionId, "--follow", "--json", "--host", host, "--provider", "railway"],
+        status,
+        {
+          env: { TUBELESS_STUDIO_PASSWORD: password },
+          fetch: studio.request,
+          sleep: async () => {
+            throw new Error("The recovered outcome is still running.");
+          },
+        }
+      ),
+      status.errors.join("")
+    ).toBe(0);
+    expect(JSON.parse(status.output.join(""))).toMatchObject({ executionId, state: "completed" });
+    expect(read.all(executionId)).toEqual([{ state: "completed" }]);
+  } finally {
+    db.close();
+    await studio.stop();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it("submits and follows Railway jobs and preserves their receipts after a process is killed", async () => {
   const { directory } = await writeActualPipelineCommandModule();

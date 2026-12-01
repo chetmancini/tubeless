@@ -74,6 +74,17 @@ export async function openRailwayExecutions(options: {
       SET state = ?, reason = ?, run_id = coalesce(?, run_id) WHERE execution_id = ? AND state = 'running'`
     );
     const recordings = new Set<Promise<void>>();
+    const pendingOutcomes = new Map<
+      string,
+      ReturnType<typeof terminalStatus> & { runId?: string }
+    >();
+
+    function persistOutcome(id: string): void {
+      const outcome = pendingOutcomes.get(id);
+      if (!outcome) return;
+      finish.run(outcome.state, outcome.reason ?? null, outcome.runId ?? null, id);
+      pendingOutcomes.delete(id);
+    }
 
     function existingReceipt(key: string, digest: string): HostedLaunchResult | undefined {
       const previous = lookup.all(key)[0];
@@ -95,8 +106,8 @@ export async function openRailwayExecutions(options: {
         if (start.accepted) recordRunId.run(start.runId, launchId);
       } finally {
         const { exitCode, stopping, runId } = await launch.outcome;
-        const { state, reason } = terminalStatus(exitCode, stopping, runId);
-        finish.run(state, reason ?? null, runId ?? null, launchId);
+        pendingOutcomes.set(launchId, { ...terminalStatus(exitCode, stopping, runId), runId });
+        persistOutcome(launchId);
       }
     }
 
@@ -138,6 +149,8 @@ export async function openRailwayExecutions(options: {
           deployment,
           launch,
           get(id) {
+            // Retry a failed commit before reading a potentially stale running row.
+            persistOutcome(id);
             const row = status.all(id)[0];
             return isJsonObject(row)
               ? hostedExecutionStatusSchema.decode(
