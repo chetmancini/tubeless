@@ -146,6 +146,7 @@ describe("remoteNames", () => {
     const root = await tempDirectory();
     for (const file of ["b.json", "a.json", "Bad.json", ".hidden.json", "notes.txt"])
       await writeFile(join(root, file), "{}");
+    await mkdir(join(root, "directory.json"));
     expect(await remoteNames(root)).toEqual(["a", "b"]);
   });
 
@@ -204,7 +205,9 @@ describe("saveRemote", () => {
         host: "https://jobs.test",
         access: "service",
       })
-    ).rejects.toThrow('Remote "jobs" already exists. Choose another --name.');
+    ).rejects.toThrow(
+      'Remote "jobs" already exists. Choose another --name or run tubeless remote remove jobs'
+    );
     expect(await readdir(directory)).toEqual(["jobs.json"]);
   });
 

@@ -378,18 +378,30 @@ Sign in to Tubeless Cloud with an expiring first-party session.
     usage: `Usage: tubeless remote connect [studio-url] [--provider <provider>] [--name <name>]
        tubeless remote create [--provider <provider>] [--name <name>]
        tubeless remote list [--json]
+       tubeless remote remove <name>
        tubeless remote pipelines list [--remote <name> | --host <origin> [--provider <provider>]] [--json]
        tubeless remote <run|status> <command-id|execution-id> [--remote <name> | --host <origin> [--provider <provider>]]
        tubeless remote cancel <execution-id> [--remote <name> | --host <origin> [--provider <provider>]]
        tubeless remote runner --deployment-id <id> [--remote <name> | --host <origin>] [--project <file>]
 
-Use remote list to list saved connections and remote pipelines list to inspect a
-Cloudflare or Railway deployment. For direct Cloudflare Access service authentication
-set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET. For Railway use --provider railway
-with a URL and set TUBELESS_STUDIO_PASSWORD in the calling environment.
+Use remote list to list saved connections and remote remove to delete a local profile.
+Use remote pipelines list to inspect Tubeless Cloud, Cloudflare, or Railway.
+For direct Cloudflare Access service authentication set CF_ACCESS_CLIENT_ID and
+CF_ACCESS_CLIENT_SECRET. For Railway use --provider railway with a URL and set
+TUBELESS_STUDIO_PASSWORD in the calling environment.
 For a saved Cloud remote, status inspects a run and cancel requests cancellation.
 `,
-    subcommands: ["connect", "create", "list", "pipelines", "run", "status", "cancel", "runner"],
+    subcommands: [
+      "connect",
+      "create",
+      "list",
+      "remove",
+      "pipelines",
+      "run",
+      "status",
+      "cancel",
+      "runner",
+    ],
     subcommandPositionals: { pipelines: ["list"] },
     options: {
       host: {
@@ -403,6 +415,7 @@ For a saved Cloud remote, status inspects a run and cancel requests cancellation
         type: "string",
         description: "Use a saved remote",
         valueName: "name",
+        completion: "remote",
         commands: ["pipelines", "run", "status", "cancel", "runner"],
       },
       name: {
@@ -550,8 +563,8 @@ pipeline or definePipelineCommand modules directly, and only with a writable SQL
     description: "Print a shell completion script (bash, zsh, fish)",
     usage: `Usage: tubeless completion <bash|zsh|fish>
 
-Print a shell completion script. It completes commands, flags, project
-pipeline IDs, plan targets and steps, and pipeline command flags after
+Print a shell completion script. It completes commands, flags, saved remote names,
+project pipeline IDs, plan targets and steps, and pipeline command flags after
 "tubeless run <id> --".
 
 Enable it in the current shell:

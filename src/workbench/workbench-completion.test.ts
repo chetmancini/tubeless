@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runWorkbenchCli, TUBELESS_WORKBENCH_EXIT_CODE } from "./workbench.js";
 import { captureIo } from "./workbench.test-support.js";
 
@@ -171,6 +171,36 @@ describe("tubeless __complete", () => {
       "openai",
       "anthropic",
     ]);
+  });
+
+  it("completes --remote from saved filenames without loading project code or profile contents", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "tubeless-completion-remotes-"));
+    directories.push(directory);
+    const configHome = path.join(directory, "config");
+    const remotes = path.join(configHome, "tubeless", "remotes");
+    const marker = path.join(directory, "imported.txt");
+    await writeFile(
+      path.join(directory, "tubeless.project.ts"),
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "loaded");`
+    );
+    vi.stubEnv("XDG_CONFIG_HOME", configHome);
+    try {
+      expect(
+        (await completeStatic(directory, "remote", "run", "daily", "--remote", "")).lines
+      ).toEqual([]);
+      await mkdir(remotes, { recursive: true });
+      for (const file of ["production.json", "dev.json", "Bad.json", "notes.txt"])
+        await writeFile(path.join(remotes, file), "invalid JSON");
+      expect(
+        (await completeStatic(directory, "remote", "pipelines", "list", "--remote", "")).lines
+      ).toEqual(["dev", "production"]);
+      expect((await complete(directory, "remote", "run", "daily", "--remote=pr")).lines).toEqual([
+        "--remote=production",
+      ]);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("offers project pipeline ids plus file paths", async () => {

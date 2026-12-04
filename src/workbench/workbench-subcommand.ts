@@ -9,7 +9,13 @@ import {
 
 type SubcommandOptions = Readonly<Record<string, WorkbenchOption>>;
 
-export type WorkbenchCompletionValue = "file" | "text" | "target" | "step" | readonly string[];
+export type WorkbenchCompletionValue =
+  | "file"
+  | "text"
+  | "target"
+  | "step"
+  | "remote"
+  | readonly string[];
 
 export type WorkbenchOption = {
   readonly description: string;

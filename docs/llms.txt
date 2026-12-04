@@ -52,7 +52,8 @@ Hosting:
 - Deploy to Cloudflare: ./deploy-cloudflare.md
 - Deploy Studio to Railway: ./deploy-railway.md
 - Submit, follow, and cancel Railway jobs from CI: ./deploy-railway.md#submit-and-wait-from-ci
-- List deployed Cloudflare and Railway pipelines: ./cli.md#list-deployed-pipelines
+- Manage saved remote profiles (including local removal): ./cli.md#named-remotes
+- List deployed Tubeless Cloud, Cloudflare, and Railway pipelines: ./cli.md#list-deployed-pipelines
 - Cloudflare and local Bun runner placement: ./deploy-cloudflare.md#place-work-on-a-local-bun-runner
 - Dispatch a Worker child from a Bun root: ./deploy-cloudflare.md#verify-the-bun-to-worker-round-trip
 - Airflow: ./airflow.md
