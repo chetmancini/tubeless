@@ -148,14 +148,11 @@
       {
         "allow": {
           "scripts/eval-agent.mjs": 668,
-          "src/cli/cli-parser.ts": 817,
           "src/core/child-execution.ts": 574,
           "src/core/pipeline-steps.ts": 571,
           "src/core/pipeline-types.ts": 700,
-          "src/hosting/launch-store-sqlite.ts": 835,
           "src/reporter/interactive-reporter.ts": 624,
           "src/studio/browser/app.tsx": 628,
-          "src/studio/browser/graph/graph.tsx": 728,
           "src/tracing/tracing-schema.ts": 817,
           "src/workbench/workbench-command-specs.ts": 675
         }

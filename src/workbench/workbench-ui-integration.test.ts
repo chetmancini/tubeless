@@ -17,9 +17,16 @@ import {
   writeStudioConfig,
 } from "./workbench.test-support.js";
 
-// Send the public Host header to a loopback listener on every supported Node version.
+// Send the public Host header over a connection to the local Studio listener.
 function studioRequests(port: number, mount = "") {
-  return (route: string, headers: Record<string, string> = {}, method = "GET", body?: string) =>
+  return (
+    route: string,
+    {
+      headers = {},
+      body,
+      method = body === undefined ? "GET" : "POST",
+    }: { headers?: Record<string, string>; body?: string; method?: string } = {}
+  ) =>
     new Promise<{ status: number | undefined; challenge: string | undefined; body: string }>(
       (resolve, reject) => {
         const request = httpRequest(
@@ -608,20 +615,22 @@ it("serves a Railway project with only readiness public and the mounted database
     const send = studioRequests(studio.port);
     expect((await send("/healthz")).status).toBe(200);
     expect((await send("/api/health")).status).toBe(401);
-    expect(await send("/", { host })).toMatchObject({
+    expect(await send("/", { headers: { host } })).toMatchObject({
       status: 401,
       challenge: expect.stringMatching(/^Basic /),
     });
-    expect((await send("/api/commands", { host })).status).toBe(401);
-    expect((await send("/", { authorization })).status).toBe(403);
-    expect((await send("/", { host, authorization })).status).toBe(200);
+    expect((await send("/api/commands", { headers: { host } })).status).toBe(401);
+    expect((await send("/", { headers: { authorization } })).status).toBe(403);
+    expect((await send("/", { headers: { host, authorization } })).status).toBe(200);
 
     const client = captureIo(directory);
     const fetchCatalog: typeof fetch = async (url, options) => {
       const target = new URL(String(url));
       const result = await send(target.pathname, {
-        host: target.host,
-        ...Object.fromEntries(new Headers(options?.headers)),
+        headers: {
+          host: target.host,
+          ...Object.fromEntries(new Headers(options?.headers)),
+        },
       });
       return new Response(result.body, {
         status: result.status,
@@ -654,12 +663,17 @@ it("serves a Railway project with only readiness public and the mounted database
       "x-tubeless-studio-launch": "1",
     };
     const body = JSON.stringify({ values: { message: "railway" } });
-    expect((await send(endpoint, headers, "POST", body)).status).toBe(403);
-    const accepted = await send(endpoint, { ...headers, origin: "https://" + host }, "POST", body);
+    expect((await send(endpoint, { headers, body })).status).toBe(403);
+    const accepted = await send(endpoint, {
+      headers: { ...headers, origin: "https://" + host },
+      body,
+    });
     expect(accepted.status).toBe(202);
     const { runId } = JSON.parse(accepted.body) as { runId: string };
     await vi.waitFor(async () => {
-      const detail = await send("/api/runs/" + encodeURIComponent(runId), { authorization, host });
+      const detail = await send("/api/runs/" + encodeURIComponent(runId), {
+        headers: { authorization, host },
+      });
       expect(JSON.parse(detail.body)).toMatchObject({ run: { status: "completed" } });
     });
     expect(existsSync(path.join(directory, "runs.sqlite"))).toBe(true);
@@ -714,20 +728,18 @@ it("runs remote-bind commands in gateway mode and retains history without revivi
       expect(io.output.join("") + io.errors.join("")).not.toContain(token);
       expect(process.env.TUBELESS_STUDIO_GATEWAY_TOKEN).toBeUndefined();
       expect((await send("/api/health")).status).toBe(401);
-      expect(JSON.parse((await send("/api/capabilities", headers)).body)).toEqual({
+      expect(JSON.parse((await send("/api/capabilities", { headers })).body)).toEqual({
         canCancel: true,
         canClearHistory: false,
       });
-      const response = await send(
-        "/api/commands/command-fixture/runs",
-        {
+      const response = await send("/api/commands/command-fixture/runs", {
+        headers: {
           ...headers,
           "content-type": "application/json",
           "x-tubeless-studio-launch": "1",
         },
-        "POST",
-        JSON.stringify({ values: { message: "gateway", mode: "wait" } })
-      );
+        body: JSON.stringify({ values: { message: "gateway", mode: "wait" } }),
+      });
       expect(response.status).toBe(202);
       runId = (JSON.parse(response.body) as { runId: string }).runId;
     } finally {
@@ -746,21 +758,17 @@ it("runs remote-bind commands in gateway mode and retains history without revivi
       );
       const restartedStudio = await startStudio.mock.results[1].value;
       const send = studioRequests(restartedStudio.port, "/admin/pipelines");
-      const snapshot = JSON.parse((await send("/api/snapshot", headers)).body);
+      const snapshot = JSON.parse((await send("/api/snapshot", { headers })).body);
       expect(snapshot).toMatchObject({
         liveRunIds: [],
         runs: [expect.objectContaining({ runId, status: "cancelled" })],
       });
       expect(
         (
-          await send(
-            "/api/runs/" + encodeURIComponent(runId) + "/cancel",
-            {
-              ...headers,
-              "x-tubeless-studio-cancel": "1",
-            },
-            "POST"
-          )
+          await send("/api/runs/" + encodeURIComponent(runId) + "/cancel", {
+            method: "POST",
+            headers: { ...headers, "x-tubeless-studio-cancel": "1" },
+          })
         ).status
       ).toBe(404);
     } finally {
@@ -807,17 +815,17 @@ it("keeps hosted NDJSON history read-only for every mutation", async () => {
       });
       const studio = await startStudio.mock.results[0].value;
       const send = studioRequests(studio.port, "/admin/pipelines");
-      expect(JSON.parse((await send("/api/capabilities", headers)).body)).toEqual({
+      expect(JSON.parse((await send("/api/capabilities", { headers })).body)).toEqual({
         canCancel: false,
         canClearHistory: false,
       });
-      expect(JSON.parse((await send("/api/commands", headers)).body)).toEqual({ commands: [] });
+      expect(JSON.parse((await send("/api/commands", { headers })).body)).toEqual({ commands: [] });
       for (const [route, method] of [
         ["commands/fixture/runs", "POST"],
         ["runs/old/cancel", "POST"],
         ["history", "DELETE"],
       ])
-        expect((await send("/api/" + route, headers, method, "{}")).status).toBe(405);
+        expect((await send("/api/" + route, { method, headers, body: "{}" })).status).toBe(405);
     } finally {
       controller.abort();
       await expect(command, io.errors.join("")).resolves.toBe(0);

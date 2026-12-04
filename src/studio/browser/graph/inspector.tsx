@@ -1,23 +1,26 @@
 import { Fragment, type ComponentChildren } from "preact";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
-import type { GraphRun, GraphStep } from "./input.js";
+import { graphRunId, nodeStatus, type GraphRun, type GraphStep } from "./input.js";
+import { StepArtifacts } from "../components/artifacts.js";
 import { ErrorDiagnostics, LogLines } from "../components/debugging.js";
 import { Status, StepTelemetry } from "../components/steps.js";
-import { duration } from "../format.js";
+import { duration, shortId } from "../format.js";
 import { useEscapeDismiss } from "../escape-dismiss.js";
 
-import { incomingEdges, type EdgeKind } from "./dependencies.js";
+import {
+  EDGE_KIND_LABEL,
+  edgeState,
+  incomingEdges,
+  type EdgeKind,
+  type EdgeState,
+} from "./dependencies.js";
+import type { GraphScene } from "./scene.js";
+import { selectionKey, type GraphSelection } from "./selection.js";
 
-export const EDGE_KIND_LABEL: Record<EdgeKind, string> = {
-  input: "Required input",
-  optional: "Optional input",
-  gate: "Failure gate",
-};
-
-export const runOffset = (run: GraphRun, ms: number | undefined) =>
+const runOffset = (run: GraphRun, ms: number | undefined) =>
   ms === undefined || run.startedAtMs === undefined ? "—" : "+" + duration(ms - run.startedAtMs);
 
-export function Facts({ rows }: { rows: readonly (readonly [string, ComponentChildren])[] }) {
+function Facts({ rows }: { rows: readonly (readonly [string, ComponentChildren])[] }) {
   return (
     <dl class="graph-facts">
       {rows.map(([label, value]) => (
@@ -181,4 +184,208 @@ export function StepInspector({
       <ChildRunList runs={childRuns} total={childTotal} onOpenRun={onOpenRun} />
     </div>
   );
+}
+
+const EDGE_STATE_COPY: Record<EdgeState, (from: string, to: string) => string> = {
+  active: (from, to) => `${to} is running with ${from}'s output.`,
+  blocked: (from, to) => `${from} did not produce an output, so ${to} could not use it.`,
+  candidate: (from, to) =>
+    `Candidate: ${to} has not started, so ${from}'s output is not consumed yet.`,
+  settled: (from) => `The gate did not trip: ${from} neither failed nor was cancelled.`,
+  tripped: (from, to) => `${from} failed or was cancelled, which skips ${to}.`,
+  unused: (from, to) => `${to} did not receive ${from}'s output.`,
+  used: (from, to) => `${from} produced an output that fed ${to}.`,
+};
+
+const EDGE_KIND_COPY: Record<EdgeKind, (from: string, to: string) => string> = {
+  input: (from, to) => `${to} receives ${from}'s output as a required typed input.`,
+  optional: (from, to) => `${to} receives ${from}'s output only when ${from} produced one.`,
+  gate: (from, to) => `${to} is skipped when ${from} fails or is cancelled.`,
+};
+
+export function renderInspector({
+  selection,
+  ctx,
+  select,
+  toggle,
+  onOpenRun,
+}: {
+  selection: GraphSelection | null;
+  ctx: GraphScene;
+  select(selection: GraphSelection): void;
+  toggle(key: string, expanded: boolean): void;
+  onOpenRun(runId: string, pipelineId?: string): void;
+}) {
+  const run = selection ? ctx.runs.get(selection.runId) : undefined;
+  if (selection?.kind === "run") {
+    const summary = ctx.summaries.get(selection.runId);
+    if (summary) {
+      const parent = summary.parentRunId ? ctx.runs.get(summary.parentRunId) : undefined;
+      const tool = parent?.agentTurn?.calls.find(
+        (call) => call.callId === summary.origin?.itemKey
+      )?.tool;
+      const expanded = ctx.wanted.has(summary.runId);
+      return (
+        <div class="graph-inspector">
+          <div class="graph-kicker">Nested run</div>
+          <h3>{summary.pipelineId}</h3>
+          <Status value={summary.status} />
+          <Facts
+            rows={[
+              ["Run", <code title={summary.runId}>{shortId(summary.runId)}</code>],
+              ...(summary.origin?.stepId
+                ? [["Started by", <code>{summary.origin.stepId}</code>] as const]
+                : []),
+              ...(tool ? [["Tool", <code>{tool}</code>] as const] : []),
+              ...(summary.origin?.iteration !== undefined
+                ? [["Iteration", String(summary.origin.iteration)] as const]
+                : []),
+              ...(summary.origin?.itemKey !== undefined && !tool
+                ? [["Item", <code>{summary.origin.itemKey}</code>] as const]
+                : []),
+              ["Duration", duration(summary.durationMs)],
+              ["Steps", String(summary.stepCount)],
+              ["Nested", String(summary.descendantCount)],
+            ]}
+          />
+          <div class="graph-actions">
+            <button
+              class="primary-button"
+              type="button"
+              onClick={() => onOpenRun(summary.runId, summary.pipelineId)}
+            >
+              Open run
+            </button>
+            {ctx.expandable.has(summary.runId) && (
+              <button
+                class="secondary-button"
+                type="button"
+                onClick={() => toggle(selectionKey(selection), !expanded)}
+              >
+                {expanded ? "Collapse steps" : "Show steps"}
+              </button>
+            )}
+          </div>
+          {ctx.canLoad && !ctx.expandable.has(summary.runId) && (
+            <p class="graph-hint">
+              This run is nested too deeply to draw here. Open it to see its steps.
+            </p>
+          )}
+        </div>
+      );
+    }
+  }
+  if (run && selection?.kind === "item") {
+    const step = run.steps.find((candidate) => candidate.id === selection.stepId);
+    const detail = step?.progress?.details?.find((candidate) => candidate.id === selection.itemId);
+    if (step && detail) {
+      return (
+        <div class="graph-inspector">
+          <div class="graph-kicker">Dynamic item · {step.name || step.id}</div>
+          <h3>{detail.name ?? detail.id}</h3>
+          <Status
+            value={nodeStatus(detail.status ?? "running")}
+            outputSource={detail.outputSource}
+          />
+          <Facts
+            rows={[
+              ["Item", <code>{detail.id}</code>],
+              ...(detail.label ? [["Activity", detail.label] as const] : []),
+              ...(detail.total !== undefined
+                ? [["Progress", `${detail.completed ?? 0} / ${detail.total}`] as const]
+                : []),
+            ]}
+          />
+          <p class="graph-hint">
+            Reported by {step.id}'s progress. No nested run was recorded for this item.
+          </p>
+          <div class="graph-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              onClick={() => select({ kind: "step", runId: graphRunId(run), stepId: step.id })}
+            >
+              Inspect {step.id}
+            </button>
+          </div>
+        </div>
+      );
+    }
+  }
+  if (run && selection?.kind === "edge") {
+    const source = run.steps.find((step) => step.id === selection.from);
+    const target = run.steps.find((step) => step.id === selection.to);
+    const kinds = target ? incomingEdges(target).get(selection.from) : undefined;
+    if (source && target && kinds) {
+      const state = edgeState(kinds, source, target);
+      return (
+        <div class="graph-inspector">
+          <div class="graph-kicker">Connection · {run.pipelineId}</div>
+          <h3>
+            {source.id} → {target.id}
+          </h3>
+          {kinds.map((kind) => (
+            <p class="graph-hint" key={kind}>
+              <b>{EDGE_KIND_LABEL[kind]}.</b> {EDGE_KIND_COPY[kind](source.id, target.id)}
+            </p>
+          ))}
+          <p class={`graph-edge-state ${state}`}>{EDGE_STATE_COPY[state](source.id, target.id)}</p>
+          <Facts
+            rows={[
+              [
+                "Source",
+                <Status value={nodeStatus(source.status)} outputSource={source.outputSource} />,
+              ],
+              [
+                "Target",
+                <Status value={nodeStatus(target.status)} outputSource={target.outputSource} />,
+              ],
+              ["Output ready", runOffset(run, source.finishedAtMs)],
+              ["Consumed", runOffset(run, target.startedAtMs)],
+            ]}
+          />
+          {source.artifacts && source.artifacts.length > 0 && (
+            <div class="graph-io">
+              <h4>Recorded source artifacts</h4>
+              <StepArtifacts artifacts={source.artifacts} stepId={source.id} />
+            </div>
+          )}
+          <div class="graph-actions">
+            {[source, target].map((step) => (
+              <button
+                class="secondary-button"
+                type="button"
+                key={step.id}
+                onClick={() => select({ kind: "step", runId: graphRunId(run), stepId: step.id })}
+              >
+                Inspect {step.id}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+  }
+  if (run && selection?.kind === "step") {
+    const step = run.steps.find((candidate) => candidate.id === selection.stepId);
+    if (step) {
+      const childPage = ctx.childRunPages.get(selection.runId)?.(step.id);
+      return (
+        <StepInspector
+          run={run}
+          step={step}
+          childRuns={childPage?.runs ?? []}
+          childTotal={childPage?.total ?? 0}
+          onOpenRun={onOpenRun}
+          onSelectInput={(id) =>
+            select({ kind: "edge", runId: graphRunId(run), from: id, to: step.id })
+          }
+          onSelectConsumer={(id) =>
+            select({ kind: "edge", runId: graphRunId(run), from: step.id, to: id })
+          }
+        />
+      );
+    }
+  }
+  return null;
 }

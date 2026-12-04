@@ -453,9 +453,9 @@ describe("SQLite pipeline run store", () => {
       expect(listSqliteRunSummaries(database, pipelineId)).toHaveLength(count);
       const query = prepare.mock.calls[0]?.[0];
       expect(query).toBeDefined();
-      const explain = database.prepare(`EXPLAIN QUERY PLAN ${query}`);
+      const statement = database.prepare(`EXPLAIN QUERY PLAN ${query}`);
       const rows =
-        pipelineId === undefined ? explain.all() : explain.all({ $pipelineId: pipelineId });
+        pipelineId === undefined ? statement.all() : statement.all({ ":pipelineId": pipelineId });
       const plan = rows.map((row) => row.detail);
       expect(plan).toEqual(
         expect.arrayContaining([

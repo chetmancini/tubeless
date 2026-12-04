@@ -96,10 +96,9 @@ describe("chat with defined agents", () => {
   it.each([false, true])(
     "resolves project IDs with project cwd, per-prompt tracing and command adapters (wrapped=%s)",
     async (wrapped) => {
-      const { directory: fixtureDirectory, filePath } = await fixture();
-      const directory = await realpath(fixtureDirectory);
-      await mkdir(join(directory, "workspace"));
+      const { directory, filePath } = await fixture();
       const workspace = join(directory, "workspace");
+      await mkdir(workspace);
       const project = join(directory, "custom.project.mjs");
       await writeFile(
         project,
@@ -118,7 +117,7 @@ describe("chat with defined agents", () => {
       expect(
         await runWorkbenchCli(["agent", "fixture-chat", "--project", "custom.project.mjs"], io)
       ).toBe(0);
-      expect(io.output.join("")).toContain(`first:fresh:${workspace}`);
+      expect(io.output.join("")).toContain(`first:fresh:${await realpath(workspace)}`);
       const exported = await import(pathToFileURL(project).href);
       expect(exported.contexts).toHaveLength(2);
       expect(exported.contexts[0]).toMatchObject({
