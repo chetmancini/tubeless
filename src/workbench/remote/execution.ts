@@ -8,7 +8,7 @@ import { STUDIO_JSON_REQUEST_BYTES } from "../../studio/shared/limits.js";
 import { parseStudioLaunchRequest } from "../../studio/shared/protocol.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
 import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
-import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
+import { cancelBody, readBoundedJson } from "../../utilities/read-body.js";
 import { withRetry } from "../../utilities/retry.js";
 import { readCliJson, type CliInputContext } from "../workbench-json-input.js";
 import { manageCliSignal } from "../../cli/cli-signal.js";
@@ -80,8 +80,7 @@ async function requestExecution(
   }
   let data: unknown;
   try {
-    const bytes = await readBoundedBody(response.body, 65_536, signal);
-    data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    data = await readBoundedJson(response.body, 65_536, signal);
   } catch {
     if (response.ok)
       throw new HostedRequestError(`The ${server} returned an invalid execution response.`);

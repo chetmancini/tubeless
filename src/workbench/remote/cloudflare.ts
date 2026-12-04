@@ -1,5 +1,5 @@
 import { isJsonObject } from "../../utilities/canonical-json.js";
-import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
+import { cancelBody, readBoundedJson } from "../../utilities/read-body.js";
 import { HOSTED_EXECUTIONS_PATH } from "../../hosting/execution-status.js";
 import { isLaunchIdentifier } from "../../utilities/launch-identifier.js";
 import { normalizeRemoteOrigin } from "../workbench-remote-io.js";
@@ -18,8 +18,7 @@ async function workerDiscovery(host: string, transport: StudioRemoteTransport) {
   const { response, signal } = await transport.request(HOSTED_EXECUTIONS_PATH);
   const { status } = response;
   if (response.headers.get("content-type")?.includes("application/json")) {
-    const bytes = await readBoundedBody(response.body, 65_536, signal);
-    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const value = await readBoundedJson(response.body, 65_536, signal);
     if (isJsonObject(value)) {
       if (
         status === 200 &&

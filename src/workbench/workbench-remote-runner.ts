@@ -26,7 +26,7 @@ import { executeHostedRun, type HostedChildPlacement } from "../hosting/run.js";
 import type { AnyProjectPipeline } from "../project/pipeline-project.js";
 import { abortableSleep, throwIfAborted } from "../utilities/abort.js";
 import { isJsonObject } from "../utilities/canonical-json.js";
-import { readBoundedBody } from "../utilities/read-body.js";
+import { cancelBody, readBoundedJson } from "../utilities/read-body.js";
 import { withRetry } from "../utilities/retry.js";
 import { loadPipelineProjectFile } from "./workbench-project-loader.js";
 import { errorMessage, terminalSafeText, type WorkbenchCliIo } from "./workbench-shared.js";
@@ -49,7 +49,7 @@ type Send = (
   token?: string
 ) => Promise<Record<string, unknown>>;
 
-function runnerTransport(fetcher: typeof fetch, host: string, headers: Headers): Send {
+export function runnerTransport(fetcher: typeof fetch, host: string, headers: Headers): Send {
   return async (operation, payload, signal, token) => {
     const requestHeaders = new Headers(headers);
     requestHeaders.set("content-type", "application/json");
@@ -60,9 +60,17 @@ function runnerTransport(fetcher: typeof fetch, host: string, headers: Headers):
       method: "POST",
       headers: requestHeaders,
       body: payload as BodyInit,
+      credentials: "omit",
       redirect: "manual",
       signal: deadline,
     });
+    if (response.status >= 300 && response.status < 400) {
+      cancelBody(response.body);
+      throw new RunnerRequestError(
+        response.status,
+        `Runner Worker returned HTTP ${response.status}. Check the host and Access policy.`
+      );
+    }
     let result: unknown;
     try {
       const replyBytes =
@@ -71,8 +79,7 @@ function runnerTransport(fetcher: typeof fetch, host: string, headers: Headers):
           : operation === "claim"
             ? RUNNER_CLAIM_BYTES
             : RUNNER_REPLY_BYTES;
-      const bytes = await readBoundedBody(response.body, replyBytes, deadline);
-      result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      result = await readBoundedJson(response.body, replyBytes, deadline);
     } catch (error) {
       if (response.ok) throw error;
     }

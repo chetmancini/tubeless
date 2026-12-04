@@ -63,6 +63,16 @@ export async function readBoundedBody(
   return bytes.subarray(0, size);
 }
 
+/** Read and decode a bounded UTF-8 JSON body; malformed bytes or JSON reject. */
+export async function readBoundedJson(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes: number,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const bytes = await readBoundedBody(body, maxBytes, signal);
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
 export class NdjsonFormatError extends Error {
   constructor(cause?: unknown) {
     super("Invalid NDJSON stream.", { cause });

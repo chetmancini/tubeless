@@ -1,6 +1,6 @@
 import { STUDIO_API_PATH } from "../../studio/shared/api-paths.js";
 import { parseStudioPayload, studioCommandsSchema } from "../../studio/shared/schema.js";
-import { cancelBody, readBoundedBody } from "../../utilities/read-body.js";
+import { BodyLimitError, cancelBody, readBoundedJson } from "../../utilities/read-body.js";
 import { terminalSafeText } from "../workbench-shared.js";
 import {
   connectStudioTransport,
@@ -35,11 +35,11 @@ async function readCatalog(destination: StudioRemote, context: StudioRemoteConte
     cancelBody(response.body);
     throw new Error(`Could not read the pipeline catalog (HTTP ${status}).`);
   }
-  const bytes = await readBoundedBody(response.body, MAX_CATALOG_BYTES, signal);
   let raw: unknown;
   try {
-    raw = JSON.parse(new TextDecoder().decode(bytes));
-  } catch {
+    raw = await readBoundedJson(response.body, MAX_CATALOG_BYTES, signal);
+  } catch (error) {
+    if (error instanceof BodyLimitError) throw error;
     throw new Error("The host returned invalid pipeline catalog JSON.");
   }
   const catalog = parseStudioPayload(studioCommandsSchema, raw);

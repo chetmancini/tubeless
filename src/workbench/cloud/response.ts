@@ -4,6 +4,7 @@ import {
   cancelBody,
   consumeBody,
   readBoundedBody,
+  readBoundedJson,
 } from "../../utilities/read-body.js";
 import {
   parseReproductionManifest,
@@ -56,9 +57,7 @@ export async function responseJson(response: Response, signal: AbortSignal): Pro
     );
   }
   try {
-    const bytes = await readBoundedBody(response.body, RESPONSE_LIMIT, signal);
-    const body = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return JSON.parse(body) as unknown;
+    return await readBoundedJson(response.body, RESPONSE_LIMIT, signal);
   } catch (error) {
     if (error instanceof BodyLimitError)
       throw new CloudClientError(

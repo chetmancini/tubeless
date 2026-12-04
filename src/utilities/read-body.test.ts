@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { BodyLimitError, readBoundedBody } from "./read-body.js";
+import { BodyLimitError, readBoundedBody, readBoundedJson } from "./read-body.js";
 
 it("bounds fragmented input and owns bytes from reused chunks without charging empty reads", async () => {
   const shared = new Uint8Array(1);
@@ -49,4 +49,23 @@ it("cancels a pending read on abort without awaiting an uncooperative source", a
   await checked;
   expect(cancel).toHaveBeenCalledOnce();
   expect(body.locked).toBe(false);
+});
+
+it("decodes bounded UTF-8 JSON and rejects malformed bytes or syntax", async () => {
+  const body = (bytes: Uint8Array) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    });
+  expect(await readBoundedJson(body(new TextEncoder().encode('{"name":"Ada"}')), 64)).toEqual({
+    name: "Ada",
+  });
+  await expect(readBoundedJson(body(new Uint8Array([0x7b, 0xff, 0x7d])), 64)).rejects.toThrow(
+    TypeError
+  );
+  await expect(readBoundedJson(body(new TextEncoder().encode('{"name":')), 64)).rejects.toThrow(
+    SyntaxError
+  );
 });
