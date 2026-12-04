@@ -320,7 +320,7 @@
         "McpTool",
         "McpToolResult"
       ],
-      "sha256": "56d26f1a4d70e03fd8232a4c236019cd6b90e461aa3938cd983d47b4b4198552",
+      "sha256": "a15b984ce181fd8ba739e1d5c851c34e13fc04441e0ecf03c792d6bca6c4bb63",
       "specifier": "tubeless/agent/mcp"
     },
     {

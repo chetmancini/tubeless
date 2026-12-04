@@ -22,7 +22,7 @@ Package: `tubeless`
 | `tubeless/testing`               | `./dist/testing/testing.d.ts`                  | `6f4c89acd91f74a3df1a8644f9c3cbb3a8ffeb461475e7d2995abc76b2cc70a6` |               16 |
 | `tubeless/tracing`               | `./dist/tracing/tracing.d.ts`                  | `91801bd3590af305c716203028c757cd44d3de08314ade63c00c0685a6496e67` |                4 |
 | `tubeless/agent/openai`          | `./dist/agent/openai.d.ts`                     | `11b1b76dcaef9583bdd850bb3b38c7e2e897393f4f2cd9e098ccc59568560def` |                2 |
-| `tubeless/agent/mcp`             | `./dist/agent/mcp.d.ts`                        | `56d26f1a4d70e03fd8232a4c236019cd6b90e461aa3938cd983d47b4b4198552` |                7 |
+| `tubeless/agent/mcp`             | `./dist/agent/mcp.d.ts`                        | `a15b984ce181fd8ba739e1d5c851c34e13fc04441e0ecf03c792d6bca6c4bb63` |                7 |
 | `tubeless/agent/anthropic`       | `./dist/agent/anthropic.d.ts`                  | `67e25a9849f77f5235cd9ff337f8f95563b2bae192226314907ec2248dc35dd0` |                2 |
 | `tubeless/cloudflare`            | `./dist/cloudflare/cloudflare.d.ts`            | `be394ff05302a5fd04b0c5f54e4cc38b236a37ad922a3a91a5f005162edef5c8` |               22 |
 | `tubeless/cloudflare/cache`      | `./dist/cloudflare/cloudflare-cache.d.ts`      | `0357ad2aaabfa453fc9084068f7bb49d611166f552cc2c9b2ae6c97c5992cfd2` |                4 |
@@ -208,7 +208,7 @@ Package: `tubeless`
 | [`CliPathParam`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-types.ts#L64)                            | Declarative configuration for a filesystem path command parameter.                        |
 | [`CliStringParam`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-types.ts#L35)                          | Declarative configuration for a string command parameter.                                 |
 | [`CliValidationError`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-types.ts#L195)                     | Error thrown when command-line arguments fail schema validation.                          |
-| [`defineCommand`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-command.ts#L279)                        | Create a typed command from a declarative parameter schema and run handler.               |
+| [`defineCommand`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-command.ts#L280)                        | Create a typed command from a declarative parameter schema and run handler.               |
 | [`definePipelineCommand`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-pipeline-command.ts#L294)       | Turn a pipeline into a CLI; infer domain flags from its Standard JSON Schema input.       |
 | [`DefinePipelineCommandConfig`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-pipeline-command.ts#L150) | Configuration for a typed pipeline command.                                               |
 | [`PipelineCliParseResult`](https://github.com/chetmancini/tubeless/blob/main/src/cli/cli-pipeline-command.ts#L57)       | Parse result returned by commands created with `definePipelineCommand`.                   |
