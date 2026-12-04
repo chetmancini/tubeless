@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 interface NodeStreamingRequestInit extends RequestInit {
   /** Required by Node's fetch implementation for streaming request bodies. */
@@ -51,5 +52,5 @@ export async function writeFetchResponse(
     target.end();
     return;
   }
-  target.end(Buffer.from(await response.arrayBuffer()));
+  await pipeline(response.body, target);
 }

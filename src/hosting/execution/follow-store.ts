@@ -22,7 +22,13 @@ const START = "event_name = 'pipeline.started'";
 const OUTPUT = `(event_name = 'pipeline.log' OR
   (event_name = 'step.running' AND json_type(payload_json, '$.progress') = 'object'))`;
 
-export function createExecutionFollowReader(storage: SqliteStorage) {
+export function createExecutionFollowReader(
+  storage: SqliteStorage,
+  options: { includeRecoveryRuns?: boolean } = {}
+) {
+  const recoveryRuns = options.includeRecoveryRuns
+    ? "UNION SELECT run_id FROM tubeless_recovery_runs WHERE launch_id = ?"
+    : "";
   const { sql } = storage;
   storage.transactionSync(() => {
     sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_follow_start_id_idx
@@ -53,15 +59,15 @@ export function createExecutionFollowReader(storage: SqliteStorage) {
       .exec(
         `WITH RECURSIVE runs(run_id) AS (
          SELECT ?
-         UNION SELECT run_id FROM tubeless_recovery_runs WHERE launch_id = ?
-           UNION SELECT event.run_id
+         ${recoveryRuns}
+         UNION SELECT event.run_id
              FROM pipeline_run_events AS event INDEXED BY tubeless_follow_parent_idx
            JOIN runs AS parent ON event.parent_run_id = parent.run_id
            WHERE event.${START}
        )
        SELECT run_id FROM runs`,
         root,
-        executionId
+        ...(options.includeRecoveryRuns ? [executionId] : [])
       )
       .toArray();
     const json = JSON.stringify(runs.map(({ run_id }) => run_id));

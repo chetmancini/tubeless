@@ -26,6 +26,7 @@ export interface WorkbenchStudioRegistration {
 }
 
 export interface WorkbenchLaunch {
+  cancel(): void;
   readonly acknowledgement: Promise<PipelineRunStudioLaunchResult>;
   readonly outcome: Promise<{
     readonly exitCode: number | undefined;
@@ -76,7 +77,8 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
   /** Parse once before the host commits its admission record. */
   prepareLaunch(
     commandId: string,
-    values: PipelineRunStudioLaunchRequest["values"]
+    values: PipelineRunStudioLaunchRequest["values"],
+    exporter = this.exporter
   ): { errors: readonly string[] } | { start(): WorkbenchLaunch } {
     if (this.#controller.signal.aborted) {
       return { errors: ["The local studio is stopping."] };
@@ -87,7 +89,7 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
       onRunRecorded: (runId) => this.#sessions.set(runId, session),
       signal: this.#controller.signal,
       stopping: this.#stopping,
-      store: this.exporter,
+      store: exporter,
     });
     let parsed: PipelineCommandParseResult;
     try {
@@ -158,13 +160,17 @@ export class WorkbenchStudioLauncher implements PipelineRunStudioLauncher {
       return { exitCode, stopping: this.#controller.signal.aborted, runId };
     });
     this.#active.add(outcome);
-    return { acknowledgement: launch.acknowledgement, outcome };
+    return {
+      cancel: () => session.cancel(),
+      acknowledgement: launch.acknowledgement,
+      outcome,
+    };
   }
 
   cancel(runId: string): PipelineRunStudioCancelResult {
     const session = this.#sessions.get(runId);
     if (!session) return { cancelled: false };
-    session.abort(new DOMException("The run was cancelled.", "AbortError"));
+    session.cancel();
     return { cancelled: true, runId };
   }
 

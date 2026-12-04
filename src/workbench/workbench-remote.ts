@@ -127,8 +127,6 @@ export async function runRemote(
         try {
           request = executionRequest(operation, args, values);
           destination = await resolveDestination(directory, values);
-          if (destination.provider === "railway" && request.kind === "cancel")
-            throw new Error("Use Studio to cancel runs on this Railway remote.");
           if (request.kind === "runner") {
             if (destination.provider !== "cloudflare")
               throw new Error("Select a self-hosted Cloudflare remote to enroll a Bun runner.");
