@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PipelineRunStudioEventState } from "../studio/server/state.js";
 import { assertRunStoreMigrationConfigured } from "./run-store-migrate.js";
 import { openSqlitePipelineRunStore, upgradeSqlitePipelineRunStore } from "./run-store-sqlite.js";
+import { listSqliteRunSummaries } from "./run-summary-sqlite.js";
 import { createSteps, definePipeline } from "../core/pipeline.js";
 import { createPipelineTestRuntime } from "../testing/testing.js";
 import { projectPipelineRunStore, type StoredPipelineEvent } from "./run-store.js";
@@ -325,7 +326,10 @@ describe("SQLite pipeline run store", () => {
       await original.close();
       const database = new DatabaseSync(filename);
       database.exec(
-        "ALTER TABLE pipeline_run_events DROP COLUMN iteration_json; PRAGMA user_version = 3;"
+        `DROP INDEX pipeline_run_events_lifecycle_idx;
+        DROP INDEX pipeline_run_events_pipeline_run_idx;
+        ALTER TABLE pipeline_run_events DROP COLUMN iteration_json;
+        PRAGMA user_version = 3;`
       );
       database.close();
       const before = await readFile(filename);
@@ -368,7 +372,7 @@ describe("SQLite pipeline run store", () => {
       }
       const migrated = new DatabaseSync(filename);
       try {
-        expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 4 });
+        expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 5 });
         expect(() =>
           migrated.exec("UPDATE pipeline_run_events SET pipeline_id = 'changed'")
         ).toThrow("append-only");
@@ -378,14 +382,106 @@ describe("SQLite pipeline run store", () => {
     }
   );
 
-  it("refuses to stamp a store when the schema version has no migration", () => {
-    expect(() => assertRunStoreMigrationConfigured(5, 4)).toThrow(
-      "Add a pipeline run store migration for schema version 5 before opening the store."
-    );
-    expect(() => assertRunStoreMigrationConfigured(4, 4)).not.toThrow();
+  it("reads a schema version 4 store without writing and adds summary indexes on upgrade", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "tubeless-run-store-v4-"));
+    directories.push(directory);
+    const filename = path.join(directory, "runs.sqlite");
+    const event = startedEvent("run-1", 10);
+    const summary = { pipelineId: "import", runId: "run-1", status: "running", startedAtMs: 10 };
+    const original = await openSqlitePipelineRunStore(filename);
+    await original.export(event);
+    await original.close();
+
+    const legacy = new DatabaseSync(filename);
+    try {
+      legacy.exec(`DROP INDEX pipeline_run_events_lifecycle_idx;
+        DROP INDEX pipeline_run_events_pipeline_run_idx;
+        PRAGMA user_version = 4;`);
+    } finally {
+      legacy.close();
+    }
+    const before = await readFile(filename);
+    const reader = await openSqlitePipelineRunStore(filename, { readOnly: true });
+    try {
+      expect(await reader.listRunSummaries?.()).toEqual([summary]);
+      expect(await reader.listRunSummaries?.("import")).toEqual([summary]);
+    } finally {
+      await reader.close();
+    }
+    await expect(openSqlitePipelineRunStore(filename)).rejects.toThrow("tubeless upgrade --yes");
+    expect(await readFile(filename)).toEqual(before);
+
+    expect(await upgradeSqlitePipelineRunStore(filename)).toEqual({ from: 4, to: 5 });
+    const writer = await openSqlitePipelineRunStore(filename, { initialize: false });
+    try {
+      expect(await writer.listRunSummaries?.("import")).toEqual([summary]);
+      expect(await writer.listEvents()).toEqual([{ ...event, id: 1 }]);
+      await writer.export(startedEvent("run-2", 11));
+      expect(await writer.listRunSummaries?.()).toEqual([
+        { ...summary, runId: "run-2", startedAtMs: 11 },
+        summary,
+      ]);
+    } finally {
+      await writer.close();
+    }
+    expect(await upgradeSqlitePipelineRunStore(filename)).toEqual({ from: 5, to: 5 });
   });
 
-  it.each([1, 2, 5])("refuses unsupported store schema version %i", async (storeVersion) => {
+  it.each([
+    { bindings: [], index: "run_id", count: 100 },
+    { bindings: ["import"], index: "pipeline_run", count: 50 },
+  ])("seeks between runs with the $index index", async ({ bindings, index, count }) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "tubeless-run-summary-plan-"));
+    directories.push(directory);
+    const filename = path.join(directory, "runs.sqlite");
+    const store = await openSqlitePipelineRunStore(filename);
+    await store.close();
+
+    const database = new DatabaseSync(filename);
+    try {
+      database.exec(`WITH RECURSIVE events(i) AS (
+        VALUES(0) UNION ALL SELECT i + 1 FROM events WHERE i < 9999
+      )
+      INSERT INTO pipeline_run_events (version, run_id, pipeline_id, event_name, timestamp_ms, payload_json)
+      SELECT 2, 'run-' || (i / 100), CASE WHEN (i / 100) % 2 = 0 THEN 'import' ELSE 'publish' END,
+             CASE i % 100 WHEN 0 THEN 'pipeline.started' WHEN 99 THEN 'pipeline.completed'
+                          ELSE 'pipeline.log' END,
+             i, '{"status":"completed"}'
+      FROM events;
+      ANALYZE;`);
+      const prepare = vi.spyOn(database, "prepare");
+      expect(listSqliteRunSummaries(database, bindings[0])).toHaveLength(count);
+      const query = prepare.mock.calls[0]?.[0];
+      expect(query).toBeDefined();
+      const plan = database
+        .prepare(`EXPLAIN QUERY PLAN ${query}`)
+        .all(...bindings)
+        .map((row) => row.detail);
+      expect(plan).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(
+            new RegExp(`SEARCH .*pipeline_run_events_${index}_idx .*run_id>\\?`)
+          ),
+          expect.stringMatching(/SEARCH .*pipeline_run_events_lifecycle_idx .*event_name=\?/),
+          expect.stringMatching(/SEARCH first USING INTEGER PRIMARY KEY/),
+        ])
+      );
+      expect(plan).not.toContainEqual(
+        expect.stringMatching(/^SCAN (first|next|start|completion)\b/)
+      );
+    } finally {
+      database.close();
+    }
+  });
+
+  it("refuses to stamp a store when the schema version has no migration", () => {
+    expect(() => assertRunStoreMigrationConfigured(6, 5)).toThrow(
+      "Add a pipeline run store migration for schema version 6 before opening the store."
+    );
+    expect(() => assertRunStoreMigrationConfigured()).not.toThrow();
+  });
+
+  it.each([1, 2, 6])("refuses unsupported store schema version %i", async (storeVersion) => {
     const directory = await mkdtemp(path.join(tmpdir(), "tubeless-run-store-version-"));
     directories.push(directory);
     const filename = path.join(directory, "runs.sqlite");
@@ -503,7 +599,7 @@ describe("SQLite pipeline run store", () => {
     }
     const migrated = new DatabaseSync(filename);
     try {
-      expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 4 });
+      expect(migrated.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 5 });
       expect(
         migrated
           .prepare(
@@ -511,8 +607,10 @@ describe("SQLite pipeline run store", () => {
           )
           .all()
       ).toEqual([
+        { name: "pipeline_run_events_lifecycle_idx" },
         { name: "pipeline_run_events_parent_run_id_idx" },
         { name: "pipeline_run_events_pipeline_id_idx" },
+        { name: "pipeline_run_events_pipeline_run_idx" },
         { name: "pipeline_run_events_run_id_idx" },
         { name: "pipeline_run_events_timestamp_idx" },
       ]);

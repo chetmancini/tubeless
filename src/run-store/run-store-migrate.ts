@@ -1,10 +1,10 @@
 import { upgradeLegacyAttributeRow, type LegacyAttributeRow } from "./legacy-trace-event.js";
 import {
-  RUN_EVENT_STORE_VERSION,
   RUN_EVENT_TABLE_STATEMENTS,
   RUN_EVENT_TRIGGER_STATEMENTS,
   runEventRow,
 } from "./run-store-sql.js";
+import { RUN_SUMMARY_INDEX_STATEMENTS } from "./run-summary-sqlite.js";
 
 import {
   sqliteStatement as statement,
@@ -12,15 +12,19 @@ import {
   type SqliteDatabase as RunStoreDatabase,
 } from "./sqlite-database.js";
 
+/** SQLite `user_version` of `pipeline_run_events`. Bump only alongside a migration step. */
+export const RUN_EVENT_STORE_VERSION = 5;
+
 /**
  * Highest schema version this file knows how to produce.
  * `RUN_EVENT_STORE_VERSION` must stay equal to it. Bump both in the same change
  * and append a step below. `tubeless upgrade` runs every missing step in order.
  */
-const MIGRATED_STORE_VERSION = 4;
+const MIGRATED_STORE_VERSION = 5;
 
 /** Schema version 3 is the payload table before iteration relations existed. */
 const PAYLOAD_STORE_VERSION = 3;
+const ITERATION_STORE_VERSION = 4;
 
 export function unsupportedRunStoreSchema(version: number): Error {
   return new Error(
@@ -70,7 +74,7 @@ export function supportedRunStoreLayout(version: number, columns: ReadonlySet<st
   if (version === 2) return isAttributeStore(columns) && columns.has("correlation_id");
   if (version === PAYLOAD_STORE_VERSION)
     return isPayloadStore(columns) && !columns.has("iteration_json");
-  if (version === MIGRATED_STORE_VERSION) {
+  if (version === ITERATION_STORE_VERSION || version === MIGRATED_STORE_VERSION) {
     return isPayloadStore(columns) && columns.has("iteration_json");
   }
   return false;
@@ -87,6 +91,7 @@ export function upgradeSqliteRunStore(database: RunStoreDatabase): void {
     1: addCorrelationColumn,
     2: rewriteAttributeEvents,
     3: addIterationColumn,
+    4: addRunSummaryIndexes,
   };
   inTransaction(database, () => {
     for (;;) {
@@ -135,7 +140,15 @@ function addIterationColumn(database: RunStoreDatabase): void {
     throw unsupportedRunStoreSchema(PAYLOAD_STORE_VERSION);
   }
   database.exec("ALTER TABLE pipeline_run_events ADD COLUMN iteration_json TEXT");
-  database.exec(`PRAGMA user_version = ${MIGRATED_STORE_VERSION}`);
+  database.exec(`PRAGMA user_version = ${ITERATION_STORE_VERSION}`);
+}
+
+function addRunSummaryIndexes(database: RunStoreDatabase): void {
+  if (!supportedRunStoreLayout(ITERATION_STORE_VERSION, runStoreColumnNames(database))) {
+    throw unsupportedRunStoreSchema(ITERATION_STORE_VERSION);
+  }
+  for (const sql of RUN_SUMMARY_INDEX_STATEMENTS) database.exec(sql);
+  database.exec("PRAGMA user_version = 5");
 }
 
 /**
@@ -181,7 +194,7 @@ function rewriteAttributeEvents(database: RunStoreDatabase): void {
     const iterationJson = values.pop();
     if (iterationJson !== null) {
       throw new Error(
-        `Cannot upgrade pipeline run event ${String(row.id)} (${row.event_name}): iteration metadata is not stored before schema version ${MIGRATED_STORE_VERSION}.`
+        `Cannot upgrade pipeline run event ${String(row.id)} (${row.event_name}): iteration metadata is not stored before schema version ${ITERATION_STORE_VERSION}.`
       );
     }
     insert.run(Number(row.id), ...values);

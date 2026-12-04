@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { upgradeLegacyAttributeRow, type LegacyAttributeRow } from "./legacy-trace-event.js";
 import {
+  RUN_EVENT_STORE_VERSION,
   assertRunStoreMigrationConfigured,
   readSqliteUserVersion,
   runStoreColumnNames,
@@ -14,7 +15,6 @@ import {
 import {
   RUN_EVENT_CLEAR_STATEMENTS,
   RUN_EVENT_INSERT_SQL,
-  RUN_EVENT_STORE_VERSION,
   RUN_EVENT_TABLE_STATEMENTS,
   RUN_EVENT_TRIGGER_STATEMENTS,
   runEventListQuery,
@@ -41,7 +41,7 @@ import {
   clearSqliteAgentTranscripts,
 } from "./agents/transcript/sqlite.js";
 import type { PipelineRunHistoryReader } from "./run-store-reader.js";
-import { listSqliteRunSummaries } from "./run-summary-sqlite.js";
+import { listSqliteRunSummaries, RUN_SUMMARY_INDEX_STATEMENTS } from "./run-summary-sqlite.js";
 import type { AgentTranscriptReader, AgentTranscriptRecord } from "../tracing/agent-transcript.js";
 
 interface SqliteDatabase extends SqliteConnection {
@@ -70,6 +70,7 @@ const RUN_EVENT_STORE_SCHEMA = `PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
 ${sqlScript(RUN_EVENT_TABLE_STATEMENTS)}
+${sqlScript(RUN_SUMMARY_INDEX_STATEMENTS)}
 ${sqlScript(RUN_EVENT_TRIGGER_STATEMENTS)}`;
 
 /** SQLite event store plus the explicit all-history maintenance operation. */
@@ -293,6 +294,7 @@ export async function openSqlitePipelineRunStore(
   }
   const database = await openSqliteDatabase(resolvedFilename, { create: initialize, readOnly });
   let legacyAttributes = false;
+  let indexedSummaries: boolean;
   try {
     if (!readOnly) assertRunStoreMigrationConfigured();
     const version = readSqliteUserVersion(database);
@@ -311,6 +313,7 @@ export async function openSqlitePipelineRunStore(
       database.exec(RUN_EVENT_STORE_SCHEMA);
       database.exec(`PRAGMA user_version = ${RUN_EVENT_STORE_VERSION}`);
     }
+    indexedSummaries = initialize || version === RUN_EVENT_STORE_VERSION;
   } catch (error) {
     database.close();
     throw error;
@@ -371,7 +374,7 @@ export async function openSqlitePipelineRunStore(
     },
     listRunSummaries: legacyAttributes
       ? undefined
-      : (pipelineId) => read(() => listSqliteRunSummaries(database, pipelineId)),
+      : (pipelineId) => read(() => listSqliteRunSummaries(database, pipelineId, indexedSummaries)),
     transcripts: {
       list(query) {
         return read(() => listSqliteAgentTranscript(database, query));

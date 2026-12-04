@@ -79,7 +79,7 @@ describe("tubeless upgrade", () => {
     expect(await runWorkbenchCli(["upgrade", "--yes", "--store", filename], io)).toBe(
       TUBELESS_WORKBENCH_EXIT_CODE.success
     );
-    expect(io.output.join("")).toContain("from schema version 1 to 4");
+    expect(io.output.join("")).toContain("from schema version 1 to 5");
     const reader = await openSqlitePipelineRunStore(filename, { readOnly: true });
     try {
       expect(await reader.listEvents()).toEqual([
@@ -97,7 +97,7 @@ describe("tubeless upgrade", () => {
     expect(await runWorkbenchCli(["upgrade", "--yes", "--store", filename], again)).toBe(
       TUBELESS_WORKBENCH_EXIT_CODE.success
     );
-    expect(again.output.join("")).toContain("already schema version 4");
+    expect(again.output.join("")).toContain("already schema version 5");
   });
 
   it("reports a missing store without rewriting anything", async () => {

@@ -19,6 +19,11 @@ function setup() {
 describe("Durable Object run store", () => {
   it("creates the schema once and stays append-only", async () => {
     const { storage, store } = setup();
+    expect(
+      storage.sql
+        .exec("SELECT value FROM tubeless_meta WHERE key = 'run_event_store_version'")
+        .toArray()
+    ).toEqual([{ value: "4" }]);
     openDurableRunStore(storage);
     storage.transactionSync(() => store.append([started("r1")]));
     expect((await store.listEvents()).map((event) => event.id)).toEqual([1]);

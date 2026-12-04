@@ -46,7 +46,10 @@ async function fixture(source: Source, events: PipelineTraceEvent[]) {
   await writer.close();
   if (source !== "sqlite") {
     const database = new DatabaseSync(filename);
-    database.exec("DROP INDEX pipeline_run_events_parent_run_id_idx");
+    database.exec(`DROP INDEX pipeline_run_events_parent_run_id_idx;
+      DROP INDEX pipeline_run_events_lifecycle_idx;
+      DROP INDEX pipeline_run_events_pipeline_run_idx;
+      PRAGMA user_version = 4;`);
     if (source === "sqlite-v3")
       database.exec(
         "ALTER TABLE pipeline_run_events DROP COLUMN iteration_json; PRAGMA user_version = 3"

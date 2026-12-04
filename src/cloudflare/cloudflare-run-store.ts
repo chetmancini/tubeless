@@ -6,7 +6,6 @@ import type {
 } from "../run-store/run-store.js";
 import {
   RUN_EVENT_INSERT_SQL,
-  RUN_EVENT_STORE_VERSION,
   RUN_EVENT_TABLE_STATEMENTS,
   RUN_EVENT_TRIGGER_STATEMENTS,
   RUN_EVENT_CLEAR_STATEMENTS,
@@ -44,6 +43,7 @@ export interface DurableRunStore extends PipelineRunEventReader {
   clearHistory(): void;
 }
 
+const RUN_EVENT_STORE_VERSION = 4;
 const CHILD_PROGRESS_PAGE_SIZE = 32;
 const CHILD_PROGRESS_EVENT_PARAMS = CHILD_PROGRESS_TRACE_NAMES.map(() => "?").join(", ");
 

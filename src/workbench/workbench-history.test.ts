@@ -215,6 +215,7 @@ describe("runHistory", () => {
       event("pipeline.started", { timestampMs: 10, pipelineId: "second", correlationId: "later" }),
       event("pipeline.started", { timestampMs: 20, pipelineId: "second" }),
       event("pipeline.completed", { durationMs: 50 }),
+      event("pipeline.completed", { durationMs: 25, pipelineId: "second" }),
       event("pipeline.completed", { payload: { status: "cancelled" } }),
       event("pipeline.log", { runId: "running", timestampMs: 11, correlationId: "" }),
     ];
