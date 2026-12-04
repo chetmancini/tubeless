@@ -74,10 +74,12 @@ export async function startPipelineRunStudio(
   let expectedAuthority: string | undefined;
   const wildcardBind = isUnspecifiedHttpHost(host);
   const trustsAuthority = (authority: string | undefined): boolean => {
-    if (hosting?.kind === "railway") return hosting.trustsAuthority(authority);
+    // Hosting modes trust only the operator-configured public authority, never the
+    // local bind address or localhost/literal-IP variants, regardless of the bind.
+    if (hosting) return hosting.trustsAuthority(authority);
     const requestAuthority = normalizeHttpAuthority(authority);
     if (!requestAuthority || !expectedAuthority) return false;
-    if (requestAuthority === expectedAuthority || hosting?.trustsAuthority(authority)) return true;
+    if (requestAuthority === expectedAuthority) return true;
     if (!wildcardBind) return false;
     const requestParts = parseHttpAuthority(requestAuthority);
     const expectedParts = parseHttpAuthority(expectedAuthority);

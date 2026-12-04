@@ -423,6 +423,27 @@ describe("authenticated Studio listener", () => {
     });
     expect(response).toBe(403);
   });
+  it("rejects local bind and localhost Hosts in gateway mode even on a wildcard bind", async () => {
+    const f = await fixture();
+    for (const host of [
+      `127.0.0.1:${f.studio.port}`,
+      `localhost:${f.studio.port}`,
+      `0.0.0.0:${f.studio.port}`,
+      `[::1]:${f.studio.port}`,
+    ]) {
+      const untrusted = await raw(
+        f.studio.port,
+        "/admin/pipelines/api/health",
+        auth,
+        "GET",
+        "",
+        host
+      );
+      expect(untrusted.status).toBe(403);
+      expect(JSON.parse(untrusted.text)).toMatchObject({ code: "untrusted_host" });
+    }
+    expect(f.listEvents).not.toHaveBeenCalled();
+  });
 });
 
 it("closes authenticated readiness with the listener", async () => {
