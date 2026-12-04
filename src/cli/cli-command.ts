@@ -1,7 +1,8 @@
 import * as path from "path";
 import { openCheckpoint } from "../node/checkpoint.js";
 import { inMemoryCheckpointStore } from "../utilities/checkpoint-store.js";
-import { compileCommandParameters, resolveParam, type ResolvedParamValue } from "./cli-parser.js";
+import { resolveParam, type ResolvedParamValue } from "./cli-param-value.js";
+import { compileCommandParameters } from "./cli-parser.js";
 import {
   CliHelpRequested,
   CliValidationError,

@@ -1,5 +1,5 @@
 import { createCommand } from "./cli-command.js";
-import { flagName } from "./cli-parser.js";
+import { flagName } from "./cli-params.js";
 import {
   inferCliParams,
   type InferredCliParams,

@@ -12,6 +12,12 @@ export type EdgeState =
 
 export type EdgeKind = "input" | "optional" | "gate";
 
+export const EDGE_KIND_LABEL: Record<EdgeKind, string> = {
+  input: "Required input",
+  optional: "Optional input",
+  gate: "Failure gate",
+};
+
 export function incomingEdges(step: GraphStep): Map<string, EdgeKind[]> {
   const edges = new Map<string, EdgeKind[]>();
   const add = (ids: readonly string[] | undefined, kind: EdgeKind) => {

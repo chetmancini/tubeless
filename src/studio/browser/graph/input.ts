@@ -11,6 +11,10 @@ export function graphKey(
   return JSON.stringify([kind, ...ids]);
 }
 
+export function nodeStatus(status: string | undefined): string {
+  return status === undefined || status === "pending" ? "planned" : status;
+}
+
 /** Declared step data plus the execution fields graph views can display when present. */
 export type GraphStep = Omit<StoredPipelineStep, "status"> &
   Partial<Pick<StoredPipelineStep, "status">>;
