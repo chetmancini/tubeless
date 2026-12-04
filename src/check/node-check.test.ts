@@ -2,8 +2,9 @@ import { cp, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NodeCheckPlan } from "../utilities/node-check/plan.js";
 import * as checkProcess from "./process.js";
-import { runNodeCheck, readNodeCheckPlan } from "./node-check.js";
+import { runNodeCheck, readNodeCheckPlan, type NodeCheckExecution } from "./node-check.js";
 import { runCheckProcess } from "./process.js";
 const roots: string[] = [];
 afterEach(async () => {
@@ -24,6 +25,23 @@ async function fixture() {
 function stubBunVersion(version: string) {
   // Keep fixture installs and checks native while controlling toolchain admission.
   return vi.spyOn(checkProcess, "readCheckToolVersion").mockResolvedValue(version);
+}
+
+/** Admit the fixture plan under any Node release when every process is mocked. */
+function runMockedCheck(
+  plan: NodeCheckPlan,
+  context: { cwd: string; log: typeof log; signal?: AbortSignal }
+): Promise<NodeCheckExecution> {
+  if (process.versions.node.split(".")[0] === plan.toolchain.node)
+    return runNodeCheck(plan, context);
+  const descriptor = Object.getOwnPropertyDescriptor(process.versions, "node")!;
+  Object.defineProperty(process.versions, "node", {
+    value: `${plan.toolchain.node}.0.0`,
+    configurable: true,
+  });
+  return runNodeCheck(plan, context).finally(() => {
+    Object.defineProperty(process.versions, "node", descriptor);
+  });
 }
 
 describe("native recipe execution", () => {
@@ -173,81 +191,72 @@ describe("native recipe execution", () => {
     },
     30000
   );
-  it.runIf(process.versions.node.startsWith("24."))(
-    "collects an interrupted test's report before classifying cancellation",
-    async () => {
-      const cwd = await fixture();
-      const reportRoot = await realpath(cwd);
-      const plan = await readNodeCheckPlan(cwd);
-      const controller = new AbortController();
-      const rawReport = await readFile(
-        new URL("../../fixtures/diagnostics/vitest-json-v5.json", import.meta.url),
-        "utf8"
-      );
-      stubBunVersion(plan.toolchain.bun);
-      vi.spyOn(checkProcess, "runCheckProcess").mockImplementation(async (argv) => {
-        if (argv.some((arg) => arg.endsWith("vitest.mjs"))) {
-          await writeFile(
-            join(cwd, ".tubeless-reports/vitest.json"),
-            rawReport.replaceAll("/fixture/", `${reportRoot}/`)
-          );
-          controller.abort();
-          return { status: "cancelled", exitCode: null, signal: null, outputComplete: false };
-        }
-        return { status: "exited", exitCode: 0, signal: null, outputComplete: true };
-      });
-      const result = await runNodeCheck(plan, {
-        cwd,
-        log,
-        signal: controller.signal,
-      });
-      expect(result.run.status).toBe("cancelled");
-      expect(result.commands.find((command) => command.id === "test")?.process.status).toBe(
-        "cancelled"
-      );
-      expect(result.reports[0].result).toMatchObject({
-        state: "available",
-        report: { completeness: "incomplete", process: { status: "cancelled" } },
-      });
-    }
-  );
-  it.runIf(process.versions.node.startsWith("24."))(
-    "rejects a newer Bun patch before installing dependencies",
-    async () => {
-      const cwd = await fixture();
-      const plan = await readNodeCheckPlan(cwd);
-      const [major, minor, patch] = plan.toolchain.bun.split(".");
-      const probe = stubBunVersion(`${major}.${minor}.${Number(patch) + 1}`);
-      const result = await runNodeCheck(plan, { cwd, log });
+  it("collects an interrupted test's report before classifying cancellation", async () => {
+    const cwd = await fixture();
+    const reportRoot = await realpath(cwd);
+    const plan = await readNodeCheckPlan(cwd);
+    const controller = new AbortController();
+    const rawReport = await readFile(
+      new URL("../../fixtures/diagnostics/vitest-json-v5.json", import.meta.url),
+      "utf8"
+    );
+    stubBunVersion(plan.toolchain.bun);
+    vi.spyOn(checkProcess, "runCheckProcess").mockImplementation(async (argv) => {
+      if (argv.some((arg) => arg.endsWith("vitest.mjs"))) {
+        await writeFile(
+          join(cwd, ".tubeless-reports/vitest.json"),
+          rawReport.replaceAll("/fixture/", `${reportRoot}/`)
+        );
+        controller.abort();
+        return { status: "cancelled", exitCode: null, signal: null, outputComplete: false };
+      }
+      return { status: "exited", exitCode: 0, signal: null, outputComplete: true };
+    });
+    const result = await runMockedCheck(plan, {
+      cwd,
+      log,
+      signal: controller.signal,
+    });
+    expect(result.run.status).toBe("cancelled");
+    expect(result.commands.find((command) => command.id === "test")?.process.status).toBe(
+      "cancelled"
+    );
+    expect(result.reports[0].result).toMatchObject({
+      state: "available",
+      report: { completeness: "incomplete", process: { status: "cancelled" } },
+    });
+  });
+  it("rejects a newer Bun patch before installing dependencies", async () => {
+    const cwd = await fixture();
+    const plan = await readNodeCheckPlan(cwd);
+    const [major, minor, patch] = plan.toolchain.bun.split(".");
+    const probe = stubBunVersion(`${major}.${minor}.${Number(patch) + 1}`);
+    const result = await runMockedCheck(plan, { cwd, log });
 
-      expect(result.run.status).toBe("failed");
-      expect(result.run.errors[0]?.message).toContain(`requires Bun ${plan.toolchain.bun}`);
-      expect(result.commands).toEqual([]);
-      expect(probe).toHaveBeenCalledExactlyOnceWith("bun", expect.anything());
-    }
-  );
-  it.runIf(process.versions.node.startsWith("24."))(
-    "preserves cancellation during the Bun version probe",
-    async () => {
-      const cwd = await fixture();
-      const controller = new AbortController();
-      const probe = vi
-        .spyOn(checkProcess, "readCheckToolVersion")
-        .mockImplementationOnce(async () => {
-          controller.abort("stop version probe");
-          return undefined;
-        });
-      const result = await runNodeCheck(await readNodeCheckPlan(cwd), {
-        cwd,
-        log,
-        signal: controller.signal,
+    expect(result.run.status).toBe("failed");
+    expect(result.run.errors[0]?.message).toContain(`requires Bun ${plan.toolchain.bun}`);
+    expect(result.commands).toEqual([]);
+    expect(probe).toHaveBeenCalledExactlyOnceWith("bun", expect.anything());
+  });
+  it("preserves cancellation during the Bun version probe", async () => {
+    const cwd = await fixture();
+    const controller = new AbortController();
+    const probe = vi
+      .spyOn(checkProcess, "readCheckToolVersion")
+      .mockImplementationOnce(async () => {
+        controller.abort("stop version probe");
+        return undefined;
       });
-      expect(result.run.status).toBe("cancelled");
-      expect(result.run.steps.find((step) => step.id === "install")?.status).toBe("cancelled");
-      expect(result.commands).toEqual([]);
-      expect(probe).toHaveBeenCalledTimes(1);
-    }
-  );
+    const result = await runMockedCheck(await readNodeCheckPlan(cwd), {
+      cwd,
+      log,
+      signal: controller.signal,
+    });
+    expect(result.run.status).toBe("cancelled");
+    expect(result.run.steps.find((step) => step.id === "install")?.status).toBe("cancelled");
+    expect(result.commands).toEqual([]);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
   it.runIf(process.versions.node.startsWith("24."))(
     "preserves failed prerequisites, skipped reports and pre-aborted cancellation",
     async () => {

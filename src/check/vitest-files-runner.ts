@@ -1,39 +1,18 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { lstat, realpath, readFile, writeFile } from "node:fs/promises";
+import { realpath, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Reporter, TestSpecification } from "vitest/node";
 import {
   digestNodeCheckFileInventory,
-  isNodeCheckFilePath,
   NODE_CHECK_FILE_LIMITS,
   normalizeNodeCheckFiles,
   type NodeCheckFileCompletion,
 } from "../utilities/node-check/files.js";
+import { fileDigest, repositoryPath, requireRegularFile } from "./file-evidence-guards.js";
 import type { VitestFileInput, VitestFileObservation } from "./vitest-files.js";
 
 const nodePools = new Set(["forks", "threads", "vmForks", "vmThreads"]);
-
-function repositoryPath(root: string, file: string): string {
-  const path = relative(root, file);
-  if (!isAbsolute(file) || !isNodeCheckFilePath(path))
-    throw new TypeError("Vitest discovered an invalid or out-of-root file path.");
-  return path;
-}
-
-async function requireRegularFile(root: string, path: string): Promise<void> {
-  const file = resolve(root, path);
-  if ((await realpath(file)) !== file || !(await lstat(file)).isFile())
-    throw new TypeError(`Vitest file must be a regular file without symlinks: ${path}.`);
-}
-
-async function fileDigest(path: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("base64url");
-}
 
 async function run(transport: string, observed: VitestFileObservation): Promise<void> {
   const root = await realpath(process.cwd());
