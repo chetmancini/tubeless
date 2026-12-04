@@ -101,7 +101,14 @@ export function createStudioApiHandler(
         const liveRunIds = (await launcher?.liveRunIds?.()) ?? [];
         const etag = `"${await sha256Hex(new TextEncoder().encode(JSON.stringify([instanceId, snapshot.revision, url.search, liveRunIds])))}"`;
         if (request.headers.get("if-none-match") === etag) {
-          return new Response(null, { status: 304, headers: { etag } });
+          return new Response(null, {
+            status: 304,
+            headers: {
+              "cache-control": "no-store",
+              etag,
+              "x-content-type-options": "nosniff",
+            },
+          });
         }
         return jsonResponse({ ...snapshot, liveRunIds }, 200, { etag });
       }

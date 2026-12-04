@@ -1059,6 +1059,8 @@ describe("local pipeline run studio", () => {
       headers: { "if-none-match": initial.headers.get("etag")! },
     });
     expect(unchanged.status).toBe(304);
+    expect(unchanged.headers.get("cache-control")).toBe("no-store");
+    expect(unchanged.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await unchanged.text()).toBe("");
     const replacement = await startPipelineRunStudio({ port: 0, store: memoryStore(stored) });
     servers.push(replacement);
