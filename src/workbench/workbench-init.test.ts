@@ -20,6 +20,7 @@ import {
   supportsCloudflareNode,
 } from "./workbench-init-cloudflare.js";
 import { projectScaffold } from "./workbench-init-project.js";
+import { RAILWAY_BUN_VERSION, RAILWAY_IAC_VERSION, railwayScaffold } from "./railway/scaffold.js";
 import { execFileAsync } from "./workbench.test-support.js";
 
 const roots: string[] = [];
@@ -267,6 +268,25 @@ describe("tubeless init", () => {
     };
     for (const [name, version] of Object.entries(CLOUDFLARE_DEV_DEPENDENCIES))
       expect({ name, version }).toEqual({ name, version: devDependencies[name] });
+  });
+
+  it("pins the Railway scaffold to the toolchain this repository tests", () => {
+    const { devDependencies, engines, packageManager } = JSON.parse(
+      readFileSync("package.json", "utf8")
+    ) as {
+      devDependencies: Record<string, string>;
+      engines: Record<string, string>;
+      packageManager: string;
+    };
+    expect(RAILWAY_IAC_VERSION).toBe(devDependencies.railway);
+    expect(RAILWAY_BUN_VERSION).toBe(engines.bun.replace(/^>=/, ""));
+    expect(packageManager).toBe(`bun@${RAILWAY_BUN_VERSION}`);
+
+    const dockerfile = railwayScaffold
+      .files({ cwd: "/app", projectFile: "/app/tubeless.project.mjs", projectExport: "default" })
+      .find((file) => file.path === "railway/Dockerfile");
+    expect(dockerfile?.contents ?? "").toContain(`FROM oven/bun:${RAILWAY_BUN_VERSION}`);
+    expect(railwayScaffold.nextSteps.join("\n")).toContain(`railway@${RAILWAY_IAC_VERSION}`);
   });
 
   it("checks the Node versions supported by the pinned cf release", () => {

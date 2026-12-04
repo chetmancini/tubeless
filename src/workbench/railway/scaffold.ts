@@ -4,6 +4,14 @@ import type { DeployTargetScaffold } from "../workbench-init.js";
 
 const dockerfile = "railway/Dockerfile";
 
+/**
+ * Exact tooling the scaffold is verified against; a test keeps both equal to
+ * this repository's devDependencies and its pinned Bun. The Dockerfile runs the
+ * supported Bun floor, which the runtime lanes in CI exercise.
+ */
+export const RAILWAY_IAC_VERSION = "3.20.3";
+export const RAILWAY_BUN_VERSION = "1.3.14";
+
 export const railwayScaffold: DeployTargetScaffold = {
   ...RAILWAY_TARGET,
   loadsProject: true,
@@ -23,7 +31,7 @@ export const railwayScaffold: DeployTargetScaffold = {
     return [
       {
         path: dockerfile,
-        contents: `FROM oven/bun:1.4.5
+        contents: `FROM oven/bun:${RAILWAY_BUN_VERSION}
 WORKDIR /app
 COPY . .
 RUN bun install --frozen-lockfile --production
@@ -72,7 +80,7 @@ export default defineRailway(() => {
     ];
   },
   nextSteps: [
-    "Install the Railway IaC SDK with bun add -d --exact railway@3.17.0.",
+    `Install the Railway IaC SDK with bun add -d --exact railway@${RAILWAY_IAC_VERSION}.`,
     "Use the setup guide to create an empty Railway project, provision Studio, and deploy.",
     "Guide: https://tubeless.io/docs/deploy-railway",
   ],
