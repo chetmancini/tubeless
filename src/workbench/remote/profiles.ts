@@ -63,8 +63,12 @@ export async function readRemote(directory: string, name: string): Promise<Remot
       raw.provider === "cloudflare" &&
       (raw.access === "service" || raw.access === "user") &&
       (raw.projectId === undefined || typeof raw.projectId === "string")
-    )
-      return { provider: raw.provider, host, projectId: raw.projectId, access: raw.access };
+    ) {
+      const projectId = raw.projectId;
+      return projectId === undefined
+        ? { provider: raw.provider, host, access: raw.access }
+        : { provider: raw.provider, host, projectId, access: raw.access };
+    }
     if (raw.provider === "railway") return { provider: raw.provider, host };
   }
   throw new Error(`Invalid remote configuration in ${file}.`);
