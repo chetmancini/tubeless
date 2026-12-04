@@ -1,4 +1,5 @@
 import type { StoredPipelineRun, StoredPipelineDefinition } from "./run-store.js";
+import { sortIfUnordered } from "../utilities/collections.js";
 
 interface RunHistoryItem {
   readonly runId: string;
@@ -141,9 +142,13 @@ export function summarizeDefinition(definition: StoredPipelineDefinition): Store
 
 const EMPTY_RUNS: readonly never[] = [];
 
+function newestFirst(left: RunHistoryItem, right: RunHistoryItem): number {
+  return right.startedAtMs - left.startedAtMs;
+}
+
 export interface RunHistoryIndex<T extends RunHistoryItem> {
   readonly roots: readonly T[];
-  /** Refresh unchanged topology; return affected summary IDs, or undefined to rebuild. */
+  /** Refresh existing and added runs; return affected summary IDs, or undefined to rebuild. */
   update(runs: readonly T[]): ReadonlySet<string> | undefined;
   ancestorsOf(runId: string | null | undefined): T[];
   /** The resolved immediate parent, without walking the ancestor chain. */
@@ -157,7 +162,7 @@ export interface RunHistoryIndex<T extends RunHistoryItem> {
   subtreeEventCount(runId: string): number;
 }
 
-/** Derived run hierarchy; updates reuse topology until membership, parents or ordering change. */
+/** Derived run hierarchy; updates reuse topology for existing runs and link new runs. */
 export function createRunHistoryIndex<T extends RunHistoryItem>(
   runs: readonly T[]
 ): RunHistoryIndex<T> {
@@ -199,10 +204,11 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     else childrenByParentId.set(parentRunId, [run]);
   }
   const childIndexById = new Map<string, number>();
-  for (const siblings of childrenByParentId.values()) {
-    siblings.sort((left, right) => right.startedAtMs - left.startedAtMs);
+  function indexSiblings(siblings: T[]): void {
+    sortIfUnordered(siblings, newestFirst);
     siblings.forEach((child, index) => childIndexById.set(child.runId, index));
   }
+  for (const siblings of childrenByParentId.values()) indexSiblings(siblings);
 
   const roots: T[] = [];
   const rootIds = new Map<string, number>();
@@ -317,55 +323,116 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     return matched;
   }
 
+  function refreshLists(nextRuns: readonly T[], added: ReadonlyMap<string, T>): void {
+    const newSiblings = new Map<string, T[]>();
+    let addedRoots = false;
+    for (const run of added.values()) {
+      const parentId = run.parentRunId;
+      if (parentId) newSiblings.set(parentId, []);
+      if (!parentId || !runsById.has(parentId)) addedRoots = true;
+    }
+    if (addedRoots) roots.length = 0;
+    // The source already supplies newest-first order, including ties, in Studio.
+    for (const run of nextRuns) {
+      const parentId = parentIdByRunId.get(run.runId);
+      if (parentId) newSiblings.get(parentId)?.push(run);
+      if (addedRoots && (!parentId || !runsById.has(parentId))) {
+        rootIds.set(run.runId, roots.length);
+        roots.push(run);
+      }
+    }
+    for (const [parentId, siblings] of newSiblings) {
+      indexSiblings(siblings);
+      childrenByParentId.set(parentId, siblings);
+    }
+  }
+
+  function update(nextRuns: readonly T[]): ReadonlySet<string> | undefined {
+    const affected = new Set<string>();
+    if (nextRuns === currentRuns) return affected;
+    if (nextRuns.length < currentRuns.length || runsById.size !== currentRuns.length)
+      return undefined;
+
+    const changed: T[] = [];
+    const added = new Map<string, T>();
+    let position = 0;
+    for (const next of nextRuns) {
+      const previous = currentRuns[position];
+      if (next.runId === previous?.runId) {
+        position += 1;
+        if (next === previous) continue;
+        if (next.parentRunId !== previous.parentRunId || next.startedAtMs !== previous.startedAtMs)
+          return undefined;
+        changed.push(next);
+      } else {
+        // An arriving parent of an existing orphan changes that orphan's entire subtree.
+        if (runsById.has(next.runId) || added.has(next.runId) || childrenByParentId.has(next.runId))
+          return undefined;
+        added.set(next.runId, next);
+      }
+    }
+    if (position !== currentRuns.length) return undefined;
+
+    // Bound ancestor walks before mutating. This also rejects cycles among new runs.
+    let remainingWork = nextRuns.length * 2;
+    function canWalk(runId: string): boolean {
+      let id: string | undefined = runId;
+      while (id && (runsById.has(id) || added.has(id))) {
+        if (--remainingWork < 0) return false;
+        id = added.get(id)?.parentRunId ?? parentIdByRunId.get(id);
+      }
+      return true;
+    }
+    for (const run of changed) {
+      remainingWork -= childrenOf(run.runId).length;
+      if (!canWalk(run.runId)) return undefined;
+    }
+    for (const id of added.keys()) if (!canWalk(id)) return undefined;
+
+    function applyDelta(next: T, previous?: T): void {
+      const eventDelta = next.eventCount - (previous?.eventCount ?? 0);
+      const runningDelta =
+        Number(next.status === "running") - Number(previous?.status === "running");
+      let id: string | undefined = next.runId;
+      let rootId = next.runId;
+      while (id && runsById.has(id)) {
+        affected.add(id);
+        subtreeEventsById.set(id, (subtreeEventsById.get(id) ?? 0) + eventDelta);
+        subtreeRunningById.set(id, (subtreeRunningById.get(id) ?? 0) + runningDelta);
+        if (!previous && id !== next.runId)
+          descendantCountById.set(id, (descendantCountById.get(id) ?? 0) + 1);
+        rootId = id;
+        id = parentIdByRunId.get(id);
+      }
+      if (!previous) rootIdByRunId.set(next.runId, rootId);
+    }
+
+    for (const next of changed) {
+      const previous = runsById.get(next.runId)!;
+      runsById.set(next.runId, next);
+      const rootIndex = rootIds.get(next.runId);
+      if (rootIndex !== undefined) roots[rootIndex] = next;
+      const parentId = parentIdByRunId.get(next.runId);
+      if (parentId) childrenByParentId.get(parentId)![childIndexById.get(next.runId)!] = next;
+      applyDelta(next, previous);
+      // A parent's steps and agent metadata determine its direct children's origins.
+      for (const child of childrenOf(next.runId)) affected.add(child.runId);
+    }
+    if (added.size) {
+      for (const run of added.values()) {
+        runsById.set(run.runId, run);
+        parentIdByRunId.set(run.runId, run.parentRunId);
+      }
+      for (const run of added.values()) applyDelta(run);
+      refreshLists(nextRuns, added);
+    }
+    currentRuns = nextRuns;
+    return affected;
+  }
+
   return {
     roots,
-    update(nextRuns) {
-      if (nextRuns.length !== currentRuns.length || runsById.size !== currentRuns.length)
-        return undefined;
-      const changed: T[] = [];
-      let remainingWork = currentRuns.length;
-      for (let index = 0; index < nextRuns.length; index++) {
-        const next = nextRuns[index];
-        const previous = currentRuns[index];
-        if (next === previous) continue;
-        if (
-          next.runId !== previous.runId ||
-          next.parentRunId !== previous.parentRunId ||
-          next.startedAtMs !== previous.startedAtMs
-        )
-          return undefined;
-        remainingWork -= childrenOf(next.runId).length;
-        let id: string | undefined = next.runId;
-        while (id && runsById.has(id)) {
-          if (--remainingWork < 0) return undefined;
-          id = parentIdByRunId.get(id);
-        }
-        changed.push(next);
-      }
-      const affected = new Set<string>();
-      for (const next of changed) {
-        const previous = runsById.get(next.runId)!;
-        const eventDelta = next.eventCount - previous.eventCount;
-        const runningDelta =
-          Number(next.status === "running") - Number(previous.status === "running");
-        runsById.set(next.runId, next);
-        const rootIndex = rootIds.get(next.runId);
-        if (rootIndex !== undefined) roots[rootIndex] = next;
-        const parentId = parentIdByRunId.get(next.runId);
-        if (parentId) childrenByParentId.get(parentId)![childIndexById.get(next.runId)!] = next;
-        let id: string | undefined = next.runId;
-        while (id && runsById.has(id)) {
-          affected.add(id);
-          subtreeEventsById.set(id, subtreeEventsById.get(id)! + eventDelta);
-          subtreeRunningById.set(id, subtreeRunningById.get(id)! + runningDelta);
-          id = parentIdByRunId.get(id);
-        }
-        // A parent's steps and agent metadata determine its direct children's origins.
-        for (const child of childrenOf(next.runId)) affected.add(child.runId);
-      }
-      currentRuns = nextRuns;
-      return affected;
-    },
+    update,
     ancestorsOf,
     childrenOf,
     parentOf,

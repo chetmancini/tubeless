@@ -81,6 +81,10 @@ export class RunProjection {
     return this.#definitionIdentity?.definitionId;
   }
 
+  get startedAtMs(): number {
+    return this.#startedAtMs;
+  }
+
   append(event: StoredPipelineEvent): void {
     this.#cachedSnapshot = undefined;
     this.#agent.append(event);

@@ -107,7 +107,53 @@ it("matches fresh history for filtered pages, nested activity, origins and defin
   );
 });
 
-it("leaves the old history intact when membership, parent links or start times change", () => {
+it("adds new roots and nested runs while reusing unrelated summaries", () => {
+  const quiet = run("quiet");
+  const root = run("root");
+  const sibling = run("sibling", { parentRunId: root.runId, pipelineId: "worker", startedAtMs: 2 });
+  const history = new StudioHistory(snapshot([sibling, quiet, root]));
+  const before = history.workspace(0, "task");
+  const quietBefore = history.workspace(0, "", 0, quiet.runId).selectedRun;
+
+  const child = run("child", { parentRunId: root.runId, pipelineId: "worker", startedAtMs: 2 });
+  const leaf = run("leaf", {
+    parentRunId: child.runId,
+    pipelineId: "worker",
+    startedAtMs: 3,
+    correlationId: "task",
+    status: "running",
+  });
+  const newRoot = run("new-root", { startedAtMs: 2 });
+  const updatedRoot = { ...root, eventCount: 2 };
+  const source = snapshot([leaf, child, sibling, newRoot, quiet, updatedRoot]);
+  expect(history.update(source)).toBe(true);
+  const fresh = new StudioHistory(source);
+  expect(history.workspace(1, "task")).toEqual(fresh.workspace(1, "task"));
+  expect(history.workspace(1, "", 0, child.runId, "worker")).toEqual(
+    fresh.workspace(1, "", 0, child.runId, "worker")
+  );
+  expect(history.workspace(1, "", 0, quiet.runId).selectedRun).toBe(quietBefore);
+  expect(history.detail(updatedRoot)).toEqual(fresh.detail(updatedRoot));
+  expect(history.detail(updatedRoot).children.map(({ runId }) => runId)).toEqual([
+    "child",
+    "sibling",
+  ]);
+  expect(history.detail(leaf).ancestors.map(({ runId }) => runId)).toEqual(["root", "child"]);
+  expect(history.workspace(1)).toMatchObject({
+    activeRootRuns: [{ runId: "root", descendantCount: 3, subtreeEventCount: 5 }],
+    eventCount: 7,
+    rootRunCount: 3,
+  });
+  expect(before.runs).toEqual([]);
+
+  const next = snapshot(
+    source.runs.map((run) => (run === leaf ? { ...leaf, status: "completed", eventCount: 2 } : run))
+  );
+  expect(history.update(next)).toBe(true);
+  expect(history.workspace(2)).toEqual(new StudioHistory(next).workspace(2));
+});
+
+it("leaves the old history intact when an orphan gains a parent, a run moves, or its start changes", () => {
   const root = run("root");
   const child = run("child", { parentRunId: "missing" });
   const source = snapshot([root, child]);

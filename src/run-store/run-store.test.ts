@@ -588,6 +588,68 @@ describe("incremental pipeline run projector", () => {
     expect(secondRunTwo?.steps).not.toEqual(firstRunTwo?.steps);
   });
 
+  it("reuses definition data across activity and replaces it when the observed plan changes", () => {
+    const { step } = createSteps();
+    const definition = definePipeline({
+      id: "import",
+      steps: [step("load", { run: () => 1 })],
+    }).definition;
+    const projector = createPipelineRunProjector();
+    projector.append([
+      event(1, "pipeline.started", {
+        payload: { definitionIdentity: definition.identity, definitionSnapshot: definition },
+      }),
+      event(2, "step.planned", { stepId: "load" }),
+      event(3, "pipeline.started", { pipelineId: "other", runId: "other-run" }),
+    ]);
+    const first = projector.snapshot(1).definitions.find((entry) => entry.pipelineId === "import")!;
+    const current = () => projector.snapshot(1).definitions;
+    projector.append([event(4, "pipeline.log", { pipelineId: "other", runId: "other-run" })]);
+    expect(current()[1]).toBe(first);
+
+    projector.append([event(5, "pipeline.completed")]);
+    const completed = current()[0];
+    expect(completed).toMatchObject({ activeRuns: 0, lastSeenAtMs: 105, runCount: 1 });
+    expect(completed.snapshot).toBe(first.snapshot);
+    expect(completed.steps).toBe(first.steps);
+    expect(completed.targetIds).toBe(first.targetIds);
+    expect(first).toMatchObject({ activeRuns: 1, lastSeenAtMs: 102 });
+
+    projector.append([event(6, "step.planned", { stepId: "write" })]);
+    expect(current()[0].steps.map(({ id }) => id)).toEqual(["load", "write"]);
+    expect(completed.steps.map(({ id }) => id)).toEqual(["load"]);
+  });
+
+  it("merges new and retimed runs in stable start-time order", () => {
+    const projector = createPipelineRunProjector();
+    const first = [
+      event(1, "pipeline.log", { runId: "late-start", timestampMs: 1 }),
+      event(2, "pipeline.started", { runId: "tied", timestampMs: 5 }),
+      event(3, "pipeline.started", { runId: "newest", timestampMs: 9 }),
+    ];
+    projector.append(first);
+    const before = projector.snapshot(0);
+    expect(before.runs.map((run) => run.runId)).toEqual(["newest", "tied", "late-start"]);
+
+    const added = [
+      event(4, "pipeline.started", { runId: "late-start", timestampMs: 5 }),
+      event(5, "pipeline.started", { runId: "new-tie", timestampMs: 5 }),
+      event(6, "pipeline.started", { runId: "middle", timestampMs: 7 }),
+    ];
+    projector.append(added);
+    const after = projector.snapshot(0);
+    expect(after.runs.map((run) => run.runId)).toEqual([
+      "newest",
+      "middle",
+      "late-start",
+      "tied",
+      "new-tie",
+    ]);
+    expect(after).toEqual(projectPipelineRunStore([...first, ...added], 0));
+    expect(after.runs[0]).toBe(before.runs[0]);
+    expect(before.runs[2].startedAtMs).toBe(1);
+  });
+
   it("does not re-fold historical events on a no-new-events snapshot", () => {
     const events: StoredPipelineEvent[] = [];
     let id = 1;

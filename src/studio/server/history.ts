@@ -9,6 +9,7 @@ import {
   summarizeRun,
   type StoredRunSummary,
 } from "../../run-store/run-history.js";
+import { sortIfUnordered } from "../../utilities/collections.js";
 import { pageDirectChildren } from "./children.js";
 import {
   STUDIO_ACTIVITY_LIVE_LIMIT,
@@ -24,7 +25,7 @@ import type {
   StudioDefinitionRuns,
 } from "../shared/schema.js";
 
-/** Queries projected history, reusing summaries and topology across event-only updates. */
+/** Queries projected history, reusing summaries and topology as runs arrive and change. */
 export class StudioHistory {
   readonly #index;
   readonly #summaries;
@@ -39,9 +40,9 @@ export class StudioHistory {
     this.#summaries = new Map(
       source.runs.map((run) => [run.runId, summarizeRun(run, this.#index)])
     );
-    this.#roots = this.#index.roots.map((run) => this.#summaries.get(run.runId)!).sort(activeFirst);
+    this.#roots = activeFirst(this.#index.roots.map((run) => this.#summaries.get(run.runId)!));
     this.#definitions = source.definitions.map(summarizeDefinition);
-    this.#pipelines = summarizePipelines(this.#summaries.values());
+    this.#pipelines = summarizePipelines(this.#orderedSummaries(source));
     this.#eventCount = source.runs.reduce((sum, run) => sum + run.eventCount, 0);
   }
 
@@ -54,24 +55,30 @@ export class StudioHistory {
     let pipelinesChanged = false;
     for (const id of affected) {
       const run = this.#index.runById(id)!;
-      const previous = this.#summaries.get(id)!;
-      this.#eventCount += run.eventCount - previous.eventCount;
+      const previous = this.#summaries.get(id);
+      this.#eventCount += run.eventCount - (previous?.eventCount ?? 0);
       const summary = summarizeRun(run, this.#index);
       this.#summaries.set(id, summary);
       rootsChanged ||= summary.rootRunId === id;
       pipelinesChanged ||=
-        previous.status !== summary.status || previous.pipelineId !== summary.pipelineId;
+        !previous ||
+        previous.status !== summary.status ||
+        previous.pipelineId !== summary.pipelineId;
     }
     if (rootsChanged) {
-      this.#roots = this.#index.roots
-        .map((run) => this.#summaries.get(run.runId)!)
-        .sort(activeFirst);
+      this.#roots = activeFirst(this.#index.roots.map((run) => this.#summaries.get(run.runId)!));
     }
-    if (pipelinesChanged) this.#pipelines = summarizePipelines(this.#summaries.values());
-    this.#definitions = source.definitions.map(summarizeDefinition);
-    this.#search = undefined;
+    if (pipelinesChanged) this.#pipelines = summarizePipelines(this.#orderedSummaries(source));
+    if (source.definitions !== this.source.definitions)
+      this.#definitions = source.definitions.map(summarizeDefinition);
+    if (affected.size) this.#search = undefined;
     this.source = source;
     return true;
+  }
+
+  *#orderedSummaries(source: PipelineRunStoreSnapshot): Iterable<StoredRunSummary> {
+    // Keep snapshot order on ties even when an insertion preceded an existing run.
+    for (const run of source.runs) yield this.#summaries.get(run.runId)!;
   }
 
   #directChildren(runId: string): StoredRunSummary[] {
@@ -96,7 +103,7 @@ export class StudioHistory {
           query,
           pipelineId,
           roots: pipelineId
-            ? pipelineRuns(this.#summaries.values(), pipelineId, query)
+            ? pipelineRuns(this.#orderedSummaries(this.source), pipelineId, query)
             : matchingRoots(roots, this.#index.matchingRootIds(query)),
         };
       }
@@ -209,8 +216,14 @@ const matchingRoots = (roots: readonly StoredRunSummary[], matches: ReadonlySet<
 const newestFirst = (left: StoredRunSummary, right: StoredRunSummary) =>
   right.startedAtMs - left.startedAtMs;
 
-const activeFirst = (left: StoredRunSummary, right: StoredRunSummary) =>
-  Number(right.subtreeIsRunning) - Number(left.subtreeIsRunning) || newestFirst(left, right);
+function activeFirst(runs: StoredRunSummary[]): StoredRunSummary[] {
+  const active: StoredRunSummary[] = [];
+  const inactive: StoredRunSummary[] = [];
+  for (const run of sortIfUnordered(runs, newestFirst)) {
+    (run.subtreeIsRunning ? active : inactive).push(run);
+  }
+  return active.concat(inactive);
+}
 
 function pipelineRuns(
   summaries: Iterable<StoredRunSummary>,
@@ -218,15 +231,15 @@ function pipelineRuns(
   query: string
 ): StoredRunSummary[] {
   const needle = query.toLowerCase();
-  return [...summaries]
-    .filter(
+  return activeFirst(
+    [...summaries].filter(
       (run) =>
         run.pipelineId === pipelineId &&
         (!needle ||
           run.runId.toLowerCase().includes(needle) ||
           Boolean(run.correlationId?.toLowerCase().includes(needle)))
     )
-    .sort(activeFirst);
+  );
 }
 
 /** Per-pipeline activity for the navigation rail, most recently active first. */
@@ -240,32 +253,33 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
     (run.rootRunId === run.runId ? entry.topLevel : entry.nested).push(run);
     byPipeline.set(run.pipelineId, entry);
   }
-  return [...byPipeline]
-    .map(([pipelineId, { topLevel, nested }]) => {
-      const all = [...topLevel, ...nested];
-      // A loop rather than Math.max(...): spreading every run can exceed the call stack.
-      const latest = all.reduce((newest, run) =>
-        run.startedAtMs > newest.startedAtMs ? run : newest
-      );
-      const runs = (topLevel.length ? topLevel : nested).sort(newestFirst);
-      const latestFinished = runs.find((run) => run.status !== "running");
-      const recent = runs
-        .slice(0, STUDIO_PIPELINE_RECENT_RUNS)
-        .map(({ runId, status }) => ({ runId, status }));
-      return {
-        pipelineId,
-        topLevelRunCount: topLevel.length,
-        nestedRunCount: nested.length,
-        runningCount: all.filter((run) => run.status === "running").length,
-        latestStartedAtMs: latest.startedAtMs,
-        latestStatus: latest.status,
-        latestFinished: latestFinished && {
-          runId: latestFinished.runId,
-          status: latestFinished.status,
-        },
-        recent,
-      };
-    })
-    .sort((left, right) => right.latestStartedAtMs - left.latestStartedAtMs)
-    .slice(0, STUDIO_PIPELINE_LIMIT);
+  const pipelines = [...byPipeline].map(([pipelineId, { topLevel, nested }]) => {
+    const all = [...topLevel, ...nested];
+    // A loop rather than Math.max(...): spreading every run can exceed the call stack.
+    const latest = all.reduce((newest, run) =>
+      run.startedAtMs > newest.startedAtMs ? run : newest
+    );
+    const runs = sortIfUnordered(topLevel.length ? topLevel : nested, newestFirst);
+    const latestFinished = runs.find((run) => run.status !== "running");
+    const recent = runs
+      .slice(0, STUDIO_PIPELINE_RECENT_RUNS)
+      .map(({ runId, status }) => ({ runId, status }));
+    return {
+      pipelineId,
+      topLevelRunCount: topLevel.length,
+      nestedRunCount: nested.length,
+      runningCount: all.filter((run) => run.status === "running").length,
+      latestStartedAtMs: latest.startedAtMs,
+      latestStatus: latest.status,
+      latestFinished: latestFinished && {
+        runId: latestFinished.runId,
+        status: latestFinished.status,
+      },
+      recent,
+    };
+  });
+  return sortIfUnordered(
+    pipelines,
+    (left, right) => right.latestStartedAtMs - left.latestStartedAtMs
+  ).slice(0, STUDIO_PIPELINE_LIMIT);
 }

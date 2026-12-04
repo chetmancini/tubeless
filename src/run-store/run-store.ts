@@ -203,6 +203,17 @@ export interface PipelineRunProjector {
   snapshot(now?: number): PipelineRunStoreSnapshot;
 }
 
+interface RunOrderEntry {
+  projection: RunProjection;
+  sequence: number;
+}
+
+function compareRunOrder(left: RunOrderEntry, right: RunOrderEntry): number {
+  return (
+    right.projection.startedAtMs - left.projection.startedAtMs || left.sequence - right.sequence
+  );
+}
+
 /**
  * Incrementally fold accepted store events into the current run-history snapshot.
  * `{ retainLogs: false }` keeps `logCount` without retaining or cloning log bodies.
@@ -212,43 +223,83 @@ export function createPipelineRunProjector(
   options: { readonly retainLogs?: boolean; readonly retainArtifacts?: boolean } = {}
 ): PipelineRunProjector {
   const pipelines = new Map<string, DefinitionProjection>();
-  const runs = new Map<string, RunProjection>();
+  const runs = new Map<string, RunOrderEntry>();
+  const movedRuns = new Set<RunOrderEntry>();
+  let orderedRuns: RunOrderEntry[] = [];
   let cached: PipelineRunStoreSnapshot | undefined;
   let lastAcceptedId: number | undefined;
 
   function applyEvent(event: StoredPipelineEvent): void {
-    const run = runs.get(event.runId);
-    if (run) run.append(event);
-    else runs.set(event.runId, new RunProjection(event, options));
+    let entry = runs.get(event.runId);
+    if (entry) {
+      const startedAtMs = entry.projection.startedAtMs;
+      entry.projection.append(event);
+      if (startedAtMs !== entry.projection.startedAtMs) movedRuns.add(entry);
+    } else {
+      entry = { projection: new RunProjection(event, options), sequence: runs.size };
+      runs.set(event.runId, entry);
+      movedRuns.add(entry);
+    }
 
-    const key = definitionKey(event.pipelineId, runs.get(event.runId)!.definitionId);
+    const key = definitionKey(event.pipelineId, entry.projection.definitionId);
     const pipeline = pipelines.get(key);
     if (pipeline) pipeline.append(event);
     else pipelines.set(key, new DefinitionProjection(event));
   }
 
+  function refreshRunOrder(): void {
+    if (movedRuns.size === 0) return;
+    // Merge the new or retimed runs into the prior order, preserving first-seen order on ties.
+    const moved = [...movedRuns].sort(compareRunOrder);
+    const merged: RunOrderEntry[] = [];
+    let index = 0;
+    for (const entry of orderedRuns) {
+      if (movedRuns.has(entry)) continue;
+      while (index < moved.length && compareRunOrder(moved[index], entry) < 0) {
+        merged.push(moved[index++]);
+      }
+      merged.push(entry);
+    }
+    while (index < moved.length) merged.push(moved[index++]);
+    orderedRuns = merged;
+    movedRuns.clear();
+  }
+
   function materialize(generatedAtMs: number): PipelineRunStoreSnapshot {
-    const projectedRuns = [...runs.values()]
-      .map((run) => run.snapshot())
-      .sort((left, right) => right.startedAtMs - left.startedAtMs);
-    const runsByPipeline = new Map<string, StoredPipelineRun[]>();
+    refreshRunOrder();
+    const projectedRuns = orderedRuns.map(({ projection }) => projection.snapshot());
+    const runsByPipeline = new Map<
+      string,
+      { latestRun: StoredPipelineRun; activeRuns: number; runCount: number }
+    >();
+    let activeRunCount = 0;
+    let completedRunCount = 0;
+    let failedRunCount = 0;
     for (const run of projectedRuns) {
       const key = definitionKey(run.pipelineId, run.definitionIdentity?.definitionId);
-      const pipelineRuns = runsByPipeline.get(key) ?? [];
-      pipelineRuns.push(run);
-      runsByPipeline.set(key, pipelineRuns);
+      let pipeline = runsByPipeline.get(key);
+      if (!pipeline) {
+        pipeline = { latestRun: run, activeRuns: 0, runCount: 0 };
+        runsByPipeline.set(key, pipeline);
+      }
+      pipeline.runCount += 1;
+      if (run.status === "running") {
+        pipeline.activeRuns += 1;
+        activeRunCount += 1;
+      } else if (run.status === "completed") completedRunCount += 1;
+      else if (run.status === "failed") failedRunCount += 1;
     }
     const definitions = [...runsByPipeline.entries()]
-      .map(([key, pipelineRuns]): StoredPipelineDefinition =>
-        pipelines.get(key)!.snapshot(pipelineRuns)
+      .map(([key, { latestRun, activeRuns, runCount }]) =>
+        pipelines.get(key)!.snapshot(latestRun, runCount, activeRuns)
       )
       .sort((left, right) => right.lastSeenAtMs - left.lastSeenAtMs);
 
     return {
-      activeRunCount: projectedRuns.filter(({ status }) => status === "running").length,
-      completedRunCount: projectedRuns.filter(({ status }) => status === "completed").length,
+      activeRunCount,
+      completedRunCount,
       definitions,
-      failedRunCount: projectedRuns.filter(({ status }) => status === "failed").length,
+      failedRunCount,
       generatedAtMs,
       lastEventId: lastAcceptedId ?? 0,
       runs: projectedRuns,
@@ -273,6 +324,8 @@ export function createPipelineRunProjector(
       lastAcceptedId = undefined;
       pipelines.clear();
       runs.clear();
+      movedRuns.clear();
+      orderedRuns = [];
     },
     snapshot(now) {
       if (!cached) {
