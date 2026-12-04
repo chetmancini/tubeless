@@ -148,6 +148,12 @@ describe("remoteNames", () => {
       await writeFile(join(root, file), "{}");
     expect(await remoteNames(root)).toEqual(["a", "b"]);
   });
+
+  it("reports a directory it cannot read instead of treating it as empty", async () => {
+    const path = join(await tempDirectory(), "remotes");
+    await writeFile(path, "");
+    await expect(remoteNames(path)).rejects.toMatchObject({ code: "ENOTDIR" });
+  });
 });
 
 describe("saveRemote", () => {
@@ -223,6 +229,15 @@ describe("saveRemote", () => {
 });
 
 describe("selectRemote", () => {
+  it("selects the only saved remote without a name", async () => {
+    const root = await tempDirectory();
+    await saveRemote(root, "jobs", { provider: "railway", host: "https://railway.test" });
+    expect(await selectRemote(root)).toEqual({
+      provider: "railway",
+      host: "https://railway.test",
+    });
+  });
+
   it("selects a named remote", async () => {
     const root = await tempDirectory();
     await saveRemote(root, "jobs", { provider: "railway", host: "https://railway.test" });

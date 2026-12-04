@@ -221,6 +221,27 @@ it.each([
   );
 });
 
+it("rejects a JSON execution API body that is not an object", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json([1]));
+  await expect(connectCloudflare("http://localhost:8787", context({ fetch }))).rejects.toThrow(
+    "Could not verify the Tubeless execution API at http://localhost:8787 (HTTP 200)."
+  );
+});
+
+it("infers a service token when credentials are configured", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ projectId: "jobs", deploymentId: "release-1" }));
+  const connected = await connectCloudflare(
+    "https://jobs.test",
+    context({
+      fetch,
+      env: { CF_ACCESS_CLIENT_ID: "client", CF_ACCESS_CLIENT_SECRET: "secret" },
+    })
+  );
+  expect(connected.destination.access).toBe("service");
+});
+
 it("cancels a non-JSON execution API body", async () => {
   let cancelled = false;
   const body = new ReadableStream<Uint8Array>({

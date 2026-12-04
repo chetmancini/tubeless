@@ -332,6 +332,53 @@ it("requires project scaffolding to succeed", async () => {
   );
 });
 
+it("rejects a Worker list entry without an ID", async () => {
+  const { context } = await fixture({ fake: { workers: [{ name: "jobs" }] } });
+  await expect(createCloudflareRemote(context)).rejects.toThrow(
+    "Cloudflare returned a Worker without an ID."
+  );
+});
+
+it("creates the Access application for a deployed Worker without one", async () => {
+  const { context, execute, cwd } = await fixture({
+    saved: { ...settings, audience: "stale-audience" },
+    config: true,
+    email: "user@example.test",
+    yes: true,
+    fake: { workers: [worker], applications: [] },
+  });
+  await expect(createCloudflareRemote(context)).resolves.toMatchObject({
+    displayName: "jobs",
+    studio: "https://jobs.test",
+  });
+  const create = vi
+    .mocked(execute)
+    .mock.calls.map(([call]) => call)
+    .find((call) => call.args.includes("create"));
+  const body = JSON.parse(create?.args[create.args.indexOf("--body") + 1] ?? "{}");
+  expect(body).toMatchObject({
+    name: "Tubeless jobs",
+    destinations: [{ type: "worker", worker_id: "worker-id" }],
+    policies: [{ include: [{ email: { email: "user@example.test" } }] }],
+  });
+  expect(JSON.parse(await readFile(join(cwd, CLOUDFLARE_REMOTE_SETTINGS), "utf8"))).toEqual(
+    settings
+  );
+});
+
+it("leaves an unchanged settings file untouched", async () => {
+  const { context, cwd } = await fixture({
+    saved: settings,
+    config: true,
+    yes: true,
+    fake: { workers: [worker], applications: [application] },
+  });
+  const path = join(cwd, CLOUDFLARE_REMOTE_SETTINGS);
+  const before = await readFile(path, "utf8");
+  await expect(createCloudflareRemote(context)).resolves.toMatchObject({ displayName: "jobs" });
+  expect(await readFile(path, "utf8")).toBe(before);
+});
+
 it("writes settings when the verified audience changes", async () => {
   const { context, cwd } = await fixture({
     saved: { ...settings, audience: "stale-audience" },
