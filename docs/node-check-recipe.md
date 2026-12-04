@@ -252,14 +252,9 @@ ID, step ID, and file path, and apply the existing tenant, pipeline, read
 authorization, and retention boundaries.
 [Vitest module diagnostics](https://vitest.dev/api/advanced/test-module#diagnostic)
 
-The Cloud CLI and hosted admission currently accept legacy plan v1 only.
-Before accepting file-aware requests, Cloud needs a runner capability that
-explicitly supports file-request v1 and a strict admission envelope. Reject
-unknown capabilities, versions, and fields before dispatch. Bind the exact
-canonical request and its digest to the approved base plan, verified source,
-image, and run identity. Retain native status and independently require exact
-completion evidence. Gate the UI and CLI on the capability. A file-aware run
-is ineligible for reproduction manifest v1.
+Standalone exact-file requests run locally. Hosted submission uses the
+partition-plan envelope and an advertised runner capability. A file-aware
+run is ineligible for reproduction manifest v1.
 
 Use the [partition contract](#plan-and-run-local-vitest-partitions)
 for deterministic assignment and exact local coverage. See its
@@ -402,6 +397,13 @@ coverage and successful completion of all required checks. A failed downstream
 check produces `failed` even when file coverage is complete.
 
 ### Cloud C8b admission and transport
+
+Submit an existing plan with
+[`cloud run --partition-plan`](./cli.md#submit-a-hosted-vitest-partition-plan)
+using an immutable source selector and empty pipeline input. The CLI and
+native HTTP API use `nodeCheckPartitions: { version: 1, plan, digest }`.
+The hosted v1 profile advertises limits for inventory files, partitions,
+canonical plan bytes and evidence bytes.
 
 Cloud must advertise a partition capability with explicit v1 support and
 reject unknown versions and fields at admission. Bind the original mode,

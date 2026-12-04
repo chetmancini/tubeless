@@ -8,6 +8,8 @@ import {
   type StructuredError,
   type CheckReportResult,
 } from "../../utilities/check-report.js";
+import { parsePartitionCheck, type PartitionCheck } from "./partition-response.js";
+import type { PartitionSubmission } from "./partition-submission.js";
 /** Internal transport contracts for the first-party Cloud CLI API. */
 export type CloudJsonValue =
   | null
@@ -55,6 +57,7 @@ export interface CliRunRequest {
   pipelineId: string;
   input: Record<string, CloudJsonValue>;
   source?: CliRunSource;
+  nodeCheckPartitions?: PartitionSubmission;
 }
 
 export interface CliLogLine {
@@ -97,6 +100,7 @@ export interface CliRun {
     omitted: number;
   };
   nodeCheck?: { version: 1; digest: string; imageDigest: string; plan: NodeCheckPlan };
+  partitionCheck?: PartitionCheck;
   nativeCommands?: { id: string; exitCode: number; durationMs: number }[];
   logs: CliLogLine[];
   artifacts: { name: string; size: number; contentType: string }[];
@@ -211,10 +215,6 @@ function optionalText(value: unknown): boolean {
 
 function timestamp(value: unknown): value is number {
   return number(value) && value <= 8.64e15;
-}
-
-function optionalTimestamp(value: unknown): boolean {
-  return value === undefined || timestamp(value);
 }
 
 function hasTexts(value: Record<string, unknown>, fields: readonly string[]): boolean {
@@ -339,7 +339,6 @@ export function parseCliPipelines(value: unknown): CliPipeline[] {
 }
 
 function parseDiagnostics(value: unknown): CliRun["diagnostics"] {
-  if (value === undefined) return;
   const valid =
     isJsonObject(value) &&
     value.version === 1 &&
@@ -376,8 +375,7 @@ export function parseCliRun(value: unknown): CliRun {
     oneOf(value.trigger, ["manual", "push", "rerun", "schedule"]) &&
     timestamp(value.createdAt) &&
     number(value.durationMs) &&
-    optionalTimestamp(value.startedAt) &&
-    optionalTimestamp(value.finishedAt) &&
+    [value.startedAt, value.finishedAt].every((time) => time === undefined || timestamp(time)) &&
     optionalText(value.error) &&
     (value.sourceIdentity === undefined ||
       (isJsonObject(value.sourceIdentity) && isCloudJsonValue(value.sourceIdentity))) &&
@@ -442,6 +440,10 @@ export function parseCliRun(value: unknown): CliRun {
       !decodeNodeCheckPlan(run.nodeCheck.plan))
   )
     throw new Error("Invalid Cloud run response.");
+  const partitionCheck =
+    run.partitionCheck === undefined
+      ? undefined
+      : parsePartitionCheck(run.partitionCheck, run.status);
   const errors =
     run.structuredErrors === undefined
       ? undefined
@@ -457,6 +459,7 @@ export function parseCliRun(value: unknown): CliRun {
         : { structuredError: parseStructuredError(step.structuredError) }),
     })),
     ...(errors ?? {}),
+    ...(partitionCheck ? { partitionCheck } : {}),
     ...(run.diagnostics === undefined ? {} : { diagnostics: parseDiagnostics(run.diagnostics) }),
   };
 }

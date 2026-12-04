@@ -78,6 +78,7 @@ export interface CloudClient {
   session(): Promise<CliSession>;
   automation(workspaceId: string): Promise<ReturnType<typeof parseAutomationAccess>>;
   logout(): Promise<void>;
+  capabilities(): Promise<unknown>;
   pipelines(workspaceId: string): Promise<CliPipeline[]>;
   run(workspaceId: string, request: CliRunRequest, idempotencyKey: string): Promise<CliRun>;
   getRun(workspaceId: string, runId: string): Promise<CliRun>;
@@ -332,24 +333,26 @@ export function createCloudClient(options: CloudClientOptions): CloudClient {
         },
         { body: {} }
       ),
+    capabilities: () => requestJson("/api/v1/capabilities", (value) => value),
     pipelines: (workspace) =>
       requestJson(`${workspacePath(workspace)}/pipelines`, parseCliPipelines),
     run: async (workspace, body, idempotencyKey) => {
       if (!isCloudIdempotencyKey(idempotencyKey)) {
         throw new CloudClientError("Invalid Cloud run idempotency key.", "invalid_request");
       }
-      validateRunInput(body.input);
+      const { pipelineId, input, nodeCheckPartitions } = body;
+      validateRunInput(input);
       const source = body.source === undefined ? undefined : parseCloudSource(body.source);
       return requestJson(
         `${workspacePath(workspace)}/runs`,
         (value) => {
           const run = parseCliRun(value);
-          if (run.pipelineId !== body.pipelineId)
+          if (run.pipelineId !== pipelineId)
             throw new Error("Cloud returned a different pipeline.");
           return run;
         },
         {
-          body: { pipelineId: body.pipelineId, input: body.input, ...(source ? { source } : {}) },
+          body: { pipelineId, input, source, nodeCheckPartitions },
           idempotencyKey,
           bodyLimit: RUN_ENVELOPE_LIMIT,
         }

@@ -6,6 +6,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verifyPackedCloudFollow } from "./packed-cloud-follow.mjs";
+import { verifyPackedCloudPartitions } from "./packed-cloud-partitions.mjs";
 
 const binary = process.argv[2];
 const token = "packed-fixture-session";
@@ -66,6 +67,7 @@ const server = createServer(async (request, response) => {
     if (expected.key) assert.equal(request.headers["idempotency-key"], expected.key);
   } else assert.equal(request.headers["idempotency-key"], undefined);
   if (expected.disconnect) {
+    await expected.beforeDisconnect?.();
     request.socket.destroy();
     return;
   }
@@ -234,6 +236,7 @@ try {
   }
 
   await verifyPackedCloudFollow({ execute, command, origin, automationToken });
+  await verifyPackedCloudPartitions({ execute, command, origin, automationToken, root, base, run });
 } finally {
   await new Promise((done, reject) => server.close((error) => (error ? reject(error) : done())));
   await rm(root, { recursive: true, force: true });

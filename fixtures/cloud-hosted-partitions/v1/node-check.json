@@ -1,0 +1,353 @@
+{
+  "selected": {
+    "admission": {
+      "version": 1,
+      "plan": {
+        "version": 1,
+        "inventory": {
+          "version": 1,
+          "complete": true,
+          "files": ["spec/archive.case.js", "spec/check.case.js", "spec/nested/spec/check.case.js"],
+          "stepId": "test",
+          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "source": {
+            "commit": null,
+            "treeSha": null,
+            "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo"
+          },
+          "toolchain": {
+            "node": "24.22.1",
+            "bun": "1.4.4",
+            "vitest": "5.1.0",
+            "platform": "linux",
+            "arch": "x64"
+          },
+          "configuration": {
+            "path": "vitest.config.js",
+            "digest": "i5q-VoDQSOsgZaNh1yiuL9Oek_tHEovobcC02ZJGaII"
+          }
+        },
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "request": {
+          "version": 1,
+          "stepId": "test",
+          "mode": "selected",
+          "files": ["spec/archive.case.js", "spec/check.case.js"]
+        },
+        "requestDigest": "4HPgnK_aRxeakFpUdwiOz51MDAJXZSwGV6pDamTmXDE",
+        "timingContext": null,
+        "timingContextDigest": null,
+        "partitions": [
+          {
+            "id": 1,
+            "estimatedMs": 1000,
+            "files": [
+              {
+                "path": "spec/archive.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "estimatedMs": 1000,
+            "files": [
+              {
+                "path": "spec/check.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "digest": "pp-AzH8q4lFDz5-prDwPFPZcn7uizSt6zqldbjmr89Y"
+    },
+    "evidence": [
+      {
+        "id": 1,
+        "requestDigest": "wJ7VQx8ZGuEwgkuumLtDEu8sMl1kNCsJYf62HrCbIos",
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "process": {
+          "status": "exited",
+          "exitCode": 0,
+          "signal": null,
+          "outputComplete": true
+        },
+        "execution": {
+          "complete": true,
+          "files": [
+            {
+              "path": "spec/archive.case.js",
+              "state": "passed",
+              "durationMs": 68.90012500000006
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "requestDigest": "iXxWE5NFI94WbpdOBcwhCqkVGkZ066FDqoxAfcHLvng",
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "process": {
+          "status": "exited",
+          "exitCode": 0,
+          "signal": null,
+          "outputComplete": true
+        },
+        "execution": {
+          "complete": true,
+          "files": [
+            {
+              "path": "spec/check.case.js",
+              "state": "passed",
+              "durationMs": 3.548033999999973
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "full-fail": {
+    "admission": {
+      "version": 1,
+      "plan": {
+        "version": 1,
+        "inventory": {
+          "version": 1,
+          "complete": true,
+          "files": ["spec/archive.case.js", "spec/check.case.js", "spec/nested/spec/check.case.js"],
+          "stepId": "test",
+          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "source": {
+            "commit": null,
+            "treeSha": null,
+            "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo"
+          },
+          "toolchain": {
+            "node": "24.22.1",
+            "bun": "1.4.4",
+            "vitest": "5.1.0",
+            "platform": "linux",
+            "arch": "x64"
+          },
+          "configuration": {
+            "path": "vitest.config.js",
+            "digest": "i5q-VoDQSOsgZaNh1yiuL9Oek_tHEovobcC02ZJGaII"
+          }
+        },
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "request": {
+          "version": 1,
+          "stepId": "test",
+          "mode": "full"
+        },
+        "requestDigest": "gB7_DjXTC1kc2IJGUTmP_DlbO1g4tH2UgR0fw0RbvPA",
+        "timingContext": null,
+        "timingContextDigest": null,
+        "partitions": [
+          {
+            "id": 1,
+            "estimatedMs": 2000,
+            "files": [
+              {
+                "path": "spec/archive.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              },
+              {
+                "path": "spec/nested/spec/check.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "estimatedMs": 1000,
+            "files": [
+              {
+                "path": "spec/check.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "digest": "WqNSdzBVq-RFbMfPgfpRZDtmJ4Uz3MXqVB2VqnQWUKo"
+    },
+    "evidence": [
+      {
+        "id": 1,
+        "requestDigest": "Sej_E0w1UyJVdukxCWboiFvocsABSZQBwLLj34XzDeI",
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "process": {
+          "status": "exited",
+          "exitCode": 1,
+          "signal": null,
+          "outputComplete": true
+        },
+        "execution": {
+          "complete": true,
+          "files": [
+            {
+              "path": "spec/archive.case.js",
+              "state": "passed",
+              "durationMs": 66.53428299999996
+            },
+            {
+              "path": "spec/nested/spec/check.case.js",
+              "state": "failed",
+              "durationMs": 10.857021999999972
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "full-pass": {
+    "admission": {
+      "version": 1,
+      "plan": {
+        "version": 1,
+        "inventory": {
+          "version": 1,
+          "complete": true,
+          "files": ["spec/archive.case.js", "spec/check.case.js", "spec/nested/spec/check.case.js"],
+          "stepId": "test",
+          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "source": {
+            "commit": null,
+            "treeSha": null,
+            "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo"
+          },
+          "toolchain": {
+            "node": "24.22.1",
+            "bun": "1.4.4",
+            "vitest": "5.1.0",
+            "platform": "linux",
+            "arch": "x64"
+          },
+          "configuration": {
+            "path": "vitest.config.js",
+            "digest": "i5q-VoDQSOsgZaNh1yiuL9Oek_tHEovobcC02ZJGaII"
+          }
+        },
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "request": {
+          "version": 1,
+          "stepId": "test",
+          "mode": "full"
+        },
+        "requestDigest": "gB7_DjXTC1kc2IJGUTmP_DlbO1g4tH2UgR0fw0RbvPA",
+        "timingContext": null,
+        "timingContextDigest": null,
+        "partitions": [
+          {
+            "id": 1,
+            "estimatedMs": 2000,
+            "files": [
+              {
+                "path": "spec/archive.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              },
+              {
+                "path": "spec/nested/spec/check.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "estimatedMs": 1000,
+            "files": [
+              {
+                "path": "spec/check.case.js",
+                "estimatedMs": 1000,
+                "estimate": {
+                  "kind": "fallback",
+                  "reason": "missing"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "digest": "WqNSdzBVq-RFbMfPgfpRZDtmJ4Uz3MXqVB2VqnQWUKo"
+    },
+    "evidence": [
+      {
+        "id": 1,
+        "requestDigest": "Sej_E0w1UyJVdukxCWboiFvocsABSZQBwLLj34XzDeI",
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "process": {
+          "status": "exited",
+          "exitCode": 0,
+          "signal": null,
+          "outputComplete": true
+        },
+        "execution": {
+          "complete": true,
+          "files": [
+            {
+              "path": "spec/archive.case.js",
+              "state": "passed",
+              "durationMs": 74.15361099999996
+            },
+            {
+              "path": "spec/nested/spec/check.case.js",
+              "state": "passed",
+              "durationMs": 5.426989999999989
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "requestDigest": "iXxWE5NFI94WbpdOBcwhCqkVGkZ066FDqoxAfcHLvng",
+        "inventoryDigest": "pWn7zuQmbOJFWrHSrSenDS9XUHeWcFPAKx1aqil0yX4",
+        "process": {
+          "status": "exited",
+          "exitCode": 0,
+          "signal": null,
+          "outputComplete": true
+        },
+        "execution": {
+          "complete": true,
+          "files": [
+            {
+              "path": "spec/check.case.js",
+              "state": "passed",
+              "durationMs": 3.560533000000021
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

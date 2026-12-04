@@ -52,8 +52,9 @@ has a separate version and digest. V1 rejects extra fields, including file
 requests and partition plans. A future manifest for file-aware or partitioned
 runs must use a new version and bind the request, context and source identity
 before execution. For a partitioned run, also bind the canonical partition plan,
-its inventory and digest, and the original full or selected mode. Cloud must
-withhold v1 export for these runs.
+its inventory and digest, and the original full or selected mode. Cloud
+refuses v1 export for [hosted partitioned runs](./cli.md#submit-a-hosted-vitest-partition-plan)
+in either mode.
 
 ## Cloud producer handoff
 

@@ -10,6 +10,8 @@ import { resolveCloudCredential } from "../credentials.js";
 import { isFollowCursor } from "../follow-protocol.js";
 import { pollCloudRun, streamCloudRun, writeCloudLog } from "../follow.js";
 import { cloudOutput } from "../output.js";
+import { formatPartitionStatus } from "../partition-response.js";
+import { assertPartitionCapability, unsupportedPartitions } from "../partition-submission.js";
 import { downloadRunFile, type DownloadAction } from "./download.js";
 import { formatArtifacts, formatRunInspection } from "./inspect.js";
 import {
@@ -174,20 +176,46 @@ function mutationUncertain(error: unknown): boolean {
 async function admitRun(
   { client, workspace, io, output, signal }: CloudContext,
   pipelineId: string,
-  { input, source, idempotencyKey: key }: PreparedCloudRunInput
+  { input, source, nodeCheckPartitions, idempotencyKey: key }: PreparedCloudRunInput
 ): Promise<CliRun> {
   if (signal.aborted) throw new Error("Run admission interrupted.");
-  const request = { pipelineId, input, source };
+  if (nodeCheckPartitions) {
+    const capabilities = await client.capabilities().catch((error: unknown) => {
+      if (error instanceof CloudClientError && [404, 405, 501].includes(error.status ?? 0))
+        throw unsupportedPartitions();
+      throw error;
+    });
+    assertPartitionCapability(capabilities, nodeCheckPartitions.plan);
+    signal.throwIfAborted();
+  }
+  const request = { pipelineId, input, source, nodeCheckPartitions };
   try {
-    return await client.run(workspace, request, key).catch((error: unknown) => {
+    const run = await client.run(workspace, request, key).catch((error: unknown) => {
       if (!isCloudTransportError(error) || signal.aborted) throw error;
       return client.run(workspace, request, key);
     });
+    if (nodeCheckPartitions) {
+      const { plan, digest } = nodeCheckPartitions;
+      const check = run.partitionCheck;
+      if (
+        check?.partitionPlanDigest !== digest ||
+        check.mode !== plan.request.mode ||
+        check.stepId !== plan.request.stepId ||
+        check.planDigest !== plan.inventory.planDigest ||
+        check.inventoryDigest !== plan.inventoryDigest ||
+        check.requestDigest !== plan.requestDigest
+      )
+        throw new CloudClientError(
+          "Cloud did not confirm the requested hosted partition plan.",
+          "invalid_response"
+        );
+    }
+    return run;
   } catch (error) {
     // An unusable or interrupted POST response can follow successful admission.
     if (mutationUncertain(error))
       io.stderr.write(
-        `Admission could not be confirmed. Workspace: ${output.text(workspace)}; idempotency key: ${output.text(key)}. Host: ${output.text(client.host)}; pipeline ID: ${output.text(pipelineId)}. Retry with --idempotency-key ${output.text(key)}, the same --id, --host and --workspace, and identical input and source selection (--ref or --source) under the same principal. Do not start a fresh run.\n`
+        `Admission could not be confirmed. Workspace: ${output.text(workspace)}; idempotency key: ${output.text(key)}. Host: ${output.text(client.host)}; pipeline ID: ${output.text(pipelineId)}. Retry with --idempotency-key ${output.text(key)}, the same --id, --host and --workspace, and identical input and source selection (--ref or --source)${nodeCheckPartitions ? " and --partition-plan contents" : ""} under the same principal. Do not start a fresh run.\n`
       );
     throw error;
   }
@@ -218,11 +246,14 @@ async function cancelRun(context: CloudContext, runId: string): Promise<number> 
 function printResult(context: CloudContext, run: CliRun, format: "run" | "logs"): void {
   const { client, workspace, io, json, output } = context;
   if (json) {
-    const { id, pipelineId, status, logs } = run;
-    io.stdout.write(`${output.json(format === "logs" ? { id, pipelineId, status, logs } : run)}\n`);
+    const { id, pipelineId, status, logs, partitionCheck } = run;
+    io.stdout.write(
+      `${output.json(format === "logs" ? { id, pipelineId, status, logs, partitionCheck } : run)}\n`
+    );
     return;
   }
   io.stdout.write(`Run ${output.text(run.id)}: ${run.status}\n`);
+  if (run.partitionCheck) io.stdout.write(`${formatPartitionStatus(run.partitionCheck)}\n`);
   if (format === "logs") {
     io.stdout.write(`${output.runUrl(client.host, workspace, run.id)}\n`);
     return;
@@ -263,6 +294,16 @@ async function observeRun(
     const run = await (mode.kind === "poll"
       ? pollCloudRun(context, runId, admission)
       : streamCloudRun(context, runId, recovery, admission));
+    const expected = admission?.partitionCheck;
+    if (
+      expected &&
+      (run.partitionCheck?.partitionPlanDigest !== expected.partitionPlanDigest ||
+        run.partitionCheck.mode !== expected.mode)
+    )
+      throw new CloudClientError(
+        "Cloud did not retain the admitted partition check.",
+        "invalid_response"
+      );
     printResult(context, run, format);
     return run.status === "completed" ? 0 : run.status === "cancelled" ? 7 : 6;
   } catch (error) {
@@ -345,6 +386,8 @@ async function executeAction(context: CloudContext, action: CloudAction): Promis
       progress.write(
         `Run ${output.text(run.id)}: ${output.text(run.pipelineName)}\nWorkspace: ${output.text(workspace)}\nSource commit: ${output.text(run.commit)}\n${output.runUrl(client.host, workspace, run.id)}\nLocal changes are not used.\n${source ? `Requested source: ${terminalSafeText(output.json(source))}\n` : ""}`
       );
+      if (!json && run.partitionCheck)
+        progress.write(`${formatPartitionStatus(run.partitionCheck)}\n`);
       if (action.mode) return observeRun(context, run.id, action.mode, "run", run);
       if (json) io.stdout.write(`${output.json(run)}\n`);
       return 0;
