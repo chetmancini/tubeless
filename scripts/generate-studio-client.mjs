@@ -11,6 +11,10 @@ import { moduleReferences } from "./module-references.ts";
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const check = process.argv.includes("--check");
 
+/**
+ * @param {string} [root]
+ * @returns {{ browser: string, cloudflare: string, declarations: string }}
+ */
 export function studioClientPaths(root = packageRoot) {
   return {
     browser: resolve(root, "dist/studio/browser/entry.js"),
@@ -19,11 +23,19 @@ export function studioClientPaths(root = packageRoot) {
   };
 }
 
-/** The Workers entry cannot read files, so ship the same bundle as a string module. */
+/**
+ * The Workers entry cannot read files, so ship the same bundle as a string module.
+ * @param {string} source
+ * @returns {string}
+ */
 export function cloudflareClientModule(source) {
   return `export const PIPELINE_RUN_STUDIO_CLIENT = ${JSON.stringify(source)};\n`;
 }
 
+/**
+ * @param {string} js
+ * @returns {string}
+ */
 export function compiledClientSource(js) {
   const withoutMaps = js.replace(/^\uFEFF?\/\/# sourceMappingURL=.*\r?\n?/gm, "");
   if (moduleReferences(withoutMaps).length > 0) {
@@ -34,6 +46,10 @@ export function compiledClientSource(js) {
   return `${withoutMaps.replace(/\s+$/u, "")}\n`;
 }
 
+/**
+ * @param {{ check?: boolean }} [options]
+ * @returns {Promise<void>}
+ */
 export async function generateStudioClient({ check = false } = {}) {
   const source = await bundledClientSource();
   const paths = studioClientPaths();

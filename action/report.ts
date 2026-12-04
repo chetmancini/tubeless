@@ -129,11 +129,11 @@ export function commandEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return env;
 }
 
-export function stripAnsi(value: string): string {
+function stripAnsi(value: string): string {
   return value.replaceAll(/\u001b\[[0-9;]*m/gu, "");
 }
 
-export function commandText(result: CommandResult): string {
+function commandText(result: CommandResult): string {
   return [result.stdout, result.stderr]
     .map((part) => stripAnsi(part).trim())
     .filter((part) => part !== "")

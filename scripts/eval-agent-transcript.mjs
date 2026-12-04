@@ -1,4 +1,31 @@
 // Preserve the published replay report while keeping validated nested calls in toolLog.
+
+/**
+ * @typedef {import("../src/tracing/agent-transcript.js").AgentTranscriptRecord & {
+ *   readonly event: import("../src/tracing/agent-transcript.js").AgentTranscriptEvent
+ * }} TranscriptTurnRecord
+ * @typedef {{
+ *   readonly id: string,
+ *   readonly tool: string,
+ *   readonly ok: boolean,
+ *   readonly value?: unknown,
+ *   readonly error?: { readonly code: string, readonly message: string }
+ * }} TranscriptOutcome
+ */
+
+/**
+ * @param {readonly TranscriptTurnRecord[]} records
+ * @returns {{
+ *   calls: readonly Record<string, unknown>[],
+ *   outcomes: readonly TranscriptOutcome[],
+ *   turns: readonly { decision: unknown, outcomes: readonly TranscriptOutcome[] }[],
+ *   compactions: number,
+ *   toolLog: readonly (
+ *     | { tool: string, input: unknown, ok: true, value: unknown }
+ *     | { tool: string, input: unknown, ok: false, code: string }
+ *   )[]
+ * }}
+ */
 export function projectEvaluationTranscript(records) {
   const decisions = records.filter(
     (record) => "event" in record && record.event.kind === "decision"

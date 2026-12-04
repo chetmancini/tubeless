@@ -8,6 +8,15 @@ import { generateStudioClient, studioClientPaths } from "./generate-studio-clien
 
 const defaultPackageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const defaultDebounceMs = 50;
+
+/**
+ * @param {{
+ *   packageRoot?: string,
+ *   generate?: () => Promise<void>,
+ *   debounceMs?: number
+ * }} [options]
+ * @returns {{ close: () => void }}
+ */
 export function startStudioClientWatch({
   packageRoot = defaultPackageRoot,
   generate = generateStudioClient,

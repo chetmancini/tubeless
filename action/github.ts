@@ -2,7 +2,7 @@ import { isActionStickyComment, type CommentStore, type StickyComment } from "./
 
 export const COMMENT_PAGE_SIZE = 100;
 export const COMMENT_PAGE_LIMIT = 50;
-export const COMMENT_REQUEST_TIMEOUT_MS = 30_000;
+const COMMENT_REQUEST_TIMEOUT_MS = 30_000;
 export const COMMENT_RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
 
 export interface GitHubClientOptions {

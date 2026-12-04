@@ -9,6 +9,7 @@
     "src/agent/codemode-worker.ts",
     "src/studio/browser/entry.ts",
     "src/**/*.test.tsx",
+    "action/run.ts",
     "scripts/check-pipeline.ts",
     "scripts/node-check-benchmark/benchmark.ts",
     "examples/inngest/server.ts",
@@ -21,7 +22,12 @@
     "examples/cloudflare/cloudflare.config.ts",
     "examples/cloudflare/vite.config.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{js,mjs,ts}", "!scripts/fixtures/**"],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "action/**/*.ts",
+    "scripts/**/*.{js,mjs,ts}",
+    "!scripts/fixtures/**"
+  ],
   "ignoreExportsUsedInFile": {
     "interface": true,
     "type": true

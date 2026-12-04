@@ -119,6 +119,17 @@ function sourceLocation(declarationPath, symbolName) {
   };
 }
 
+/**
+ * @param {string} entryPath
+ * @param {string} symbolName
+ * @returns {{
+ *   description?: string,
+ *   declarationPath: string,
+ *   kind: string,
+ *   name: string,
+ *   source: { line: number, path: string }
+ * } | undefined}
+ */
 export function resolveSymbolDocumentation(entryPath, symbolName) {
   const modules = new Map();
   const seen = new Set();
@@ -158,6 +169,11 @@ function sourceLink(source) {
   return `${repositoryUrl}/blob/main/${source.path}#L${source.line}`;
 }
 
+/**
+ * @param {string} fromPath
+ * @param {string} specifier
+ * @returns {string | undefined}
+ */
 export function resolveImportedDeclaration(fromPath, specifier) {
   if (!specifier.startsWith(".")) return undefined;
   const base = resolve(dirname(fromPath), specifier);
@@ -173,6 +189,8 @@ export function resolveImportedDeclaration(fromPath, specifier) {
  * Declaration files an entry point is built from, keyed by absolute path. The
  * scan sees declaration text only: a doc example that names another file's path
  * must not pull that file into the surface hash.
+ * @param {string} entryPath
+ * @returns {Map<string, string>}
  */
 export function collectDeclarationSources(entryPath) {
   const sources = new Map();
@@ -195,6 +213,8 @@ export function collectDeclarationSources(entryPath) {
  * Declaration text with comments removed and each whitespace run collapsed to one space.
  * String and template literal types are kept verbatim. Declaration files hold no
  * regular-expression literals, so `/` outside a literal can only start a comment.
+ * @param {string} source
+ * @returns {string}
  */
 export function normalizeDeclarationSource(source) {
   let out = "";
@@ -262,6 +282,11 @@ export function normalizeDeclarationSource(source) {
   return out.trimEnd();
 }
 
+/**
+ * @param {string} entryPath
+ * @param {string} [root]
+ * @returns {string}
+ */
 export function hashDeclarationSurface(entryPath, root = packageRoot) {
   const sources = collectDeclarationSources(entryPath);
   const hash = createHash("sha256");

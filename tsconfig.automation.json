@@ -1,8 +1,7 @@
 {
   "extends": "./examples/tsconfig.json",
-  "include": [
-    "scripts/check-pipeline.ts",
-    "scripts/run-pipeline-command.ts",
-    "scripts/node-check-benchmark/*.ts"
-  ]
+  "compilerOptions": {
+    "allowJs": true
+  },
+  "include": ["scripts/**/*.ts"]
 }
