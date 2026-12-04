@@ -52,6 +52,37 @@ subdirectories once three siblings would share a filename prefix or a directory
 would exceed 20 source files. Lower existing directory and prefix allowances as
 their counts shrink, and remove the entries once the defaults apply.
 
+## Dependency pins
+
+Prerelease tooling is pinned exactly, and the pins must agree:
+
+- `package.json` `devDependencies` holds `tsrs`, `cf`, `@cloudflare/vite-plugin`,
+  and `miniflare`.
+- `CLOUDFLARE_DEV_DEPENDENCIES` in
+  [`src/workbench/workbench-init-cloudflare.ts`](./src/workbench/workbench-init-cloudflare.ts)
+  is what `tubeless init cloudflare` stamps into user projects; the same exact
+  versions appear in the install command in
+  [`docs/deploy-cloudflare.md`](./docs/deploy-cloudflare.md).
+- `website/package.json` holds the `tsrs` compiler and `@types/node` the docs
+  site type-checks with.
+
+Tests keep those copies equal: the Cloudflare scaffold pins to the package
+devDependencies, and `scripts/workspace-pins.test.ts` keeps the website compiler
+and Node types on the same line as the package.
+
+### Graduating prerelease pins
+
+`tsrs`, `cf`, and `@cloudflare/vite-plugin` are prereleases upstream. When a
+stable release supersedes a pin:
+
+1. Bump the exact versions in `package.json`, and update
+   `CLOUDFLARE_DEV_DEPENDENCIES` and the `docs/deploy-cloudflare.md` install
+   command in the same change. Keep `miniflare` on the exact version `cf` pins.
+2. Run `bun install` at the package root and in `website/`, and commit both
+   lockfiles.
+3. Move `website/package.json` `tsrs` (and `@types/node`) to the same pins.
+4. Run `make check` and `make website-build` before cutting a release.
+
 ## Public API and docs
 
 Before changing usage or public behavior, read [`docs/agent-guide.md`](./docs/agent-guide.md)
