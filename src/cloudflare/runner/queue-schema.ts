@@ -31,6 +31,12 @@ export function initializeRunnerQueue(sql: DurableStorageLike["sql"]): void {
   sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS tubeless_runner_recovery_attempt
       ON tubeless_runner_queue(recovery_attempt_id) WHERE recovery_attempt_id IS NOT NULL`);
   sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_runner_launch ON tubeless_runner_queue(launch_id)`);
+  // Lease lookups arrive by digest without the queue id, and alarms/expiry only inspect rows
+  // that still carry work.
+  sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_runner_lease_digest
+      ON tubeless_runner_queue(lease_digest) WHERE lease_digest IS NOT NULL`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_runner_active
+      ON tubeless_runner_queue(COALESCE(lease_until_ms, deadline_at_ms)) WHERE job_json IS NOT NULL`);
   sql.exec(`CREATE INDEX IF NOT EXISTS tubeless_runner_queued
       ON tubeless_runner_queue(deployment_id, pipeline_id, definition_id) WHERE job_json IS NOT NULL AND lease_digest IS NULL`);
 }

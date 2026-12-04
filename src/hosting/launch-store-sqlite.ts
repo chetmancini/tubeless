@@ -131,6 +131,9 @@ export class SqliteHostedLaunchStore
     storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS tubeless_launches_run_id_idx ON tubeless_launches(run_id)"
     );
+    storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS tubeless_launches_active_idx ON tubeless_launches(state) WHERE state IN ('starting', 'running')"
+    );
     for (const statement of [
       `CREATE TABLE IF NOT EXISTS tubeless_collector_credentials (
         attempt_id TEXT PRIMARY KEY NOT NULL,
@@ -160,6 +163,9 @@ export class SqliteHostedLaunchStore
       )`,
     ])
       storage.sql.exec(statement);
+    storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS tubeless_attempts_deployment_idx ON tubeless_attempts(deployment_id)"
+    );
     this.attemptLedger = new SqliteAttemptLedger(storage.sql);
     this.metadata = createSqliteLaunchMetadataStore(storage);
     this.executions = new SqliteExecutionStore(storage);
