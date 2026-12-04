@@ -42,7 +42,7 @@ export const readAnthropicStream: AgentTextProtocol = async (events, write) => {
         block.type === "tool_use" &&
         typeof delta.partial_json === "string"
       ) {
-        inputs.set(index, (inputs.get(index) ?? "") + delta.partial_json);
+        if (delta.partial_json) inputs.set(index, (inputs.get(index) ?? "") + delta.partial_json);
       } else if (
         delta.type === "thinking_delta" &&
         block.type === "thinking" &&
