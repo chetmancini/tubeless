@@ -16,7 +16,7 @@ import type { StudioRemoteTransport } from "./transport.js";
 class FollowConnectionError extends Error {}
 
 function invalidFollow(cause?: unknown): never {
-  throw new Error("The Worker returned an invalid execution event stream.", { cause });
+  throw new Error("The remote returned an invalid execution event stream.", { cause });
 }
 
 function renderOutput(event: ExecutionFollowOutput): string {
@@ -44,13 +44,13 @@ async function* readWindow(
   request: () => ReturnType<StudioRemoteTransport["request"]>
 ): AsyncGenerator<unknown> {
   const { response, signal } = await request().catch((cause: unknown) => {
-    throw new FollowConnectionError("Could not connect to the Worker event stream.", { cause });
+    throw new FollowConnectionError("Could not connect to the remote event stream.", { cause });
   });
   if (!response.ok) {
     cancelBody(response.body);
-    const message = `Worker returned HTTP ${response.status} during observation.`;
+    const message = `The remote returned HTTP ${response.status} during observation.`;
     if (response.status >= 500) throw new FollowConnectionError(message);
-    throw new Error(`${message} Check the host and Access policy.`);
+    throw new Error(`${message} Check the host and authentication settings.`);
   }
   if (
     !response.body ||
@@ -69,9 +69,9 @@ async function* readWindow(
     );
   } catch (cause) {
     if (cause instanceof NdjsonFormatError) return invalidFollow(cause);
-    throw new FollowConnectionError("The Worker event stream disconnected.", { cause });
+    throw new FollowConnectionError("The remote event stream disconnected.", { cause });
   }
-  throw new FollowConnectionError("The Worker event stream ended before settlement.");
+  throw new FollowConnectionError("The remote event stream ended before settlement.");
 }
 
 function decodeEvent(value: unknown) {
@@ -111,7 +111,7 @@ export async function followHostedExecution(options: {
     capability.version !== EXECUTION_FOLLOW_CAPABILITY.version ||
     capability.transport !== EXECUTION_FOLLOW_CAPABILITY.transport
   )
-    throw new Error("The Worker advertised an unsupported run-following capability.");
+    throw new Error("The remote advertised an unsupported run-following capability.");
 
   const headers = { accept: EXECUTION_FOLLOW_MEDIA_TYPE };
   const id = initial.executionId;

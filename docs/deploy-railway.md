@@ -69,13 +69,23 @@ tubeless remote run ingest --remote jobs --input-file input.json \
   --idempotency-key ingest.release-42 --json
 ```
 
-`remote run` waits by polling for the terminal outcome. Add `--detach` to get
-the `executionId` as soon as Railway accepts the job, then run
-`tubeless remote status <execution-id> --remote jobs --follow --json` to wait
-from another process. Without `--follow`, `status` returns the current snapshot.
+An attached `remote run` streams retained and live pipeline logs and progress.
+Add `--detach` to get the `executionId` as soon as Railway accepts the job, then
+use `remote status <execution-id> --follow` to stream from another process.
+The CLI resumes from the last event it read when a stream reconnects.
+Without `--follow`, `status` returns the current snapshot. With `--json`,
+an attached run or followed status writes a single terminal status to stdout.
+
+```sh
+tubeless remote status <execution-id> --remote jobs --follow
+tubeless remote cancel <execution-id> --remote jobs
+```
+
+Cancellation is cooperative within the running Studio process. The cancel command
+returns the current status with the request recorded, and following reports the
+final outcome. Ctrl-C stops the local CLI wait and the remote run may continue.
 An attached run or followed status exits with `0` on completion, `6` on failure
-or an unknown outcome, and `7` on cancellation or local interruption. Use Studio
-for live logs and to request cancellation.
+or an unknown outcome, and `7` on cancellation or local interruption.
 
 Use a stable idempotency key for each intended launch. If the submission reply
 is lost, retry with the same key, command, and JSON values to receive the
@@ -83,7 +93,7 @@ original execution ID. Reusing the key with different input returns a conflict.
 Receipts and statuses survive restarts on the mounted volume. After a restart or
 redeploy, unfinished executions report `outcome_unknown` with reason
 `host_terminated`. Inspect history and side effects before deliberately launching
-again with a new key. If polling disconnects during a deploy, resume it with the
+again with a new key. If following stops during a deploy, resume it with the
 execution ID once Studio is reachable.
 
 ## Use the bucket

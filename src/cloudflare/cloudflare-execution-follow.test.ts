@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { SqliteExecutionStore } from "../hosting/execution-store-sqlite.js";
 import type { HostedExecutionStatus } from "../hosting/execution-status.js";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
-import { executionFollowResponse } from "./cloudflare-execution-follow.js";
+import { executionFollowResponse } from "../hosting/execution/follow-response.js";
 import { createExecutionFollowReader } from "../hosting/execution/follow-store.js";
 import { openDurableRunStore } from "./cloudflare-run-store.js";
 import { createFakeDurableStorage } from "./cloudflare-storage.test-support.js";
@@ -47,7 +47,7 @@ it("pages both attempts, isolates other runs and reports cleared history before 
     log("unrelated", "must not appear"),
     log("latest", "last"),
   ]);
-  const follow = createExecutionFollowReader(storage);
+  const follow = createExecutionFollowReader(storage, { includeRecoveryRuns: true });
   const exec = vi.spyOn(storage.sql, "exec");
   const page = (cursor: number) => follow(status, cursor);
   const read = async (cursor: number) => {

@@ -226,8 +226,8 @@ Only boundaries that are not obvious from names are listed.
   `hosting/attempt/`. Claim uncertainty never
   authorizes execution, and delivery failure never declares termination.
 - `hosting/execution/http.ts` serves the versioned CLI execution protocol after
-  host authentication. Cloudflare provides its Durable Object execution and event
-  streaming operations. Railway provides process-owned execution and status.
+  host authentication. Cloudflare and Railway share the SQLite follow reader and
+  bounded NDJSON response. Railway wakes readers on trace output and status changes.
 - Cloudflare composes hosting, Studio and storage inside Durable Objects.
   `cloudflare-run-contract.ts` holds the deadline and host-failure vocabulary
   without loading execution.
@@ -263,9 +263,10 @@ Only boundaries that are not obvious from names are listed.
 - Studio launcher and launch sessions receive a trace exporter. The local launch
   session owns the admission acknowledgement and exposes its exporter to the
   tracing configuration. Stop admission, drain executions, then close storage.
-- `workbench/railway/executions.ts` records CLI receipts and outcomes in the mounted
-  SQLite store. It uses the Studio launcher's prepared command and never restarts
-  unfinished work when a replacement process opens the store.
+- `workbench/railway/executions.ts` records CLI receipts, cancellation requests, and
+  outcomes in the mounted SQLite store. It cancels through the Studio launch session
+  even before the run ID is recorded. A replacement process marks unfinished work
+  as having an unknown outcome.
 
 ### Reporter
 

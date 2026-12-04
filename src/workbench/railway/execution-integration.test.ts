@@ -4,7 +4,8 @@ import { rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
-import { text } from "node:stream/consumers";
+import { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HOSTED_EXECUTIONS_PATH } from "../../hosting/execution-status.js";
 import {
@@ -16,6 +17,7 @@ import { runRemote } from "../workbench-remote.js";
 import {
   captureIo,
   writeActualPipelineCommandModule,
+  writeModule,
   writeStudioConfig,
 } from "../workbench.test-support.js";
 
@@ -74,16 +76,12 @@ async function startStudio(directory: string, deploymentId: string) {
           signal: options?.signal ?? undefined,
         },
         (response) => {
-          void text(response)
-            .then((body) =>
-              resolve(
-                new Response(body || null, {
-                  status: response.statusCode,
-                  headers: { "content-type": response.headers["content-type"] ?? "" },
-                })
-              )
-            )
-            .catch(reject);
+          resolve(
+            new Response(Readable.toWeb(response) as ReadableStream<Uint8Array>, {
+              status: response.statusCode,
+              headers: { "content-type": response.headers["content-type"] ?? "" },
+            })
+          );
         }
       );
       outgoing.on("error", reject);
@@ -98,6 +96,84 @@ async function startStudio(directory: string, deploymentId: string) {
   );
   return { request, stop, logs: () => logs };
 }
+
+it("streams live output across windows and cancels an attached Railway run", async () => {
+  const cli = pathToFileURL(resolve("dist/cli/cli.js")).href;
+  const pipeline = pathToFileURL(resolve("dist/core/pipeline.js")).href;
+  const { directory } = await writeModule(`
+    import { existsSync } from "node:fs";
+    import { join } from "node:path";
+    import { definePipelineCommand } from ${JSON.stringify(cli)};
+    import { createSteps, definePipeline } from ${JSON.stringify(pipeline)};
+    const { step } = createSteps();
+    const work = step("work", {
+      description: "Emit a burst of trace events while the CLI is attached.",
+      run: async (_inputs, context) => {
+        while (!existsSync(join(context.cwd, "emit"))) await context.sleep(10, context.signal);
+        for (let index = 0; index < 100; index++) context.log.log("line:" + index + ":end");
+        context.reportProgress({ completed: 1, total: 2, message: "waiting for cancellation" });
+        await context.sleep(60_000, context.signal);
+      },
+    });
+    export const FixtureCommand = definePipelineCommand(definePipeline({ id: "stream", steps: [work] }), {
+      params: {},
+      reporter: false,
+    });
+  `);
+  await writeStudioConfig(directory);
+  const studio = await startStudio(directory, "release-1");
+  const controller = new AbortController();
+  const direct = ["--host", host, "--provider", "railway"];
+  const env = { TUBELESS_STUDIO_PASSWORD: password };
+  const attached = captureIo(directory);
+  const cursors: number[] = [];
+  let executionId: string | undefined;
+  const follow = runRemote(
+    ["run", "stream", ...direct],
+    { ...attached, signal: controller.signal },
+    {
+      env,
+      fetch: (url, init) => {
+        const target = new URL(String(url));
+        const match = /\/([^/]+)\/events$/.exec(target.pathname);
+        if (match) {
+          executionId = match[1];
+          cursors.push(Number(target.searchParams.get("cursor")));
+        }
+        return studio.request(url, init);
+      },
+    }
+  );
+  try {
+    await vi.waitFor(() => expect(attached.output.join("")).toContain(": running"));
+    await writeFile(join(directory, "emit"), "");
+    await vi.waitFor(() => {
+      expect(attached.output.join(""), studio.logs()).toContain("1/2 waiting for cancellation");
+    });
+    expect(cursors[0]).toBe(0);
+    expect(cursors[1]).toBeGreaterThan(0);
+    expect(attached.output.join("").match(/line:\d+:end/g)).toEqual(
+      Array.from({ length: 100 }, (_, index) => "line:" + index + ":end")
+    );
+    if (!executionId) throw new Error("No execution was followed.");
+    const cancel = captureIo(directory);
+    expect(
+      await runRemote(["cancel", executionId, "--json", ...direct], cancel, {
+        env,
+        fetch: studio.request,
+      }),
+      cancel.errors.join("")
+    ).toBe(0);
+    expect(JSON.parse(cancel.output.join(""))).toMatchObject({ cancellationRequested: true });
+    expect(await follow, attached.errors.join("")).toBe(7);
+    expect(attached.output.join("")).toContain("Execution " + executionId + ": cancelled");
+  } finally {
+    controller.abort();
+    await follow;
+    await studio.stop();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it("repairs a terminal status after SQLite temporarily rejects the write", async () => {
   const { directory } = await writeActualPipelineCommandModule();
@@ -289,7 +365,10 @@ it("submits and follows Railway jobs and preserves their receipts after a proces
   const retained = await second.request(`${endpoint}/${completed.executionId}`, {
     headers: { authorization },
   });
-  expect(await retained.json()).toEqual(completed);
+  expect(await retained.json()).toEqual({
+    ...completed,
+    runFollowing: { version: 1, transport: "ndjson" },
+  });
   await second.stop();
   await rm(directory, { recursive: true, force: true });
 });

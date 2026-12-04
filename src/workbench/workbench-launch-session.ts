@@ -56,8 +56,8 @@ export class WorkbenchLaunchSession {
     return this.#signal;
   }
 
-  abort(reason: unknown): void {
-    this.#controller.abort(reason);
+  cancel(): void {
+    this.#controller.abort(new DOMException("The run was cancelled.", "AbortError"));
   }
 
   track(

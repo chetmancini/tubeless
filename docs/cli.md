@@ -672,6 +672,8 @@ descriptors. To build a submission file, use the parameter `key` values
 as JSON keys, for example `{ "source": "daily.csv", "dryRun": true }` for the
 `validated-import` example. Use `remote run <command-id> --input-file input.json`
 with the same remote. The server checks command-specific validation at submission.
+On Railway, attached runs and `remote status <execution-id> --follow` stream logs
+and progress. Use `remote cancel <execution-id>` to request cancellation.
 See [Railway CLI submission](./deploy-railway.md#submit-and-wait-from-ci) for
 authentication, receipts, and restart behavior.
 

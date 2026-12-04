@@ -182,7 +182,7 @@ export class StudioObjectCore implements CloudflareStudioIngest {
   readExecutionFollowPage(launchId: string, cursor: number) {
     const status = this.getExecution(launchId);
     if (!status) return undefined;
-    this.#follow ??= createExecutionFollowReader(this.deps.storage);
+    this.#follow ??= createExecutionFollowReader(this.deps.storage, { includeRecoveryRuns: true });
     return this.#follow(status, cursor);
   }
 

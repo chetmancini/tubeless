@@ -447,7 +447,7 @@ describe("tubeless __complete", () => {
       "status",
       ["--host", "--remote", "--provider", "--json", "--follow", "--poll", "--help"],
     ],
-    ["remote", "cancel", ["--host", "--remote", "--json", "--help"]],
+    ["remote", "cancel", ["--host", "--remote", "--provider", "--json", "--help"]],
     ["auth", "login", ["--host", "--no-browser", "--help"]],
     ["auth", "status", ["--host", "--json", "--help"]],
     ["auth", "logout", ["--host", "--help"]],

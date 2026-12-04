@@ -305,8 +305,9 @@ manifest decoder for data-only inspection.
   S3-compatible bucket. See the [Railway setup guide](./deploy-railway.md).
 - Save a connection with `tubeless remote connect <origin> --provider railway`.
   Supply `TUBELESS_STUDIO_PASSWORD` in the calling environment. Use `remote run`
-  with a stable `--idempotency-key` and `remote status --follow` for detached
-  submissions. After `outcome_unknown`, inspect history and side effects before
+  with a stable `--idempotency-key`. Stream logs and progress for detached jobs
+  with `remote status <execution-id> --follow` and request cancellation with
+  `remote cancel <execution-id>`. After `outcome_unknown`, inspect history and side effects before
   submitting a new run. See [Railway CLI submission](./deploy-railway.md#submit-and-wait-from-ci).
 - Keep bucket credentials in service variables and include `dryRun: "skip"` on
   publication steps. Plan for process-bound runs during deployments and restarts.

@@ -191,13 +191,14 @@ export async function runUi(argv: readonly string[], io: WorkbenchCliIo): Promis
             railway && projectId
               ? { projectId, deploymentId: process.env.RAILWAY_DEPLOYMENT_ID || undefined }
               : undefined;
-          if (catalogIdentity && launcher && hosting?.kind === "railway") {
+          if (catalogIdentity && launcher && writableStore && hosting?.kind === "railway") {
             const { openRailwayExecutions } = await import("./railway/executions.js");
             executions = await openRailwayExecutions({
               filename,
               origin: hosting.origin,
               deployment: catalogIdentity,
               launcher,
+              store: writableStore,
             });
           }
           const studioOptions: Parameters<typeof startPipelineRunStudio>[0] = {

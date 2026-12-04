@@ -91,13 +91,21 @@ it("saves a Railway catalog connection without its password and preserves remote
   const { io, env, config, errors, output } = await fixture();
   const password = "ab".repeat(32);
   const catalog = { projectId: "jobs", deploymentId: "deploy-1", commands: [] };
+  const cancelUrl = worker + "/api/executions/v1/railway-execution/cancel";
+  const cancellation = {
+    executionId: "railway-execution",
+    commandId: "ingest",
+    state: "running",
+    cancellationRequested: true,
+  };
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
-    expect(url).toBe(worker + "/api/commands");
     const headers = new Headers(options?.headers);
     expect(headers.get("authorization")).toBe(
       `Basic ${Buffer.from(`admin:${password}`).toString("base64")}`
     );
     expect(headers.has("cf-access-client-secret")).toBe(false);
+    if (url === cancelUrl) return Response.json(cancellation, { status: 202 });
+    expect(url).toBe(worker + "/api/commands");
     return Response.json(catalog);
   });
   const deps = { fetch, env: { ...env, TUBELESS_STUDIO_PASSWORD: password } };
@@ -113,10 +121,16 @@ it("saves a Railway catalog connection without its password and preserves remote
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(await runRemote(["pipelines", "list", "--remote", "jobs", "--json"], io, deps)).toBe(0);
   expect(JSON.parse(output.at(-1) ?? "null")).toEqual(catalog);
+  expect(
+    await runRemote(["cancel", "railway-execution", "--remote", "jobs", "--json"], io, deps)
+  ).toBe(0);
+  expect(JSON.parse(output.at(-1) ?? "null")).toEqual(cancellation);
+  const [url, options] = fetch.mock.calls[2];
+  expect(url).toBe(cancelUrl);
+  expect(options?.method).toBe("POST");
+  expect(new Headers(options?.headers).get("x-tubeless-execution")).toBe("1");
   expect(errors).toEqual([]);
-  expect(await runRemote(["cancel", "ingest", "--remote", "jobs"], io, deps)).not.toBe(0);
-  expect(errors.join("")).toContain("Use Studio to cancel runs");
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it("opens Cloudflare Access login on first connect and keeps the browser token out of output", async () => {
