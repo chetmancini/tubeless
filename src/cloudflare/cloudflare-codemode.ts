@@ -1,4 +1,4 @@
-import { createAbortError } from "../utilities/abort.js";
+import { awaitWithAbort, throwIfAborted } from "../utilities/abort.js";
 import type { CodemodeExecutionResult, CodemodeExecutor } from "../agent/codemode-executor.js";
 import {
   describeScriptError,
@@ -113,7 +113,7 @@ export function createWorkerLoaderCodemodeExecutor(
     throw new RangeError("cpuMs must be a positive safe integer");
   return {
     async execute(execution, signal) {
-      if (signal.aborted) throw createAbortError(signal, "Codemode script");
+      throwIfAborted(signal, "Codemode script");
       const worker = loader.load({
         compatibilityDate,
         mainModule: "main.js",
@@ -134,24 +134,15 @@ export function createWorkerLoaderCodemodeExecutor(
       );
       // A Dynamic Worker cannot be terminated from here; stop waiting, and the harness rejects
       // its later calls. Its CPU limit bounds work that keeps running.
-      let onAbort: (() => void) | undefined;
-      const aborted = new Promise<never>((_resolve, reject) => {
-        onAbort = () => reject(createAbortError(signal, "Codemode script"));
-        signal.addEventListener("abort", onAbort, { once: true });
-      });
+      let value: unknown;
       try {
-        let value: unknown;
-        try {
-          value = await Promise.race([running, aborted]);
-        } catch (error) {
-          const failure = signal.aborted ? undefined : loadFailure(error);
-          if (failure) return failure;
-          throw error;
-        }
-        return executionResult(value);
-      } finally {
-        signal.removeEventListener("abort", onAbort!);
+        value = await awaitWithAbort(running, signal, "Codemode script");
+      } catch (error) {
+        const failure = signal.aborted ? undefined : loadFailure(error);
+        if (failure) return failure;
+        throw error;
       }
+      return executionResult(value);
     },
   };
 }

@@ -1,5 +1,6 @@
 import { Miniflare, NoOpLog } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createWorkerLoaderCodemodeExecutor } from "./cloudflare-codemode.js";
 import { manifestModules } from "./cloudflare-workerd.test-support.js";
 
 // A Worker that runs a code-mode agent: the request body is the script, and the response is
@@ -80,6 +81,39 @@ async function script(code: string, query = ""): Promise<Record<string, unknown>
 }
 
 describe("Worker Loader code-mode executor", () => {
+  it("honors an abort during Worker startup and observes the later rejection", async () => {
+    const controller = new AbortController();
+    const reason = new Error("stop script");
+    let rejectRun!: (error: Error) => void;
+    const running = new Promise<never>((_resolve, reject) => {
+      rejectRun = reject;
+    });
+    const executor = createWorkerLoaderCodemodeExecutor({
+      load: () => ({
+        getEntrypoint: () => ({
+          run: () => {
+            controller.abort(reason);
+            return running;
+          },
+        }),
+      }),
+    });
+    const pending = executor.execute(
+      {
+        code: "return 1;",
+        tools: [],
+        maxLogLines: 0,
+        maxLogCharacters: 0,
+        call: async () => "",
+      },
+      controller.signal
+    );
+
+    const cancelled = expect(pending).rejects.toBe(reason);
+    rejectRun(new Error("Worker failed after abort"));
+    await cancelled;
+  });
+
   it("runs an agent's script in a Dynamic Worker that calls host tools", async () => {
     expect(
       await script(`
