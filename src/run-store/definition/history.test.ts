@@ -63,6 +63,22 @@ describe("definition history", () => {
     expect(projector.snapshot().definitions).toEqual([]);
   });
 
+  it("hands out frozen definition copies so callers cannot corrupt later snapshots", async () => {
+    const recorded = await record("one");
+    const projector = createPipelineRunProjector();
+    projector.append(recorded.events);
+    const definition = projector.snapshot().definitions[0];
+    expect(Object.isFrozen(definition.steps)).toBe(true);
+    expect(Object.isFrozen(definition.steps[0])).toBe(true);
+    expect(definition.snapshot).toBeDefined();
+    expect(Object.isFrozen(definition.snapshot)).toBe(true);
+    expect(() => {
+      definition.steps.push(definition.steps[0]);
+    }).toThrow(TypeError);
+    expect(Object.isFrozen(definition.snapshot!.steps)).toBe(true);
+    expect(projector.snapshot().definitions[0].steps).toEqual(definition.steps);
+  });
+
   it("retains definitions for empty and pre-planning failed runs", async () => {
     const pipeline = definePipeline({ id: "empty", steps: [], finalize: () => 1 });
     const events: StoredPipelineEvent[] = [];

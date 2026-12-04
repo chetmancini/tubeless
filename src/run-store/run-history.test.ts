@@ -366,6 +366,20 @@ describe("createRunHistoryIndex", () => {
     expect(index.descendantCount("root")).toBe(settledFresh.descendantCount("root"));
   });
 
+  it("keeps appended roots in snapshot order like a fresh index", () => {
+    const first = run({ runId: "first", startedAtMs: 1 });
+    const index = createRunHistoryIndex([first]);
+    const later = run({ runId: "later", startedAtMs: 2 });
+    const next = [first, later];
+    expect(index.update(next)).toBeDefined();
+    expect(index.roots).toEqual(createRunHistoryIndex(next).roots);
+    expect(index.roots.map((entry) => entry.runId)).toEqual(["first", "later"]);
+    for (const [position, entry] of next.entries()) {
+      expect(index.rootRunId(entry.runId)).toBe(entry.runId);
+      expect(index.rootPosition(entry.runId)).toBe(position);
+    }
+  });
+
   it("appends a parent and its child discovered in the same batch", () => {
     const root = run({ runId: "root", startedAtMs: 1 });
     const index = createRunHistoryIndex([root]);

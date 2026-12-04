@@ -151,6 +151,22 @@ it("adds newly discovered runs incrementally and matches fresh history", () => {
   expect(history.workspace(2).runs.map((entry) => entry.runId)).toEqual(["root", "new-root"]);
 });
 
+it("merges a large batch of new roots in one poll and matches fresh history", () => {
+  const root = run("root");
+  const history = new StudioHistory(snapshot([root]));
+  const batch = Array.from({ length: 200 }, (_, index) =>
+    run(`added-${index}`, {
+      startedAtMs: index + 2,
+      status: index % 3 === 0 ? "running" : "completed",
+    })
+  );
+  const discovered = snapshot([...batch, root]);
+  expect(history.update(discovered)).toBe(true);
+  const fresh = new StudioHistory(discovered);
+  expect(history.workspace(1)).toEqual(fresh.workspace(1));
+  expect(history.workspace(1).rootRunCount).toBe(201);
+});
+
 it("leaves the old history intact when membership, parent links or start times change", () => {
   const root = run("root");
   const child = run("child", { parentRunId: "missing" });

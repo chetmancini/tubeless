@@ -75,12 +75,33 @@ export class StudioHistory {
       this.#rootPositions.set(this.#roots[index].runId, index);
   }
 
+  /** Merge a poll's new roots into the existing order without re-sorting every root. */
+  #mergeRoots(added: StoredRunSummary[]): void {
+    added.sort((left, right) => this.#rootOrder(left, right));
+    const merged: StoredRunSummary[] = [];
+    let position = 0;
+    let next = 0;
+    while (position < this.#roots.length || next < added.length) {
+      const existing = this.#roots[position];
+      if (next >= added.length || (existing && this.#rootOrder(existing, added[next]) <= 0)) {
+        merged.push(existing);
+        position += 1;
+      } else {
+        merged.push(added[next]);
+        next += 1;
+      }
+    }
+    this.#roots = merged;
+    merged.forEach((run, index) => this.#rootPositions.set(run.runId, index));
+  }
+
   /** Return false when this revision needs a fresh history index. */
   update(source: PipelineRunStoreSnapshot): boolean {
     if (this.source === source) return true;
     const affected = this.#index.update(source.runs);
     if (!affected) return false;
     let pipelinesChanged = false;
+    const addedRoots: StoredRunSummary[] = [];
     for (const id of affected) {
       const run = this.#index.runById(id)!;
       const previous = this.#summaries.get(id);
@@ -89,7 +110,7 @@ export class StudioHistory {
       if (!previous) {
         this.#eventCount += summary.eventCount;
         pipelinesChanged = true;
-        if (summary.rootRunId === id) this.#placeRoot(summary);
+        if (summary.rootRunId === id) addedRoots.push(summary);
         continue;
       }
       this.#eventCount += summary.eventCount - previous.eventCount;
@@ -103,6 +124,8 @@ export class StudioHistory {
         if (position !== undefined) this.#roots[position] = summary;
       }
     }
+    if (addedRoots.length === 1) this.#placeRoot(addedRoots[0]);
+    else if (addedRoots.length > 1) this.#mergeRoots(addedRoots);
     if (pipelinesChanged) this.#pipelines = summarizePipelines(this.#summaries.values());
     this.#definitions = source.definitions.map(summarizeDefinition);
     this.#search = undefined;

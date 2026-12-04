@@ -403,7 +403,7 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
       }
 
       const dirtySiblings = new Set<string>();
-      let rootsInserted = false;
+      const addedRoots = new Set<string>();
       for (const next of added) {
         const parentId = next.parentRunId;
         const parentExists = parentId !== undefined && runsById.has(parentId);
@@ -425,11 +425,8 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
         if (parentExists) {
           rootIdByRunId.set(next.runId, rootIdByRunId.get(parentId) ?? parentId);
         } else {
-          let position = roots.length;
-          while (position > 0 && roots[position - 1].startedAtMs < next.startedAtMs) position -= 1;
-          roots.splice(position, 0, next);
           rootIdByRunId.set(next.runId, next.runId);
-          rootsInserted = true;
+          addedRoots.add(next.runId);
         }
         const running = next.status === "running" ? 1 : 0;
         descendantCountById.set(next.runId, 0);
@@ -450,7 +447,18 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
           .get(parentId)!
           .forEach((child, index) => childIndexById.set(child.runId, index));
       }
-      if (rootsInserted) roots.forEach((run, index) => rootIds.set(run.runId, index));
+      if (addedRoots.size > 0) {
+        // Merge in snapshot order like a fresh build, in one pass per poll.
+        const merged: T[] = [];
+        let rootCursor = 0;
+        for (const run of nextRuns) {
+          if (rootIds.has(run.runId)) merged.push(roots[rootCursor++]);
+          else if (addedRoots.has(run.runId)) merged.push(run);
+        }
+        roots.length = 0;
+        for (const run of merged) roots.push(run);
+        roots.forEach((run, index) => rootIds.set(run.runId, index));
+      }
 
       currentRuns = nextRuns;
       return affected;

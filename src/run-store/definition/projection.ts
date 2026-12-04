@@ -7,6 +7,15 @@ import type {
   StoredPipelineRun,
 } from "../run-store.js";
 
+/** Snapshots share one clone, so freeze it against writes before handing it out. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const nested of Object.values(value)) deepFreeze(nested);
+  }
+  return value;
+}
+
 function definitionStep(
   event: Extract<StoredPipelineEvent, { name: "step.planned" }>
 ): StoredPipelineDefinitionStep {
@@ -23,7 +32,6 @@ function definitionStep(
 
 export class DefinitionProjection {
   #snapshot?: PipelineDefinitionSnapshot;
-  #clonedSnapshot?: PipelineDefinitionSnapshot;
   #clonedSteps?: StoredPipelineDefinitionStep[];
   #clonedTargetIds?: string[];
   #definitionRun: { id: string; startedAtMs: number; startedEventId: number } | undefined;
@@ -44,8 +52,7 @@ export class DefinitionProjection {
     this.#lastSeenAtMs = Math.max(this.#lastSeenAtMs, event.timestampMs);
     if (event.name === "pipeline.started") {
       if (event.payload.definitionSnapshot) {
-        this.#snapshot = structuredClone(event.payload.definitionSnapshot);
-        this.#clonedSnapshot = undefined;
+        this.#snapshot = deepFreeze(structuredClone(event.payload.definitionSnapshot));
         this.#clonedTargetIds = undefined;
       }
       this.#runStarts.set(event.runId, {
@@ -88,12 +95,14 @@ export class DefinitionProjection {
       lastSeenAtMs: this.#lastSeenAtMs,
       pipelineId: pipelineRuns[0].pipelineId,
       ...(identity ? { identity: { ...identity } } : {}),
-      ...(snapshot ? { snapshot: (this.#clonedSnapshot ??= structuredClone(snapshot)) } : {}),
+      ...(snapshot ? { snapshot } : {}),
       runCount: pipelineRuns.length,
-      steps: (this.#clonedSteps ??= [...this.#latestSteps.values()].map((step) =>
-        structuredClone(step)
+      steps: (this.#clonedSteps ??= deepFreeze(
+        [...this.#latestSteps.values()].map((step) => structuredClone(step))
       )),
-      targetIds: (this.#clonedTargetIds ??= [...(snapshot?.targetIds ?? this.#targetIds)]),
+      targetIds: (this.#clonedTargetIds ??= deepFreeze([
+        ...(snapshot?.targetIds ?? this.#targetIds),
+      ])),
     };
   }
 }
