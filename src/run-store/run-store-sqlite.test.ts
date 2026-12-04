@@ -428,9 +428,9 @@ describe("SQLite pipeline run store", () => {
   });
 
   it.each([
-    { bindings: [], index: "run_id", count: 100 },
-    { bindings: ["import"], index: "pipeline_run", count: 50 },
-  ])("seeks between runs with the $index index", async ({ bindings, index, count }) => {
+    { pipelineId: undefined, index: "run_id", count: 100 },
+    { pipelineId: "import", index: "pipeline_run", count: 50 },
+  ])("seeks between runs with the $index index", async ({ pipelineId, index, count }) => {
     const directory = await mkdtemp(path.join(tmpdir(), "tubeless-run-summary-plan-"));
     directories.push(directory);
     const filename = path.join(directory, "runs.sqlite");
@@ -450,13 +450,13 @@ describe("SQLite pipeline run store", () => {
       FROM events;
       ANALYZE;`);
       const prepare = vi.spyOn(database, "prepare");
-      expect(listSqliteRunSummaries(database, bindings[0])).toHaveLength(count);
+      expect(listSqliteRunSummaries(database, pipelineId)).toHaveLength(count);
       const query = prepare.mock.calls[0]?.[0];
       expect(query).toBeDefined();
-      const plan = database
-        .prepare(`EXPLAIN QUERY PLAN ${query}`)
-        .all(...bindings)
-        .map((row) => row.detail);
+      const explain = database.prepare(`EXPLAIN QUERY PLAN ${query}`);
+      const rows =
+        pipelineId === undefined ? explain.all() : explain.all({ $pipelineId: pipelineId });
+      const plan = rows.map((row) => row.detail);
       expect(plan).toEqual(
         expect.arrayContaining([
           expect.stringMatching(

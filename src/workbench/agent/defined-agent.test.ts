@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PassThrough, Readable } from "node:stream";
@@ -96,8 +96,10 @@ describe("chat with defined agents", () => {
   it.each([false, true])(
     "resolves project IDs with project cwd, per-prompt tracing and command adapters (wrapped=%s)",
     async (wrapped) => {
-      const { directory, filePath } = await fixture();
+      const { directory: fixtureDirectory, filePath } = await fixture();
+      const directory = await realpath(fixtureDirectory);
       await mkdir(join(directory, "workspace"));
+      const workspace = join(directory, "workspace");
       const project = join(directory, "custom.project.mjs");
       await writeFile(
         project,
@@ -116,12 +118,12 @@ describe("chat with defined agents", () => {
       expect(
         await runWorkbenchCli(["agent", "fixture-chat", "--project", "custom.project.mjs"], io)
       ).toBe(0);
-      expect(io.output.join("")).toContain(`first:fresh:${join(directory, "workspace")}`);
+      expect(io.output.join("")).toContain(`first:fresh:${workspace}`);
       const exported = await import(pathToFileURL(project).href);
       expect(exported.contexts).toHaveLength(2);
       expect(exported.contexts[0]).toMatchObject({
         pipelineId: "fixture-chat",
-        cwd: join(directory, "workspace"),
+        cwd: workspace,
       });
       expect(exported.contexts[0].signal).not.toBe(exported.contexts[1].signal);
       expect(

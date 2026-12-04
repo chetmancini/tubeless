@@ -16,12 +16,12 @@ export const RUN_SUMMARY_INDEX_STATEMENTS: readonly string[] = [
 ];
 
 function indexedSummaryEvents(scoped: boolean): string {
-  const pipelineFilter = scoped ? "AND pipeline_id = ?1" : "";
+  const pipelineFilter = scoped ? "AND pipeline_id = $pipelineId" : "";
   // Seek past the previous run's entire range of events. A run can exist without
   // lifecycle events, so find its first row independently of the lifecycle index.
   return `WITH RECURSIVE first_events(first_id, run_id) AS (
     SELECT id, run_id FROM pipeline_run_events WHERE id = (
-      SELECT id FROM pipeline_run_events ${scoped ? "WHERE pipeline_id = ?1" : ""}
+      SELECT id FROM pipeline_run_events ${scoped ? "WHERE pipeline_id = $pipelineId" : ""}
       ORDER BY run_id, id LIMIT 1
     )
     UNION ALL
@@ -48,7 +48,7 @@ function legacySummaryEvents(scoped: boolean): string {
     SELECT MIN(id) AS first_id,
            MIN(id) FILTER (WHERE event_name = 'pipeline.started') AS start_id,
            MAX(id) FILTER (WHERE event_name = 'pipeline.completed') AS completion_id
-    FROM pipeline_run_events ${scoped ? "WHERE pipeline_id = ?1" : ""}
+    FROM pipeline_run_events ${scoped ? "WHERE pipeline_id = $pipelineId" : ""}
     GROUP BY run_id
   )`;
 }
@@ -77,7 +77,8 @@ export function listSqliteRunSummaries(
   LEFT JOIN pipeline_run_events completion ON completion.id = runs.completion_id
   ORDER BY started_at_ms DESC, first_id ASC`;
   // SAFETY: The statement names these columns. Validate their values before returning a summary.
-  const rows = sqliteStatement(database, query).all(...(scoped ? [pipelineId] : [])) as Record<
+  const statement = sqliteStatement(database, query);
+  const rows = (scoped ? statement.all({ $pipelineId: pipelineId }) : statement.all()) as Record<
     string,
     unknown
   >[];

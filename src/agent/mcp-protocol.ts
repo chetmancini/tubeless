@@ -5,7 +5,10 @@
  * request only needs replaying, not a renewal.
  */
 export class McpSessionExpiredError extends Error {
-  constructor(label: string, readonly superseded = false) {
+  constructor(
+    label: string,
+    readonly superseded = false
+  ) {
     super(`MCP server ${label} ended the session (HTTP 404)`);
     this.name = "McpSessionExpiredError";
   }
