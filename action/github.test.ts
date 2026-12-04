@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { COMMENT_PAGE_LIMIT, COMMENT_PAGE_SIZE, createGitHubCommentStore } from "./github.js";
+import {
+  COMMENT_PAGE_LIMIT,
+  COMMENT_PAGE_SIZE,
+  COMMENT_RESPONSE_LIMIT_BYTES,
+  createGitHubCommentStore,
+} from "./github.js";
 import { ACTION_COMMENT_AUTHOR, publishStickyComment, stickyMarker } from "./report.js";
 
 interface Recorded {
@@ -157,5 +162,63 @@ describe("GitHub sticky comments", () => {
       new RegExp(String(COMMENT_PAGE_LIMIT * COMMENT_PAGE_SIZE))
     );
     expect(posts).toBe(0);
+  });
+
+  it("sends requests under a deadline without following redirects", async () => {
+    const inits: RequestInit[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      inits.push(init ?? {});
+      return jsonResponse([]);
+    };
+    const store = createGitHubCommentStore({
+      fetch: fetchImpl,
+      apiUrl: "https://api.github.com",
+      repository: "chetmancini/tubeless",
+      token: "token",
+      pullRequest: 2,
+    });
+    await expect(store.findSticky(stickyMarker("import"))).resolves.toBeUndefined();
+    expect(inits[0]?.redirect).toBe("manual");
+    expect(inits[0]?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("refuses an API redirect instead of following it with the token", async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response(null, { status: 301, headers: { Location: "https://example.invalid/" } });
+    const store = createGitHubCommentStore({
+      fetch: fetchImpl,
+      apiUrl: "https://api.github.com",
+      repository: "chetmancini/tubeless",
+      token: "token",
+      pullRequest: 3,
+    });
+    await expect(store.findSticky(stickyMarker("import"))).rejects.toThrow(/redirected \(301\)/);
+  });
+
+  it("requires an https GITHUB_API_URL before sending the token", async () => {
+    const fetchImpl: typeof fetch = async () => {
+      throw new Error("must not fetch over cleartext");
+    };
+    const store = createGitHubCommentStore({
+      fetch: fetchImpl,
+      apiUrl: "http://api.github.com",
+      repository: "chetmancini/tubeless",
+      token: "token",
+      pullRequest: 4,
+    });
+    await expect(store.findSticky(stickyMarker("import"))).rejects.toThrow(/https:/);
+  });
+
+  it("rejects a reply that exceeds the byte limit", async () => {
+    const fetchImpl: typeof fetch = async () =>
+      new Response(new Uint8Array(COMMENT_RESPONSE_LIMIT_BYTES + 1));
+    const store = createGitHubCommentStore({
+      fetch: fetchImpl,
+      apiUrl: "https://api.github.com",
+      repository: "chetmancini/tubeless",
+      token: "token",
+      pullRequest: 5,
+    });
+    await expect(store.findSticky(stickyMarker("import"))).rejects.toThrow(/exceeded/);
   });
 });

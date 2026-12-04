@@ -72,6 +72,11 @@ Grant `pull-requests: write` when `comment` is true. The action passes that
 workflow's `github.token` to the comment request. The action sets the `plan`
 and `mermaid` outputs from the CLI stdout.
 
+The comment request targets `GITHUB_API_URL` (default `https://api.github.com`),
+which must be an HTTPS URL because the token travels as a bearer credential.
+The action does not follow redirects, gives each request 30 seconds, and
+rejects replies larger than 8 MiB.
+
 ## Tubeless Cloud
 
 `cloud-token` applies only when `mode` is `run`. [CLI](./cli.md#tubeless-cloud)

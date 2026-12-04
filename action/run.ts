@@ -75,7 +75,7 @@ function createHost(cwd: string, env: NodeJS.ProcessEnv, request: ActionRequest)
       }
       const store = createGitHubCommentStore({
         fetch: globalThis.fetch,
-        apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
+        apiUrl: env.GITHUB_API_URL || "https://api.github.com",
         repository: env.GITHUB_REPOSITORY ?? "",
         token,
         pullRequest: request.pullRequest,

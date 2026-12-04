@@ -2,6 +2,8 @@ import { isActionStickyComment, type CommentStore, type StickyComment } from "./
 
 export const COMMENT_PAGE_SIZE = 100;
 export const COMMENT_PAGE_LIMIT = 50;
+export const COMMENT_REQUEST_TIMEOUT_MS = 30_000;
+export const COMMENT_RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
 
 export interface GitHubClientOptions {
   readonly fetch: typeof globalThis.fetch;
@@ -24,7 +26,44 @@ function redact(text: string, secret: string): string {
 
 function apiUrl(base: string, path: string): URL {
   const root = base.endsWith("/") ? base : `${base}/`;
-  return new URL(path.replace(/^\//u, ""), root);
+  const url = new URL(path.replace(/^\//u, ""), root);
+  if (url.protocol !== "https:")
+    throw new Error(
+      "GITHUB_API_URL must use https: so the GitHub token never travels in cleartext."
+    );
+  return url;
+}
+
+/** Decode at most `limit` bytes, so an enormous reply cannot exhaust action memory. */
+async function readText(response: Response, limit: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  let text = "";
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) throw new Error(`GitHub API response exceeded ${limit} bytes.`);
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    // oxlint-disable-next-line landmines/no-silent-catch -- An errored stream also rejects cancellation.
+    void reader.cancel().catch(() => {});
+  }
+  return text + decoder.decode();
+}
+
+function requestFailure(error: unknown, token: string): Error {
+  const detail =
+    error instanceof Error && error.name === "TimeoutError"
+      ? `no reply within ${COMMENT_REQUEST_TIMEOUT_MS} ms`
+      : error instanceof Error
+        ? error.message
+        : "unknown error";
+  return new Error(`GitHub API request failed for pull request comments: ${redact(detail, token)}`);
 }
 
 function repositoryParts(repository: string): { owner: string; repo: string } {
@@ -51,14 +90,35 @@ export function createGitHubCommentStore(options: GitHubClientOptions): CommentS
   const { owner, repo } = repositoryParts(options.repository);
   const prefix = `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
 
+  const exchange = async (
+    url: URL,
+    init: RequestInit
+  ): Promise<{ response: Response; text: string }> => {
+    try {
+      const response = await options.fetch(url, init);
+      return { response, text: await readText(response, COMMENT_RESPONSE_LIMIT_BYTES) };
+    } catch (error) {
+      throw requestFailure(error, options.token);
+    }
+  };
+
   const request = async (path: string, init: RequestInit = {}): Promise<unknown> => {
     const headers = new Headers(init.headers);
     headers.set("Accept", "application/vnd.github+json");
     headers.set("Authorization", `Bearer ${options.token}`);
     headers.set("User-Agent", "tubeless-github-action");
     headers.set("X-GitHub-Api-Version", "2022-11-28");
-    const response = await options.fetch(apiUrl(options.apiUrl, path), { ...init, headers });
-    const text = await response.text();
+    const { response, text } = await exchange(apiUrl(options.apiUrl, path), {
+      ...init,
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(COMMENT_REQUEST_TIMEOUT_MS),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error(
+        `GitHub API redirected (${response.status}); refusing to follow with the GitHub token.`
+      );
+    }
     if (!response.ok) {
       throw new Error(
         `GitHub API ${response.status} for pull request comments: ${redact(text, options.token).slice(0, 500)}`
