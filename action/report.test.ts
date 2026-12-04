@@ -88,10 +88,15 @@ describe("action report", () => {
     });
   });
 
-  it("drops the cloud token from the CLI environment", () => {
-    const env = commandEnvironment({ PATH: "/usr/bin", INPUT_CLOUD_TOKEN: "secret-token" });
+  it("drops the cloud and GitHub tokens from the CLI environment", () => {
+    const env = commandEnvironment({
+      PATH: "/usr/bin",
+      INPUT_CLOUD_TOKEN: "secret-token",
+      GITHUB_TOKEN: "ghp_write",
+    });
     expect(env.PATH).toBe("/usr/bin");
     expect(env.INPUT_CLOUD_TOKEN).toBeUndefined();
+    expect(env.GITHUB_TOKEN).toBeUndefined();
   });
 
   it("renders the plan, Mermaid graph, and footer", () => {

@@ -108,8 +108,13 @@ if (isDirectRun()) {
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "Tubeless action failed.";
-      const secret = process.env.INPUT_CLOUD_TOKEN ?? "";
-      const redacted = secret === "" ? message : message.split(secret).join("[redacted]");
+      const secrets = [process.env.INPUT_CLOUD_TOKEN, process.env.GITHUB_TOKEN].filter(
+        (secret): secret is string => secret !== undefined && secret !== ""
+      );
+      const redacted = secrets.reduce(
+        (text, secret) => text.split(secret).join("[redacted]"),
+        message
+      );
       process.stderr.write(`${redacted}\n`);
       process.exitCode = 1;
     });

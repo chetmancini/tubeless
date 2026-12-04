@@ -117,8 +117,14 @@ export function resolveTubelessInvocation(
   return { command: "bunx", args: ["tubeless"] };
 }
 
+/**
+ * Environment for the `tubeless` CLI subprocess. The action injects
+ * `GITHUB_TOKEN` for its own pull request comments; the CLI imports the
+ * repository's pipeline modules, so the token must not reach them.
+ */
 export function commandEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env = { ...source };
+  delete env.GITHUB_TOKEN;
   delete env.INPUT_CLOUD_TOKEN;
   return env;
 }
