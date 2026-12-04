@@ -64,9 +64,7 @@ const respondOk = (
   headers?: Record<string, string>
 ) => {
   const request = JSON.parse(String(calls[index].init.body));
-  calls[index].resolve(
-    Response.json({ jsonrpc: "2.0", id: request.id, result }, { headers })
-  );
+  calls[index].resolve(Response.json({ jsonrpc: "2.0", id: request.id, result }, { headers }));
 };
 
 const respondNotFound = (index: number, calls: DeferredCall[]) =>
