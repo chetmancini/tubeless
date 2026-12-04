@@ -79,11 +79,14 @@ export function httpTransport(
       if (!response.ok) {
         cancelBody(response.body);
         if (response.status === 404 && sent !== undefined) {
-          if (session === sent) {
+          // A 404 for an id a concurrent renewal already replaced leaves the
+          // fresh session intact; only the request failed, so it must be replayed.
+          const superseded = session !== undefined && session !== sent;
+          if (!superseded) {
             session = undefined;
             version = undefined;
           }
-          throw new McpSessionExpiredError(label);
+          throw new McpSessionExpiredError(label, superseded);
         }
         throw new Error(`MCP server ${label} failed (HTTP ${response.status})`);
       }

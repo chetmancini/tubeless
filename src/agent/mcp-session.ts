@@ -130,8 +130,8 @@ export async function openMcpSession(
   };
   let stale = false;
   let renewal: Promise<void> | undefined;
-  const renew = () =>
-    (renewal ??= handshake()
+  const renew = (caller?: AbortSignal) =>
+    (renewal ??= handshake(caller)
       .then(() => {
         stale = false;
       })
@@ -139,14 +139,18 @@ export async function openMcpSession(
         renewal = undefined;
       }));
   const request = async (method: string, params: object, caller?: AbortSignal) => {
-    if (stale) await renew();
+    if (stale) await renew(caller);
     try {
       return await attempt(method, params, caller);
     } catch (error) {
       if (!(error instanceof McpSessionExpiredError)) throw error;
-      // A 404 means the server never ran this request, so sending it again is safe.
-      stale = true;
-      await renew();
+      // A 404 means the server never ran this request, so sending it again is safe. A
+      // superseded one arrived for a session a concurrent renewal already replaced,
+      // so the current session is valid and only this request must be replayed.
+      if (!error.superseded) {
+        stale = true;
+        await renew(caller);
+      }
       return attempt(method, params, caller);
     }
   };

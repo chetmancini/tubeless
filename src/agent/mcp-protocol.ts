@@ -1,6 +1,11 @@
-/** The server no longer recognizes the HTTP session a request was sent with. */
+/**
+ * The server no longer recognizes the HTTP session a request was sent with.
+ * When `superseded`, the 404 refers to a session id a newer one already
+ * replaced: the request did not run, but the current session is valid, so the
+ * request only needs replaying, not a renewal.
+ */
 export class McpSessionExpiredError extends Error {
-  constructor(label: string) {
+  constructor(label: string, readonly superseded = false) {
     super(`MCP server ${label} ended the session (HTTP 404)`);
     this.name = "McpSessionExpiredError";
   }
