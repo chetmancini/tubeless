@@ -325,6 +325,14 @@ describe("provider HTTP failure classification", () => {
     expect((await failure(AbortSignal.timeout(2000))).retryAfterMs).toBeUndefined();
   });
 
+  it("ignores a blank retry-after-ms instead of retrying immediately", async () => {
+    stub(429, { "retry-after-ms": "", "retry-after": "2" });
+    expect((await failure(AbortSignal.timeout(2000))).retryAfterMs).toBe(2000);
+
+    stub(429, { "retry-after-ms": "   " });
+    expect((await failure(AbortSignal.timeout(2000))).retryAfterMs).toBeUndefined();
+  });
+
   it.each([400, 401, 403, 404, 307])("never retries HTTP %i", async (status) => {
     stub(status);
     const error = await failure(AbortSignal.timeout(2000));

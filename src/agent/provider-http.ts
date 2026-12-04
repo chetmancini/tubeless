@@ -61,9 +61,10 @@ export class ProviderRequestError extends Error {
 }
 
 function retryAfterMs(headers: Headers, now = Date.now()): number | undefined {
-  const milliseconds = headers.get("retry-after-ms");
-  if (milliseconds !== null) {
-    const parsed = Number(milliseconds.trim());
+  // Blank coerces to 0, which would replace the caller's backoff with an immediate retry.
+  const milliseconds = headers.get("retry-after-ms")?.trim();
+  if (milliseconds) {
+    const parsed = Number(milliseconds);
     if (Number.isFinite(parsed) && parsed >= 0) return Math.ceil(parsed);
   }
   const header = headers.get("retry-after");
