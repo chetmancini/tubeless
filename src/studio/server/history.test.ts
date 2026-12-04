@@ -107,6 +107,50 @@ it("matches fresh history for filtered pages, nested activity, origins and defin
   );
 });
 
+it("adds newly discovered runs incrementally and matches fresh history", () => {
+  const root = run("root", { status: "running" });
+  const child = run("child", { parentRunId: "root", startedAtMs: 2 });
+  const history = new StudioHistory(snapshot([child, root]));
+  const before = history.workspace(0);
+  const grandchild = run("grandchild", { parentRunId: "child", startedAtMs: 3 });
+  const newRoot = run("new-root", { status: "running", startedAtMs: 4 });
+  const newChild = run("new-child", { parentRunId: "new-root", startedAtMs: 5 });
+  const discovered = snapshot([newChild, newRoot, grandchild, child, root]);
+  expect(history.update(discovered)).toBe(true);
+  const fresh = new StudioHistory(discovered);
+  for (const query of ["", "grand"]) {
+    for (const pipelineId of ["", "work"]) {
+      expect(history.workspace(1, query, 0, "child", pipelineId)).toEqual(
+        fresh.workspace(1, query, 0, "child", pipelineId)
+      );
+    }
+  }
+  expect(history.detail(grandchild)).toEqual(fresh.detail(grandchild));
+  expect(history.detail(newChild)).toEqual(fresh.detail(newChild));
+  expect(history.childRuns("new-root", 0)).toEqual(fresh.childRuns("new-root", 0));
+  expect(history.childRuns("child", 0)).toEqual(fresh.childRuns("child", 0));
+  expect(history.workspace(1).eventCount).toBe(before.eventCount + 3);
+  expect(history.workspace(1).runs.map((entry) => entry.runId)).toEqual(["new-root", "root"]);
+
+  const settled = [newChild, newRoot, { ...grandchild, eventCount: 3 }, child, root];
+  expect(history.update(snapshot(settled))).toBe(true);
+  const settledFresh = new StudioHistory(snapshot(settled));
+  expect(history.workspace(2)).toEqual(settledFresh.workspace(2));
+  expect(history.detail(grandchild)).toEqual(settledFresh.detail(grandchild));
+
+  const finished = snapshot([
+    newChild,
+    { ...newRoot, status: "completed" as const },
+    { ...grandchild, eventCount: 3 },
+    child,
+    root,
+  ]);
+  expect(history.update(finished)).toBe(true);
+  const finishedFresh = new StudioHistory(finished);
+  expect(history.workspace(2)).toEqual(finishedFresh.workspace(2));
+  expect(history.workspace(2).runs.map((entry) => entry.runId)).toEqual(["root", "new-root"]);
+});
+
 it("leaves the old history intact when membership, parent links or start times change", () => {
   const root = run("root");
   const child = run("child", { parentRunId: "missing" });

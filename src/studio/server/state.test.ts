@@ -152,7 +152,7 @@ describe("Studio state coordination", () => {
     expect(await state.workspace()).toMatchObject({ runCount: 1, eventCount: 2 });
   });
 
-  it("refreshes nested activity and definition counts before rebuilding for newly discovered runs", async () => {
+  it("refreshes nested activity and definition counts when new runs are discovered", async () => {
     const events = recordedRun();
     const append = (
       name: "pipeline.started" | "pipeline.completed",

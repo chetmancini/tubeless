@@ -28,7 +28,8 @@ import type {
 export class StudioHistory {
   readonly #index;
   readonly #summaries;
-  #roots;
+  #roots: StoredRunSummary[];
+  readonly #rootPositions = new Map<string, number>();
   #definitions;
   #pipelines;
   #eventCount;
@@ -40,9 +41,38 @@ export class StudioHistory {
       source.runs.map((run) => [run.runId, summarizeRun(run, this.#index)])
     );
     this.#roots = this.#index.roots.map((run) => this.#summaries.get(run.runId)!).sort(activeFirst);
+    this.#roots.forEach((run, index) => this.#rootPositions.set(run.runId, index));
     this.#definitions = source.definitions.map(summarizeDefinition);
     this.#pipelines = summarizePipelines(this.#summaries.values());
     this.#eventCount = source.runs.reduce((sum, run) => sum + run.eventCount, 0);
+  }
+
+  /** Activity, then newest start; equal roots keep snapshot order like a stable sort. */
+  #rootOrder(left: StoredRunSummary, right: StoredRunSummary): number {
+    return (
+      activeFirst(left, right) ||
+      (this.#index.rootPosition(left.runId) ?? 0) - (this.#index.rootPosition(right.runId) ?? 0)
+    );
+  }
+
+  /** Insert or move one root into that order without re-sorting every root. */
+  #placeRoot(summary: StoredRunSummary): void {
+    const previous = this.#rootPositions.get(summary.runId);
+    if (previous !== undefined) {
+      this.#roots.splice(previous, 1);
+      this.#rootPositions.delete(summary.runId);
+    }
+    let low = 0;
+    let high = this.#roots.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#rootOrder(this.#roots[middle], summary) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    this.#roots.splice(low, 0, summary);
+    const from = previous === undefined ? low : Math.min(previous, low);
+    for (let index = from; index < this.#roots.length; index += 1)
+      this.#rootPositions.set(this.#roots[index].runId, index);
   }
 
   /** Return false when this revision needs a fresh history index. */
@@ -50,22 +80,28 @@ export class StudioHistory {
     if (this.source === source) return true;
     const affected = this.#index.update(source.runs);
     if (!affected) return false;
-    let rootsChanged = false;
     let pipelinesChanged = false;
     for (const id of affected) {
       const run = this.#index.runById(id)!;
-      const previous = this.#summaries.get(id)!;
-      this.#eventCount += run.eventCount - previous.eventCount;
+      const previous = this.#summaries.get(id);
       const summary = summarizeRun(run, this.#index);
       this.#summaries.set(id, summary);
-      rootsChanged ||= summary.rootRunId === id;
+      if (!previous) {
+        this.#eventCount += summary.eventCount;
+        pipelinesChanged = true;
+        if (summary.rootRunId === id) this.#placeRoot(summary);
+        continue;
+      }
+      this.#eventCount += summary.eventCount - previous.eventCount;
       pipelinesChanged ||=
         previous.status !== summary.status || previous.pipelineId !== summary.pipelineId;
-    }
-    if (rootsChanged) {
-      this.#roots = this.#index.roots
-        .map((run) => this.#summaries.get(run.runId)!)
-        .sort(activeFirst);
+      if (summary.rootRunId !== id) continue;
+      // Root order keys only on activity and start time; replace in place otherwise.
+      if (previous.subtreeIsRunning !== summary.subtreeIsRunning) this.#placeRoot(summary);
+      else {
+        const position = this.#rootPositions.get(id);
+        if (position !== undefined) this.#roots[position] = summary;
+      }
     }
     if (pipelinesChanged) this.#pipelines = summarizePipelines(this.#summaries.values());
     this.#definitions = source.definitions.map(summarizeDefinition);

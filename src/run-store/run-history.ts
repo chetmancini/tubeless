@@ -151,6 +151,8 @@ export interface RunHistoryIndex<T extends RunHistoryItem> {
   childrenOf(runId: string): readonly T[];
   descendantCount(runId: string): number;
   matchingRootIds(query: string): ReadonlySet<string>;
+  /** Position of a history root in snapshot order, used to keep tied roots stable. */
+  rootPosition(runId: string): number | undefined;
   rootRunId(runId: string | null | undefined): string | null | undefined;
   runById(runId: string | null | undefined): T | undefined;
   subtreeIsRunning(runId: string): boolean;
@@ -320,19 +322,29 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
   return {
     roots,
     update(nextRuns) {
-      if (nextRuns.length !== currentRuns.length || runsById.size !== currentRuns.length)
-        return undefined;
+      if (runsById.size !== currentRuns.length) return undefined;
       const changed: T[] = [];
+      const added: T[] = [];
+      const addedById = new Map<string, T>();
+      const seen = new Set<string>();
+      // One unit per record keeps a wide rewrite cheaper as a rebuild.
       let remainingWork = currentRuns.length;
-      for (let index = 0; index < nextRuns.length; index++) {
-        const next = nextRuns[index];
-        const previous = currentRuns[index];
+      // Records keep their snapshot order; only appended records may be interleaved.
+      let cursor = 0;
+      for (const next of nextRuns) {
+        const previous = runsById.get(next.runId);
+        if (!previous) {
+          if (addedById.has(next.runId)) return undefined;
+          addedById.set(next.runId, next);
+          seen.add(next.runId);
+          added.push(next);
+          continue;
+        }
+        if (currentRuns[cursor]?.runId !== next.runId) return undefined;
+        cursor += 1;
+        seen.add(next.runId);
         if (next === previous) continue;
-        if (
-          next.runId !== previous.runId ||
-          next.parentRunId !== previous.parentRunId ||
-          next.startedAtMs !== previous.startedAtMs
-        )
+        if (next.parentRunId !== previous.parentRunId || next.startedAtMs !== previous.startedAtMs)
           return undefined;
         remainingWork -= childrenOf(next.runId).length;
         let id: string | undefined = next.runId;
@@ -342,6 +354,32 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
         }
         changed.push(next);
       }
+      // A record missing from `nextRuns` means history shrank; rebuild instead.
+      if (seen.size !== runsById.size + added.length) return undefined;
+
+      // Appended runs walk only their ancestor chain; cap that work as well.
+      let remainingAdds = Math.max(16, nextRuns.length * 4);
+      for (const next of added) {
+        // Runs already recorded under this id would move from the history root
+        // into the new record, which only a full rebuild resolves.
+        if (childrenByParentId.has(next.runId) || next.parentRunId === next.runId) return undefined;
+        const parent = next.parentRunId
+          ? (addedById.get(next.parentRunId) ?? runsById.get(next.parentRunId))
+          : undefined;
+        // Appending in start order needs parents recorded before their children.
+        if (parent && addedById.has(parent.runId) && parent.startedAtMs >= next.startedAtMs)
+          return undefined;
+        let ancestor = parent;
+        while (ancestor) {
+          if (--remainingAdds < 0) return undefined;
+          ancestor = ancestor.parentRunId
+            ? (addedById.get(ancestor.parentRunId) ?? runsById.get(ancestor.parentRunId))
+            : undefined;
+        }
+      }
+      // Parents start before their children, so this records ancestors first.
+      added.sort((left, right) => left.startedAtMs - right.startedAtMs);
+
       const affected = new Set<string>();
       for (const next of changed) {
         const previous = runsById.get(next.runId)!;
@@ -363,6 +401,57 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
         // A parent's steps and agent metadata determine its direct children's origins.
         for (const child of childrenOf(next.runId)) affected.add(child.runId);
       }
+
+      const dirtySiblings = new Set<string>();
+      let rootsInserted = false;
+      for (const next of added) {
+        const parentId = next.parentRunId;
+        const parentExists = parentId !== undefined && runsById.has(parentId);
+        runsById.set(next.runId, next);
+        parentIdByRunId.set(next.runId, parentId);
+        if (parentId !== undefined) {
+          const siblings = childrenByParentId.get(parentId);
+          if (siblings) {
+            let position = siblings.length;
+            while (position > 0 && siblings[position - 1].startedAtMs < next.startedAtMs)
+              position -= 1;
+            siblings.splice(position, 0, next);
+            dirtySiblings.add(parentId);
+          } else {
+            childrenByParentId.set(parentId, [next]);
+            childIndexById.set(next.runId, 0);
+          }
+        }
+        if (parentExists) {
+          rootIdByRunId.set(next.runId, rootIdByRunId.get(parentId) ?? parentId);
+        } else {
+          let position = roots.length;
+          while (position > 0 && roots[position - 1].startedAtMs < next.startedAtMs) position -= 1;
+          roots.splice(position, 0, next);
+          rootIdByRunId.set(next.runId, next.runId);
+          rootsInserted = true;
+        }
+        const running = next.status === "running" ? 1 : 0;
+        descendantCountById.set(next.runId, 0);
+        subtreeRunningById.set(next.runId, running);
+        subtreeEventsById.set(next.runId, next.eventCount);
+        affected.add(next.runId);
+        let id = parentExists ? parentId : undefined;
+        while (id && runsById.has(id)) {
+          descendantCountById.set(id, descendantCountById.get(id)! + 1);
+          subtreeRunningById.set(id, subtreeRunningById.get(id)! + running);
+          subtreeEventsById.set(id, subtreeEventsById.get(id)! + next.eventCount);
+          affected.add(id);
+          id = parentIdByRunId.get(id);
+        }
+      }
+      for (const parentId of dirtySiblings) {
+        childrenByParentId
+          .get(parentId)!
+          .forEach((child, index) => childIndexById.set(child.runId, index));
+      }
+      if (rootsInserted) roots.forEach((run, index) => rootIds.set(run.runId, index));
+
       currentRuns = nextRuns;
       return affected;
     },
@@ -373,6 +462,9 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
       return descendantCountById.get(runId) ?? 0;
     },
     matchingRootIds,
+    rootPosition(runId: string) {
+      return rootIds.get(runId);
+    },
     rootRunId(runId: string | null | undefined) {
       return runId == null ? runId : (rootIdByRunId.get(runId) ?? runId);
     },

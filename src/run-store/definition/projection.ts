@@ -23,6 +23,9 @@ function definitionStep(
 
 export class DefinitionProjection {
   #snapshot?: PipelineDefinitionSnapshot;
+  #clonedSnapshot?: PipelineDefinitionSnapshot;
+  #clonedSteps?: StoredPipelineDefinitionStep[];
+  #clonedTargetIds?: string[];
   #definitionRun: { id: string; startedAtMs: number; startedEventId: number } | undefined;
   #firstSeenAtMs: number;
   #lastSeenAtMs: number;
@@ -40,8 +43,11 @@ export class DefinitionProjection {
     this.#firstSeenAtMs = Math.min(this.#firstSeenAtMs, event.timestampMs);
     this.#lastSeenAtMs = Math.max(this.#lastSeenAtMs, event.timestampMs);
     if (event.name === "pipeline.started") {
-      if (event.payload.definitionSnapshot)
+      if (event.payload.definitionSnapshot) {
         this.#snapshot = structuredClone(event.payload.definitionSnapshot);
+        this.#clonedSnapshot = undefined;
+        this.#clonedTargetIds = undefined;
+      }
       this.#runStarts.set(event.runId, {
         atMs: event.timestampMs,
         eventId: event.id,
@@ -63,10 +69,13 @@ export class DefinitionProjection {
         startedEventId: start.eventId,
       };
       this.#latestSteps.clear();
+      this.#clonedSteps = undefined;
       this.#targetIds = start.targetIds;
+      this.#clonedTargetIds = undefined;
     }
     if (event.runId === this.#definitionRun?.id) {
       this.#latestSteps.set(event.stepId, definitionStep(event));
+      this.#clonedSteps = undefined;
     }
   }
 
@@ -79,10 +88,12 @@ export class DefinitionProjection {
       lastSeenAtMs: this.#lastSeenAtMs,
       pipelineId: pipelineRuns[0].pipelineId,
       ...(identity ? { identity: { ...identity } } : {}),
-      ...(snapshot ? { snapshot: structuredClone(snapshot) } : {}),
+      ...(snapshot ? { snapshot: (this.#clonedSnapshot ??= structuredClone(snapshot)) } : {}),
       runCount: pipelineRuns.length,
-      steps: [...this.#latestSteps.values()].map((step) => structuredClone(step)),
-      targetIds: [...(snapshot?.targetIds ?? this.#targetIds)],
+      steps: (this.#clonedSteps ??= [...this.#latestSteps.values()].map((step) =>
+        structuredClone(step)
+      )),
+      targetIds: (this.#clonedTargetIds ??= [...(snapshot?.targetIds ?? this.#targetIds)]),
     };
   }
 }

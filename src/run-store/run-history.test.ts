@@ -315,7 +315,6 @@ describe("createRunHistoryIndex", () => {
     const runs = [first, second];
     const index = createRunHistoryIndex(runs);
     for (const next of [
-      [...runs, run({ runId: "third" })],
       [second, first],
       [
         { ...first, eventCount: 2 },
@@ -330,6 +329,69 @@ describe("createRunHistoryIndex", () => {
       expect(index.runById("first")).toBe(first);
       expect(index.subtreeEventCount("first")).toBe(1);
     }
+  });
+
+  it("appends new runs in place and matches a fresh index", () => {
+    const root = run({ runId: "root", startedAtMs: 1, status: "running" });
+    const early = run({ parentRunId: "root", runId: "early", startedAtMs: 5 });
+    const index = createRunHistoryIndex([early, root]);
+    const next = [
+      run({ parentRunId: "root", runId: "child", startedAtMs: 9, status: "running" }),
+      run({ pipelineId: "other", runId: "sibling-root", startedAtMs: 7 }),
+      early,
+      run({ parentRunId: "missing", runId: "orphan", startedAtMs: 3 }),
+      root,
+    ];
+    expect(index.update(next)).toBeDefined();
+    const fresh = createRunHistoryIndex(next);
+    expect(index.roots).toEqual(fresh.roots);
+    for (const item of next) {
+      expect(index.runById(item.runId)).toBe(item);
+      expect(index.childrenOf(item.runId)).toEqual(fresh.childrenOf(item.runId));
+      expect(index.ancestorsOf(item.runId)).toEqual(fresh.ancestorsOf(item.runId));
+      expect(index.rootRunId(item.runId)).toBe(fresh.rootRunId(item.runId));
+      expect(index.descendantCount(item.runId)).toBe(fresh.descendantCount(item.runId));
+      expect(index.subtreeEventCount(item.runId)).toBe(fresh.subtreeEventCount(item.runId));
+      expect(index.subtreeIsRunning(item.runId)).toBe(fresh.subtreeIsRunning(item.runId));
+    }
+
+    const settled = next.map((item) =>
+      item.runId === "child" ? { ...item, eventCount: 4, status: "completed" as const } : item
+    );
+    expect(index.update(settled)).toBeDefined();
+    const settledFresh = createRunHistoryIndex(settled);
+    expect(index.roots).toEqual(settledFresh.roots);
+    expect(index.subtreeEventCount("root")).toBe(settledFresh.subtreeEventCount("root"));
+    expect(index.subtreeIsRunning("root")).toBe(settledFresh.subtreeIsRunning("root"));
+    expect(index.descendantCount("root")).toBe(settledFresh.descendantCount("root"));
+  });
+
+  it("appends a parent and its child discovered in the same batch", () => {
+    const root = run({ runId: "root", startedAtMs: 1 });
+    const index = createRunHistoryIndex([root]);
+    const parent = run({ parentRunId: "root", runId: "parent", startedAtMs: 2 });
+    const child = run({
+      parentRunId: "parent",
+      runId: "child",
+      startedAtMs: 3,
+      status: "running",
+    });
+    const next = [child, parent, root];
+    expect(index.update(next)).toBeDefined();
+    const fresh = createRunHistoryIndex(next);
+    expect(index.childrenOf("parent")).toEqual(fresh.childrenOf("parent"));
+    expect(index.childrenOf("root")).toEqual(fresh.childrenOf("root"));
+    expect(index.descendantCount("root")).toBe(fresh.descendantCount("root"));
+    expect(index.subtreeEventCount("root")).toBe(fresh.subtreeEventCount("root"));
+    expect(index.subtreeIsRunning("root")).toBe(fresh.subtreeIsRunning("root"));
+    expect(index.rootRunId("child")).toBe("root");
+  });
+
+  it("rebuilds when an appended run would reparent existing records", () => {
+    const child = run({ parentRunId: "late-parent", runId: "child", startedAtMs: 2 });
+    const index = createRunHistoryIndex([child]);
+    expect(index.update([run({ runId: "late-parent", startedAtMs: 1 }), child])).toBeUndefined();
+    expect(index.rootRunId("child")).toBe("child");
   });
 
   it("leaves a large overlapping update for one full rebuild", () => {
