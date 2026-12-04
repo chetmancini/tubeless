@@ -1,6 +1,7 @@
 import type { StoredPipelineRun, StoredPipelineDefinition } from "./run-store.js";
+import { matchRunSnapshot, planAppendedParents } from "./run-history-snapshot.js";
 
-interface RunHistoryItem {
+export interface RunHistoryItem {
   readonly runId: string;
   readonly pipelineId: string;
   readonly correlationId?: string;
@@ -213,6 +214,14 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     roots.push(run);
   }
 
+  // Parent ids that no recorded run satisfies; a later run with one of these ids re-parents roots.
+  const unresolvedParentIds = new Set<string>();
+  for (const run of runs) {
+    const parentRunId = parentIdByRunId.get(run.runId);
+    if (parentRunId !== undefined && !runsById.has(parentRunId))
+      unresolvedParentIds.add(parentRunId);
+  }
+
   const rootIdByRunId = new Map<string, string | undefined>();
   for (const run of runs) {
     if (rootIdByRunId.has(run.runId)) continue;
@@ -320,28 +329,23 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
   return {
     roots,
     update(nextRuns) {
-      if (nextRuns.length !== currentRuns.length || runsById.size !== currentRuns.length)
-        return undefined;
-      const changed: T[] = [];
-      let remainingWork = currentRuns.length;
-      for (let index = 0; index < nextRuns.length; index++) {
-        const next = nextRuns[index];
-        const previous = currentRuns[index];
-        if (next === previous) continue;
-        if (
-          next.runId !== previous.runId ||
-          next.parentRunId !== previous.parentRunId ||
-          next.startedAtMs !== previous.startedAtMs
-        )
-          return undefined;
-        remainingWork -= childrenOf(next.runId).length;
-        let id: string | undefined = next.runId;
-        while (id && runsById.has(id)) {
-          if (--remainingWork < 0) return undefined;
-          id = parentIdByRunId.get(id);
-        }
-        changed.push(next);
-      }
+      const match = matchRunSnapshot(
+        currentRuns,
+        nextRuns,
+        runsById,
+        (id) => parentIdByRunId.get(id),
+        childrenOf
+      );
+      if (!match) return undefined;
+      const { appended, changed } = match;
+
+      // Additions extend existing roots or hang new subtrees from recorded runs. Anything that
+      // would move recorded runs between roots (cycles, dangling parents that now arrive) still
+      // needs a fresh index.
+      const plan = planAppendedParents(appended, runsById, unresolvedParentIds);
+      if (!plan) return undefined;
+      const { appendedIds, dangling, parents: appendedParent } = plan;
+
       const affected = new Set<string>();
       for (const next of changed) {
         const previous = runsById.get(next.runId)!;
@@ -351,8 +355,9 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
         runsById.set(next.runId, next);
         const rootIndex = rootIds.get(next.runId);
         if (rootIndex !== undefined) roots[rootIndex] = next;
-        const parentId = parentIdByRunId.get(next.runId);
-        if (parentId) childrenByParentId.get(parentId)![childIndexById.get(next.runId)!] = next;
+        const parentRunId = parentIdByRunId.get(next.runId);
+        if (parentRunId)
+          childrenByParentId.get(parentRunId)![childIndexById.get(next.runId)!] = next;
         let id: string | undefined = next.runId;
         while (id && runsById.has(id)) {
           affected.add(id);
@@ -363,6 +368,93 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
         // A parent's steps and agent metadata determine its direct children's origins.
         for (const child of childrenOf(next.runId)) affected.add(child.runId);
       }
+      for (const id of dangling) unresolvedParentIds.add(id);
+
+      if (appended.length > 0) {
+        const parents = new Set<string>();
+        const newRoots: T[] = [];
+        for (const run of appended) {
+          const parentRunId = appendedParent.get(run.runId);
+          runsById.set(run.runId, run);
+          parentIdByRunId.set(run.runId, parentRunId);
+          affected.add(run.runId);
+          if (parentRunId === undefined) {
+            newRoots.push(run);
+            continue;
+          }
+          const siblings = childrenByParentId.get(parentRunId);
+          if (siblings) siblings.push(run);
+          else childrenByParentId.set(parentRunId, [run]);
+          parents.add(parentRunId);
+        }
+        for (const parentRunId of parents) {
+          const siblings = childrenByParentId.get(parentRunId)!;
+          siblings.sort((left, right) => right.startedAtMs - left.startedAtMs);
+          siblings.forEach((child, index) => childIndexById.set(child.runId, index));
+        }
+
+        // Aggregate each new subtree, then fold its totals into the recorded ancestors.
+        for (const run of appended) {
+          const parentRunId = appendedParent.get(run.runId);
+          if (parentRunId !== undefined && appendedIds.has(parentRunId)) continue;
+          const rootId = parentRunId === undefined ? run.runId : rootIdByRunId.get(parentRunId)!;
+          const stack: { exiting: boolean; id: string }[] = [{ exiting: false, id: run.runId }];
+          while (stack.length > 0) {
+            const frame = stack.pop()!;
+            if (frame.exiting) {
+              let count = 0;
+              let running = Number(runsById.get(frame.id)?.status === "running");
+              let events = runsById.get(frame.id)?.eventCount ?? 0;
+              for (const child of childrenByParentId.get(frame.id) ?? EMPTY_RUNS) {
+                if (!appendedIds.has(child.runId)) continue;
+                count += 1 + descendantCountById.get(child.runId)!;
+                running += subtreeRunningById.get(child.runId)!;
+                events += subtreeEventsById.get(child.runId)!;
+              }
+              descendantCountById.set(frame.id, count);
+              subtreeRunningById.set(frame.id, running);
+              subtreeEventsById.set(frame.id, events);
+              rootIdByRunId.set(frame.id, rootId);
+              continue;
+            }
+            if (descendantCountById.has(frame.id)) continue;
+            stack.push({ exiting: true, id: frame.id });
+            for (const child of childrenByParentId.get(frame.id) ?? EMPTY_RUNS) {
+              if (appendedIds.has(child.runId) && !descendantCountById.has(child.runId)) {
+                stack.push({ exiting: false, id: child.runId });
+              }
+            }
+          }
+        }
+        for (const run of appended) {
+          const parentRunId = appendedParent.get(run.runId);
+          if (parentRunId === undefined || appendedIds.has(parentRunId)) continue;
+          const count = 1 + descendantCountById.get(run.runId)!;
+          const events = subtreeEventsById.get(run.runId)!;
+          const running = subtreeRunningById.get(run.runId)!;
+          let id: string | undefined = parentRunId;
+          while (id && runsById.has(id)) {
+            descendantCountById.set(id, descendantCountById.get(id)! + count);
+            subtreeEventsById.set(id, subtreeEventsById.get(id)! + events);
+            subtreeRunningById.set(id, subtreeRunningById.get(id)! + running);
+            affected.add(id);
+            id = parentIdByRunId.get(id);
+          }
+        }
+
+        if (newRoots.length > 0) {
+          // Snapshot order settles root ties, so rebuild the short root list instead of merging.
+          roots.length = 0;
+          rootIds.clear();
+          for (const run of nextRuns) {
+            const parentRunId = parentIdByRunId.get(run.runId);
+            if (parentRunId && runsById.has(parentRunId)) continue;
+            rootIds.set(run.runId, roots.length);
+            roots.push(run);
+          }
+        }
+      }
+
       currentRuns = nextRuns;
       return affected;
     },

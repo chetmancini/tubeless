@@ -28,6 +28,7 @@ import type {
 export class StudioHistory {
   readonly #index;
   readonly #summaries;
+  readonly #rootRanks = new Map<string, number>();
   #roots;
   #definitions;
   #pipelines;
@@ -39,10 +40,34 @@ export class StudioHistory {
     this.#summaries = new Map(
       source.runs.map((run) => [run.runId, summarizeRun(run, this.#index)])
     );
-    this.#roots = this.#index.roots.map((run) => this.#summaries.get(run.runId)!).sort(activeFirst);
+    this.#index.roots.forEach((run, position) => this.#rootRanks.set(run.runId, position));
+    this.#roots = this.#index.roots
+      .map((run) => this.#summaries.get(run.runId)!)
+      .sort((left, right) => this.#rootOrder(left, right));
     this.#definitions = source.definitions.map(summarizeDefinition);
     this.#pipelines = summarizePipelines(this.#summaries.values());
     this.#eventCount = source.runs.reduce((sum, run) => sum + run.eventCount, 0);
+  }
+
+  /** Activity first; the index position keeps tied roots in snapshot order. */
+  #rootOrder(left: StoredRunSummary, right: StoredRunSummary): number {
+    return (
+      activeFirst(left, right) ||
+      this.#rootRanks.get(left.runId)! - this.#rootRanks.get(right.runId)!
+    );
+  }
+
+  #repositionRoot(summary: StoredRunSummary): void {
+    const current = this.#roots.findIndex((root) => root.runId === summary.runId);
+    if (current >= 0) this.#roots.splice(current, 1);
+    let low = 0;
+    let high = this.#roots.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (this.#rootOrder(this.#roots[middle], summary) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    this.#roots.splice(low, 0, summary);
   }
 
   /** Return false when this revision needs a fresh history index. */
@@ -52,21 +77,41 @@ export class StudioHistory {
     if (!affected) return false;
     let rootsChanged = false;
     let pipelinesChanged = false;
+    let addedRuns = false;
+    const changedRoots: StoredRunSummary[] = [];
     for (const id of affected) {
       const run = this.#index.runById(id)!;
-      const previous = this.#summaries.get(id)!;
-      this.#eventCount += run.eventCount - previous.eventCount;
+      const previous = this.#summaries.get(id);
+      if (previous) this.#eventCount += run.eventCount - previous.eventCount;
+      else {
+        addedRuns = true;
+        this.#eventCount += run.eventCount;
+      }
       const summary = summarizeRun(run, this.#index);
       this.#summaries.set(id, summary);
-      rootsChanged ||= summary.rootRunId === id;
       pipelinesChanged ||=
-        previous.status !== summary.status || previous.pipelineId !== summary.pipelineId;
+        !previous ||
+        previous.status !== summary.status ||
+        previous.pipelineId !== summary.pipelineId;
+      if (summary.rootRunId !== id) continue;
+      if (previous) changedRoots.push(summary);
+      else rootsChanged = true;
+    }
+    if (addedRuns) {
+      // Snapshot order breaks ties in filtered pages and pipeline recency; new runs belong in place.
+      const ordered = new Map<string, StoredRunSummary>();
+      for (const run of source.runs) ordered.set(run.runId, this.#summaries.get(run.runId)!);
+      this.#summaries.clear();
+      for (const [runId, summary] of ordered) this.#summaries.set(runId, summary);
     }
     if (rootsChanged) {
+      this.#rootRanks.clear();
+      this.#index.roots.forEach((run, position) => this.#rootRanks.set(run.runId, position));
       this.#roots = this.#index.roots
         .map((run) => this.#summaries.get(run.runId)!)
-        .sort(activeFirst);
+        .sort((left, right) => this.#rootOrder(left, right));
     }
+    for (const summary of changedRoots) this.#repositionRoot(summary);
     if (pipelinesChanged) this.#pipelines = summarizePipelines(this.#summaries.values());
     this.#definitions = source.definitions.map(summarizeDefinition);
     this.#search = undefined;

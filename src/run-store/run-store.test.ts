@@ -288,6 +288,26 @@ describe("pipeline run store projections", () => {
     });
   });
 
+  it("refreshes cached definition fields when later events start a newer run", () => {
+    const projector = createPipelineRunProjector();
+    projector.append([
+      event(1, "pipeline.started", { payload: { targetIds: ["a"] } }),
+      event(2, "step.planned", { payload: { name: "A" }, stepId: "a" }),
+    ]);
+    expect(projector.snapshot().definitions[0]).toMatchObject({
+      targetIds: ["a"],
+      steps: [{ id: "a", name: "A" }],
+    });
+    projector.append([
+      event(3, "pipeline.started", { payload: { targetIds: ["b"] }, runId: "run-2" }),
+      event(4, "step.planned", { payload: { name: "B" }, runId: "run-2", stepId: "b" }),
+    ]);
+    expect(projector.snapshot().definitions[0]).toMatchObject({
+      targetIds: ["b"],
+      steps: [{ id: "b", name: "B" }],
+    });
+  });
+
   it("projects nested pipeline metadata onto run steps and observed definitions", () => {
     const nested = {
       mode: "for-each" as const,

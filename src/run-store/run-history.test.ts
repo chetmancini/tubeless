@@ -309,13 +309,12 @@ describe("createRunHistoryIndex", () => {
     expect(originalRuns).toEqual(original);
   });
 
-  it("rejects structural updates before replacing any records", () => {
-    const first = run({ runId: "first" });
-    const second = run({ runId: "second" });
+  it("rejects structural rewrites before replacing any records", () => {
+    const first = run({ runId: "first", startedAtMs: 2 });
+    const second = run({ runId: "second", startedAtMs: 1 });
     const runs = [first, second];
     const index = createRunHistoryIndex(runs);
     for (const next of [
-      [...runs, run({ runId: "third" })],
       [second, first],
       [
         { ...first, eventCount: 2 },
@@ -330,6 +329,54 @@ describe("createRunHistoryIndex", () => {
       expect(index.runById("first")).toBe(first);
       expect(index.subtreeEventCount("first")).toBe(1);
     }
+  });
+
+  it("indexes appended runs like a fresh index", () => {
+    const root = run({ runId: "root", startedAtMs: 10 });
+    const quiet = run({ runId: "quiet", startedAtMs: 1 });
+    const index = createRunHistoryIndex([root, quiet]);
+    const sibling = run({ runId: "sibling", parentRunId: "root", startedAtMs: 7 });
+    const child = run({ runId: "child", parentRunId: "root", startedAtMs: 6, status: "running" });
+    const grandchild = run({
+      runId: "grandchild",
+      parentRunId: "child",
+      startedAtMs: 5,
+      status: "running",
+    });
+    const tied = run({ runId: "tied", startedAtMs: 1 });
+    const next = [root, sibling, child, grandchild, quiet, tied];
+    expect(index.update(next)).toBeDefined();
+    const fresh = createRunHistoryIndex(next);
+    expect(index.roots).toEqual(fresh.roots);
+    expect(index.roots.map((item) => item.runId)).toEqual(["root", "quiet", "tied"]);
+    expect(index.childrenOf("root").map((item) => item.runId)).toEqual(["sibling", "child"]);
+    for (const record of next) {
+      expect(index.ancestorsOf(record.runId)).toEqual(fresh.ancestorsOf(record.runId));
+      expect(index.childrenOf(record.runId)).toEqual(fresh.childrenOf(record.runId));
+      expect(index.descendantCount(record.runId)).toBe(fresh.descendantCount(record.runId));
+      expect(index.subtreeEventCount(record.runId)).toBe(fresh.subtreeEventCount(record.runId));
+      expect(index.subtreeIsRunning(record.runId)).toBe(fresh.subtreeIsRunning(record.runId));
+      expect(index.rootRunId(record.runId)).toBe(fresh.rootRunId(record.runId));
+    }
+  });
+
+  it("takes root ties from snapshot order when a new root arrives", () => {
+    const first = run({ runId: "first" });
+    const second = run({ runId: "second" });
+    const index = createRunHistoryIndex([first, second]);
+    const newcomer = run({ runId: "newcomer" });
+    const next = [newcomer, first, second];
+    expect(index.update(next)).toBeDefined();
+    expect(index.roots.map((item) => item.runId)).toEqual(["newcomer", "first", "second"]);
+    expect(index.roots).toEqual(createRunHistoryIndex(next).roots);
+  });
+
+  it("rebuilds when an arriving run re-parents recorded roots", () => {
+    const orphan = run({ runId: "orphan", parentRunId: "gone", startedAtMs: 2 });
+    const index = createRunHistoryIndex([orphan]);
+    expect(index.update([orphan, run({ runId: "gone", startedAtMs: 1 })])).toBeUndefined();
+    expect(index.runById("gone")).toBeUndefined();
+    expect(index.roots.map((item) => item.runId)).toEqual(["orphan"]);
   });
 
   it("leaves a large overlapping update for one full rebuild", () => {

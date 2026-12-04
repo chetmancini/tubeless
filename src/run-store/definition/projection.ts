@@ -21,7 +21,14 @@ function definitionStep(
   };
 }
 
+type DefinitionBasis = Pick<
+  StoredPipelineDefinition,
+  "identity" | "snapshot" | "steps" | "targetIds"
+>;
+
 export class DefinitionProjection {
+  /** Clone-free snapshot materialization; every append invalidates it. */
+  #basis?: DefinitionBasis;
   #snapshot?: PipelineDefinitionSnapshot;
   #definitionRun: { id: string; startedAtMs: number; startedEventId: number } | undefined;
   #firstSeenAtMs: number;
@@ -37,6 +44,7 @@ export class DefinitionProjection {
   }
 
   append(event: StoredPipelineEvent): void {
+    this.#basis = undefined;
     this.#firstSeenAtMs = Math.min(this.#firstSeenAtMs, event.timestampMs);
     this.#lastSeenAtMs = Math.max(this.#lastSeenAtMs, event.timestampMs);
     if (event.name === "pipeline.started") {
@@ -71,18 +79,28 @@ export class DefinitionProjection {
   }
 
   snapshot(pipelineRuns: readonly StoredPipelineRun[]): StoredPipelineDefinition {
-    const identity = pipelineRuns[0].definitionIdentity;
-    const snapshot = this.#snapshot;
+    let basis = this.#basis;
+    if (!basis) {
+      const identity = pipelineRuns[0].definitionIdentity;
+      const snapshot = this.#snapshot;
+      basis = {
+        ...(identity ? { identity: { ...identity } } : {}),
+        ...(snapshot ? { snapshot: structuredClone(snapshot) } : {}),
+        steps: [...this.#latestSteps.values()].map((step) => structuredClone(step)),
+        targetIds: [...(snapshot?.targetIds ?? this.#targetIds)],
+      };
+      this.#basis = basis;
+    }
     return {
       activeRuns: pipelineRuns.filter(({ status }) => status === "running").length,
       firstSeenAtMs: this.#firstSeenAtMs,
       lastSeenAtMs: this.#lastSeenAtMs,
       pipelineId: pipelineRuns[0].pipelineId,
-      ...(identity ? { identity: { ...identity } } : {}),
-      ...(snapshot ? { snapshot: structuredClone(snapshot) } : {}),
+      ...(basis.identity ? { identity: basis.identity } : {}),
+      ...(basis.snapshot ? { snapshot: basis.snapshot } : {}),
       runCount: pipelineRuns.length,
-      steps: [...this.#latestSteps.values()].map((step) => structuredClone(step)),
-      targetIds: [...(snapshot?.targetIds ?? this.#targetIds)],
+      steps: basis.steps,
+      targetIds: basis.targetIds,
     };
   }
 }

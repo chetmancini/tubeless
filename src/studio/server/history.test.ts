@@ -107,7 +107,7 @@ it("matches fresh history for filtered pages, nested activity, origins and defin
   );
 });
 
-it("leaves the old history intact when membership, parent links or start times change", () => {
+it("leaves the old history intact when a new run would re-parent roots or a link changes", () => {
   const root = run("root");
   const child = run("child", { parentRunId: "missing" });
   const source = snapshot([root, child]);
@@ -127,6 +127,59 @@ it("leaves the old history intact when membership, parent links or start times c
     expect(history.update(snapshot(runs))).toBe(false);
     expect(history.workspace(0)).toEqual(before);
   }
+});
+
+it("matches fresh history when new runs join mid-stream", () => {
+  const root = run("root", { startedAtMs: 5 });
+  const quiet = run("quiet");
+  let runs = [root, quiet];
+  const history = new StudioHistory(snapshot(runs));
+  const before = history.workspace(0);
+  const additions = [
+    run("child", { parentRunId: "root", pipelineId: "child", startedAtMs: 4, status: "running" }),
+    run("nested", { parentRunId: "child", pipelineId: "child", startedAtMs: 3, status: "running" }),
+    run("top", { status: "running" }),
+  ];
+  for (const added of additions) {
+    runs = [...runs, added].sort((left, right) => right.startedAtMs - left.startedAtMs);
+    const source = snapshot(runs);
+    expect(history.update(source)).toBe(true);
+    const fresh = new StudioHistory(source);
+    for (const query of ["", "nested", "quiet", "missing"]) {
+      for (const offset of [0, 50]) {
+        for (const pipelineId of ["", "work", "child"]) {
+          expect(history.workspace(offset, query, offset, "nested", pipelineId)).toEqual(
+            fresh.workspace(offset, query, offset, "nested", pipelineId)
+          );
+        }
+      }
+    }
+    for (const record of runs) {
+      expect(history.detail(record)).toEqual(fresh.detail(record));
+      expect(history.childRuns(record.runId, 0)).toEqual(fresh.childRuns(record.runId, 0));
+    }
+  }
+  expect(history.workspace(9).runs.find((entry) => entry.runId === "quiet")).toBe(
+    before.runs.find((entry) => entry.runId === "quiet")
+  );
+});
+
+it("reorders active roots in place when a new child starts running", () => {
+  const plain = run("plain", { startedAtMs: 2 });
+  const active = run("active", { status: "running", startedAtMs: 2 });
+  const history = new StudioHistory(snapshot([plain, active]));
+  expect(history.workspace(1).activeRootRuns.map((entry) => entry.runId)).toEqual(["active"]);
+  const source = snapshot([
+    plain,
+    run("plain-child", { parentRunId: "plain", status: "running" }),
+    active,
+  ]);
+  expect(history.update(source)).toBe(true);
+  expect(history.workspace(1)).toEqual(new StudioHistory(source).workspace(1));
+  expect(history.workspace(1).activeRootRuns.map((entry) => entry.runId)).toEqual([
+    "plain",
+    "active",
+  ]);
 });
 
 it("limits active root runs independently of history scope, search, and pagination", () => {

@@ -189,6 +189,7 @@ describe("module runtime boundaries", () => {
       "run-store/run-store-reader.js",
       "run-store/run-store-query.js",
       "run-store/run-history.js",
+      "run-store/run-history-snapshot.js",
       "run-store/run-store-schema.js",
       "run-store/step-plan-projection.js",
       "studio/server/api.js",
