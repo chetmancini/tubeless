@@ -4,7 +4,15 @@ import {
   type StudioLaunchMetadata,
 } from "../studio/shared/launch-metadata.js";
 
-export function createSqliteLaunchMetadataStore(storage: SqliteStorage) {
+export interface SqliteLaunchMetadataStore {
+  /** Caller owns the surrounding launch/admission transaction. */
+  record(metadata: StudioLaunchMetadata): void;
+  forRun(runId: string): Promise<StudioLaunchMetadata | undefined>;
+  /** Caller must refuse active launches and clear events in the same transaction. */
+  clear(): void;
+}
+
+export function createSqliteLaunchMetadataStore(storage: SqliteStorage): SqliteLaunchMetadataStore {
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS tubeless_launch_metadata (
     launch_id TEXT PRIMARY KEY NOT NULL,
     metadata_json TEXT NOT NULL

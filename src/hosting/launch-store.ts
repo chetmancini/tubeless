@@ -2,6 +2,11 @@ import type { PipelineRunEventReader } from "../run-store/run-store.js";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import type { HostedFailureReason } from "./run-contract.js";
 
+/** Appends share the adapter's surrounding transaction. */
+export interface LaunchEventStore {
+  append(events: readonly PipelineTraceEvent[]): void;
+}
+
 export type BatchAcknowledgement =
   | { readonly accepted: false }
   | { readonly accepted: true; readonly runId?: string };

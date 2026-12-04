@@ -90,7 +90,7 @@ export function encodeRunnerCompletion(
   return body;
 }
 
-interface DecodedAttemptBatch {
+export interface DecodedAttemptBatch {
   readonly attemptId: string;
   readonly sequence: number;
   readonly events: readonly PipelineTraceEvent[];

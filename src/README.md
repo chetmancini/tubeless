@@ -210,8 +210,14 @@ Only boundaries that are not obvious from names are listed.
 - `run.ts` owns execution admission and deadlines. `trace-batching.ts` owns limits and
   ordered batching for hosted trace delivery. `run-coordinator.ts`
   owns launch validation and acknowledgements through a `HostedRunDriver`.
-  `launch-admission.ts` owns idempotent submission policy; the SQLite adapters
-  commit history and launch mutations in one transaction. `launch-metadata*.ts` owns
+  `launch-admission.ts` owns idempotent submission policy. `launch-store-sqlite.ts`
+  composes the launch record, attempt and collector adapters over one connection;
+  each collaborator publishes untransacted operations so admission, history and
+  credential mutations commit in one transaction. `launch/record-sqlite.ts` owns
+  `tubeless_launches` rows and committed history sequences, `attempt/store-sqlite.ts`
+  owns attempt claims, cancellation intent and failure receipts, and
+  `collector/store-sqlite.ts` owns collector credentials and authority rechecks.
+  `launch-metadata*.ts` owns
   opt-in input capture (history, deletable without deleting admission keys; schema in
   `studio/shared/launch-metadata.ts`), and `admitted-studio-launcher.ts` bridges
   durable admission to browser start acknowledgements. `execution-store-sqlite.ts`
