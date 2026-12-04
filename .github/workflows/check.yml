@@ -64,10 +64,12 @@ jobs:
           bun run --silent pack:verify
       - name: Summarize public API report diff
         if: github.event_name == 'pull_request' && matrix.node == 24
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          node scripts/summarize-api-report-diff.mjs --git-base "origin/${{ github.base_ref }}" >> "$GITHUB_STEP_SUMMARY"
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          node scripts/summarize-api-report-diff.mjs --git-base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
       - name: Confirm Node used for pack smoke
         run: node --version
       - name: Upload Tubeless trace

@@ -127,7 +127,12 @@ test-run:
 # sources change. The Studio client bundle is not a tsrs output; regenerate it
 # when any file under src changes.
 watch: build
-	bun run studio:watch & bun run build:watch & bun run test:watch; wait
+	@pids=""; \
+	trap 'kill $$pids 2>/dev/null || true' EXIT INT TERM; \
+	bun run studio:watch & pids="$$pids $$!"; \
+	bun run build:watch & pids="$$pids $$!"; \
+	bun run test:watch & pids="$$pids $$!"; \
+	wait
 
 docs-check:
 	bun run docs:check
