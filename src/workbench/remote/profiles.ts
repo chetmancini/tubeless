@@ -76,13 +76,24 @@ export async function readRemote(directory: string, name: string): Promise<Remot
 
 export async function remoteNames(directory: string): Promise<string[]> {
   try {
-    return (await readdir(directory))
-      .filter((file) => file.endsWith(".json"))
-      .map((file) => file.slice(0, -5))
+    return (await readdir(directory, { withFileTypes: true }))
+      .filter((file) => file.name.endsWith(".json") && (file.isFile() || file.isSymbolicLink()))
+      .map(({ name }) => name.slice(0, -5))
       .filter((name) => REMOTE_NAME.test(name))
       .sort();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+export async function removeRemote(directory: string, name: string): Promise<void> {
+  const file = join(directory, remoteName(name) + ".json");
+  try {
+    await unlink(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      throw new Error(`Remote "${name}" is not configured.`);
     throw error;
   }
 }
@@ -104,7 +115,9 @@ export async function saveRemote(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     if (isDeepStrictEqual(await readRemote(directory, name), remote)) return;
-    throw new Error(`Remote "${name}" already exists. Choose another --name.`);
+    throw new Error(
+      `Remote "${name}" already exists. Choose another --name or run tubeless remote remove ${name} before reconnecting.`
+    );
   } finally {
     await unlink(pending);
   }

@@ -254,11 +254,13 @@ manifest decoder for data-only inspection.
 
 - Create or connect a named remote with `tubeless remote create` or
   `tubeless remote connect`. Both support Tubeless Cloud and self-hosted
-  Cloudflare. Use `--remote <name>` to target a saved deployment. See
-  [named remotes](./cli.md#named-remotes).
+  Cloudflare. Use `--remote <name>` to target a saved deployment. Shell completion
+  offers saved names. Use `tubeless remote remove <name>` to delete a local profile.
+  See [named remotes](./cli.md#named-remotes).
 - Use `tubeless remote pipelines list --remote <name> --json` to inspect the
-  deployed Cloudflare or Railway catalog before launching. Use descriptor `key`
-  values when building structured inputs. See
+  deployed catalog before launching. For Tubeless Cloud, read the `cloud list`
+  array and use the pipeline name or slug. For Cloudflare or Railway, read
+  `commands` and use descriptor `key` values when building structured inputs. See
   [list deployed pipelines](./cli.md#list-deployed-pipelines).
 - For manual setup, host Studio and a project with `tubeless init cloudflare` and the
   [deploy guide](./deploy-cloudflare.md); do not hand-write the Worker or its

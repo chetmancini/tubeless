@@ -7,6 +7,7 @@ import { runRemote } from "../workbench-remote.js";
 import { CLOUDFLARE_DEV_DEPENDENCIES } from "../workbench-init-cloudflare.js";
 import { baseRun, pipeline, service, testDirectory } from "../cloud/command/index.test-support.js";
 import { FOLLOW_MEDIA_TYPE } from "../cloud/follow-protocol.js";
+import { remoteDirectory, saveRemote } from "./profiles.js";
 import type { RemoteProcess } from "./process.js";
 
 const worker = "https://jobs.example.test";
@@ -131,6 +132,55 @@ it("saves a Railway catalog connection without its password and preserves remote
   expect(new Headers(options?.headers).get("x-tubeless-execution")).toBe("1");
   expect(errors).toEqual([]);
   expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it("removes only the named local profile and frees its name for reuse", async () => {
+  const { io, env, output, errors } = await fixture();
+  const directory = remoteDirectory(env);
+  const saved = { provider: "railway", host: worker } as const;
+  await saveRemote(directory, "jobs", saved);
+  await saveRemote(directory, "other", saved);
+  await writeFile(join(directory, "jobs.json"), "{");
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  const deps = { env, fetch };
+  expect(await runRemote(["remove"], io, deps)).toBe(1);
+  expect(await runRemote(["remove", "jobs", "other"], io, deps)).toBe(1);
+  expect(await runRemote(["remove", "../jobs"], io, deps)).toBe(2);
+  expect(await readFile(join(directory, "jobs.json"), "utf8")).toBe("{");
+  expect(await runRemote(["remove", "jobs"], io, deps)).toBe(0);
+  expect(output.at(-1)).toBe('Removed remote "jobs".\n');
+  expect(await runRemote(["remove", "jobs"], io, deps)).toBe(2);
+  expect(errors.at(-1)).toContain('Remote "jobs" is not configured.');
+  expect(await runRemote(["list", "--json"], io, deps)).toBe(0);
+  expect(JSON.parse(output.at(-1) ?? "null")).toEqual([{ name: "other", ...saved }]);
+  expect(fetch).not.toHaveBeenCalled();
+  await saveRemote(directory, "jobs", { ...saved, host: "https://replacement.example.test" });
+});
+
+it("lists Cloud pipelines using the host and workspace of a saved remote", async () => {
+  const { io, env, errors, output } = await fixture();
+  const host = "https://other-cloud.example.test";
+  await saveRemote(remoteDirectory(env), "cloud", {
+    provider: "tubeless-cloud",
+    host,
+    workspaceId: "saved-workspace",
+  });
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([pipeline]));
+  const deps = { env: { ...env, TUBELESS_TOKEN: "test-session-token" }, fetch };
+  const args = ["pipelines", "list", "--remote", "cloud"];
+  expect(await runRemote([...args, "--json"], io, deps)).toBe(0);
+  expect(JSON.parse(output[0])).toEqual([pipeline]);
+  expect(await runRemote(["pipelines", "list"], io, deps)).toBe(0);
+  expect(output[1]).toContain(
+    "orders: Orders (cloud-orders) available commit=stored-sha branch=main"
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+  for (const [url, options] of fetch.mock.calls) {
+    expect(String(url)).toBe(`${host}/api/v1/workspaces/saved-workspace/pipelines`);
+    expect(options?.method ?? "GET").toBe("GET");
+    expect(new Headers(options?.headers).get("authorization")).toBe("Bearer test-session-token");
+  }
+  expect(errors).toEqual([]);
 });
 
 it("opens Cloudflare Access login on first connect and keeps the browser token out of output", async () => {

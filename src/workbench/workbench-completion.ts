@@ -7,6 +7,7 @@ import {
   runWorkbenchSubcommand,
 } from "./workbench-subcommand.js";
 import { didYouMean } from "../utilities/suggest.js";
+import { remoteDirectory, remoteNames } from "./remote/profiles.js";
 import {
   DEFAULT_PIPELINE_PROJECT_FILE,
   loadPipelineProjectFile,
@@ -173,6 +174,7 @@ async function flagValueCompletion(
   if (typeof value !== "string") return valuesOf(value);
   if (value === "file") return FILE_COMPLETION;
   if (value === "text") return NO_COMPLETION;
+  if (value === "remote") return valuesOf(await remoteNames(remoteDirectory(process.env)));
   if (!projectCompletionAllowed()) return NO_COMPLETION;
   const target = scanned.positionals[0];
   if (target === undefined) return NO_COMPLETION;

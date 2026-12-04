@@ -460,13 +460,12 @@ source <(tubeless completion zsh)      # ~/.zshrc, after compinit
 tubeless completion fish | source      # ~/.config/fish/config.fish
 ```
 
-Completion covers commands, flags, project pipeline IDs, `plan` targets and steps,
-and the flags of the pipeline command after `tubeless run <id> --`. Reading those
-project-derived candidates imports the project module, and an import runs its
-top-level code, so they are opt-in: set `TUBELESS_COMPLETE_PROJECT=1` in the shell
-that runs completion. Without it, completion offers commands, flags, fixed values,
-and file paths but never loads a project file, so `<TAB>` in a freshly cloned
-directory cannot run its code. No handlers run either way.
+Completion covers commands, flags, fixed values, file paths, and saved profile
+names for `--remote`. Remote names come from filenames in the profile directory.
+Project pipeline IDs, `plan` targets and steps, and pipeline flags after
+`tubeless run <id> --` require `TUBELESS_COMPLETE_PROJECT=1`. Those completions
+import the project module and run its top-level code. No pipeline handlers run
+during completion.
 
 ## Prompt a workspace agent
 
@@ -628,12 +627,17 @@ deployed execution API before saving it. See the [Cloudflare wizard](./deploy-cl
 Railway is connect-only: deploy the [Railway starter](./deploy-railway.md), then run
 `tubeless remote connect <origin> --provider railway`.
 
-Profiles live in `~/.config/tubeless/remotes/` (or under `XDG_CONFIG_HOME` when
-set). Each profile is a JSON file containing the remote destination and its
-authentication mode. Credentials stay in their provider's login store or the
-environment. Use `--remote <name>` to select a profile. Tubeless selects the sole
-saved remote automatically, and requires a choice when several are configured.
+Profiles live in `~/.config/tubeless/remotes/`, or in `tubeless/remotes/` under
+an absolute `XDG_CONFIG_HOME`. Each profile is a JSON file containing the remote
+destination and its authentication mode. Credentials stay in their provider's
+login store or the environment. Use `--remote <name>` to select a profile. Tubeless
+selects the sole saved remote automatically and requires a choice when several
+are configured.
 For self-hosted execution, `--host <origin>` still works directly.
+
+Use `tubeless remote remove <name>` to delete a local profile. To use the same
+name for a different destination, remove the profile and run `remote connect`
+with `--name <name>`.
 
 Foreground runs and `remote status <run-id> --follow` stream logs and progress
 from Tubeless Cloud. Use `--poll` to follow on Cloud deployments without streaming
@@ -644,16 +648,21 @@ as `cloud cancel`. Both use the host and workspace from the profile. With
 
 ## List deployed pipelines
 
-`tubeless remote list` lists saved connections. Use `tubeless remote pipelines list`
-to see the launchable pipeline commands on a self-hosted Cloudflare or Railway
-deployment, including commands with no run history. You can run it outside the
-project checkout. Use `--remote <name>` to select a saved connection. When there
-is exactly one saved remote, Tubeless can select it automatically.
+`tubeless remote list` lists saved connections. `tubeless remote pipelines list`
+shows the catalog for a Tubeless Cloud workspace or a self-hosted Cloudflare or
+Railway deployment, including pipelines with no run history. You can run it
+outside the project checkout. Use `--remote <name>` to select a saved connection.
+When there is exactly one saved remote, Tubeless can select it automatically.
 
 ```sh
 tubeless remote pipelines list --remote production --json
 tubeless remote pipelines list --host https://studio.example.com --json
 ```
+
+For a saved Tubeless Cloud remote, this command uses the profile's host and
+workspace and returns the same output as `cloud list`. With `--json`, it returns
+an array of Cloud pipelines with `id`, `slug`, `name`, `branch`, `commit`,
+`enabled`, and `available` fields. Use a listed name or slug with `remote run`.
 
 Direct Cloudflare URLs use `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
 Named Cloudflare remotes use the Access authentication mode saved by `remote connect`.
@@ -666,8 +675,8 @@ tubeless remote connect https://jobs.up.railway.app --provider railway --name jo
 tubeless remote pipelines list --remote jobs
 ```
 
-The JSON response contains `commands` and includes `projectId` and `deploymentId`
-when the deployment provides them. Each command contains its ID, name and parameter
+The self-hosted JSON response contains `commands` and includes `projectId` and
+`deploymentId` when the deployment provides them. Each command contains its ID, name and parameter
 descriptors. To build a submission file, use the parameter `key` values
 as JSON keys, for example `{ "source": "daily.csv", "dryRun": true }` for the
 `validated-import` example. Use `remote run <command-id> --input-file input.json`

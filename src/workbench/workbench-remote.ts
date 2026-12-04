@@ -3,7 +3,12 @@ import { isLaunchIdentifier } from "../utilities/launch-identifier.js";
 import type { CloudCommandDependencies } from "./cloud/shared.js";
 import type { RemoteExecution } from "./remote/execution.js";
 import type { RemoteProcess } from "./remote/process.js";
-import { remoteDirectory, selectRemote, type RemoteDestination } from "./remote/profiles.js";
+import {
+  removeRemote,
+  remoteDirectory,
+  selectRemote,
+  type RemoteDestination,
+} from "./remote/profiles.js";
 import { DEFAULT_PIPELINE_PROJECT_FILE } from "./workbench-project-loader.js";
 import { WORKBENCH_SPECS } from "./workbench-command-specs.js";
 import { normalizeRemoteOrigin } from "./workbench-remote-io.js";
@@ -40,7 +45,7 @@ function executionRequest(
   }
   if (operation !== "run" && operation !== "status" && operation !== "cancel")
     throw new Error(
-      "Choose remote connect, create, list, pipelines list, run, status, cancel or runner."
+      "Choose remote connect, create, list, remove, pipelines list, run, status, cancel or runner."
     );
   if (args.length !== 1) throw new Error("Pass one command or execution ID.");
   const id = args[0];
@@ -86,13 +91,33 @@ export async function runRemote(
             managed.cleanup();
           }
         };
+        if (operation === "remove") {
+          if (args.length !== 1) return writeUsageError(commandIo, "Pass one remote name.", usage);
+          return runConnected(async (signal) => {
+            signal.throwIfAborted();
+            await removeRemote(directory, args[0]);
+            commandIo.stdout.write(`Removed remote "${args[0]}".\n`);
+            return 0;
+          });
+        }
         if (operation === "pipelines") {
           if (args.length !== 1 || args[0] !== "list")
             return writeUsageError(commandIo, "Use remote pipelines list.", usage);
           return runConnected(async (signal) => {
             const destination = await resolveDestination(directory, values);
-            if (destination.provider === "tubeless-cloud")
-              return writeUsageError(commandIo, "Select a Cloudflare or Railway remote.", usage);
+            if (destination.provider === "tubeless-cloud") {
+              const { runCloudCommand } = await import("./cloud/command/index.js");
+              return runCloudCommand(
+                {
+                  host: destination.host,
+                  workspace: destination.workspaceId,
+                  json: values.json,
+                  action: { kind: "list" },
+                },
+                { ...commandIo, signal },
+                dependencies
+              );
+            }
             const { listRemotePipelines } = await import("./remote/catalog.js");
             await listRemotePipelines(destination, values.json, {
               ...context,
