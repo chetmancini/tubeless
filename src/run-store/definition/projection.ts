@@ -23,6 +23,8 @@ function definitionStep(
 
 export class DefinitionProjection {
   #snapshot?: PipelineDefinitionSnapshot;
+  #details?: Pick<StoredPipelineDefinition, "snapshot" | "steps" | "targetIds">;
+  #cached?: StoredPipelineDefinition;
   #definitionRun: { id: string; startedAtMs: number; startedEventId: number } | undefined;
   #firstSeenAtMs: number;
   #lastSeenAtMs: number;
@@ -40,8 +42,10 @@ export class DefinitionProjection {
     this.#firstSeenAtMs = Math.min(this.#firstSeenAtMs, event.timestampMs);
     this.#lastSeenAtMs = Math.max(this.#lastSeenAtMs, event.timestampMs);
     if (event.name === "pipeline.started") {
-      if (event.payload.definitionSnapshot)
+      if (event.payload.definitionSnapshot) {
         this.#snapshot = structuredClone(event.payload.definitionSnapshot);
+        this.#details = undefined;
+      }
       this.#runStarts.set(event.runId, {
         atMs: event.timestampMs,
         eventId: event.id,
@@ -67,22 +71,50 @@ export class DefinitionProjection {
     }
     if (event.runId === this.#definitionRun?.id) {
       this.#latestSteps.set(event.stepId, definitionStep(event));
+      this.#details = undefined;
     }
   }
 
-  snapshot(pipelineRuns: readonly StoredPipelineRun[]): StoredPipelineDefinition {
-    const identity = pipelineRuns[0].definitionIdentity;
+  snapshot(
+    latestRun: StoredPipelineRun,
+    runCount: number,
+    activeRuns: number
+  ): StoredPipelineDefinition {
+    const { definitionIdentity: identity, pipelineId } = latestRun;
+    const cached = this.#cached;
+    if (
+      this.#details &&
+      cached &&
+      cached.activeRuns === activeRuns &&
+      cached.runCount === runCount &&
+      cached.firstSeenAtMs === this.#firstSeenAtMs &&
+      cached.lastSeenAtMs === this.#lastSeenAtMs &&
+      cached.pipelineId === pipelineId &&
+      cached.identity?.definitionId === identity?.definitionId &&
+      cached.identity?.version === identity?.version &&
+      cached.identity?.structuralFingerprint === identity?.structuralFingerprint &&
+      cached.identity?.implementationVersion === identity?.implementationVersion
+    )
+      return cached;
+
     const snapshot = this.#snapshot;
-    return {
-      activeRuns: pipelineRuns.filter(({ status }) => status === "running").length,
-      firstSeenAtMs: this.#firstSeenAtMs,
-      lastSeenAtMs: this.#lastSeenAtMs,
-      pipelineId: pipelineRuns[0].pipelineId,
-      ...(identity ? { identity: { ...identity } } : {}),
+    this.#details ??= {
       ...(snapshot ? { snapshot: structuredClone(snapshot) } : {}),
-      runCount: pipelineRuns.length,
       steps: [...this.#latestSteps.values()].map((step) => structuredClone(step)),
       targetIds: [...(snapshot?.targetIds ?? this.#targetIds)],
     };
+    const { snapshot: projectedSnapshot, steps, targetIds } = this.#details;
+    this.#cached = {
+      activeRuns,
+      firstSeenAtMs: this.#firstSeenAtMs,
+      lastSeenAtMs: this.#lastSeenAtMs,
+      pipelineId,
+      ...(identity ? { identity: { ...identity } } : {}),
+      ...(projectedSnapshot ? { snapshot: projectedSnapshot } : {}),
+      runCount,
+      steps,
+      targetIds,
+    };
+    return this.#cached;
   }
 }

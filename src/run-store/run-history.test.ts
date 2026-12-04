@@ -315,7 +315,8 @@ describe("createRunHistoryIndex", () => {
     const runs = [first, second];
     const index = createRunHistoryIndex(runs);
     for (const next of [
-      [...runs, run({ runId: "third" })],
+      [first],
+      [first, second, second],
       [second, first],
       [
         { ...first, eventCount: 2 },
@@ -325,10 +326,17 @@ describe("createRunHistoryIndex", () => {
         { ...first, eventCount: 2 },
         { ...second, startedAtMs: 2 },
       ],
+      [
+        { ...first, eventCount: 2 },
+        second,
+        run({ runId: "loop-a", parentRunId: "loop-b" }),
+        run({ runId: "loop-b", parentRunId: "loop-a" }),
+      ],
     ]) {
       expect(index.update(next)).toBeUndefined();
       expect(index.runById("first")).toBe(first);
       expect(index.subtreeEventCount("first")).toBe(1);
+      expect(index.runById("loop-a")).toBeUndefined();
     }
   });
 
