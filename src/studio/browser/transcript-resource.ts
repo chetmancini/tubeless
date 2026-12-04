@@ -22,6 +22,8 @@ export function useTranscript(api: TranscriptApi, runId: string) {
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let afterSequence = 0;
+    // Highest loaded sequence whose source page proved another record follows it.
+    let moreAfter = 0;
     const hidden = () => typeof document !== "undefined" && document.hidden;
     const publish = (loading: boolean, error?: string) =>
       setState({ api, runId, result, loading, error, more: load });
@@ -50,6 +52,7 @@ export function useTranscript(api: TranscriptApi, runId: string) {
           if (result && result.sourceId !== next.sourceId) {
             result = undefined;
             afterSequence = 0;
+            moreAfter = 0;
             load();
             return;
           }
@@ -61,17 +64,23 @@ export function useTranscript(api: TranscriptApi, runId: string) {
               ])
             ).values(),
           ].sort((left, right) => left.sequence - right.sequence);
-          afterSequence = 0;
+          // Walk bounded pages to their end, then revisit the first gap on the next refresh.
+          let contiguous = 0;
           for (const record of records) {
-            if (record.sequence !== afterSequence + 1) break;
-            afterSequence = record.sequence;
+            if (record.sequence !== contiguous + 1) break;
+            contiguous = record.sequence;
           }
-          afterSequence = next.transcript.nextSequence ?? afterSequence;
+          const tail = records.at(-1)?.sequence ?? 0;
+          if (next.transcript.nextSequence !== undefined)
+            moreAfter = Math.max(moreAfter, next.transcript.nextSequence);
+          afterSequence = Math.max(contiguous, next.transcript.nextSequence ?? 0);
           result = {
             ...next,
             transcript: {
               ...next.transcript,
               records,
+              // Only advertise another page when the source still proves records past this view.
+              nextSequence: tail > 0 && moreAfter >= tail ? tail : undefined,
             },
             turnRuns: { ...result?.turnRuns, ...next.turnRuns },
           };

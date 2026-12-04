@@ -226,6 +226,36 @@ it("keeps paging and discovering appends while an earlier SQLite gap remains", a
   }
 });
 
+it("keeps the contiguous cursor and hides the stale page affordance after a gap fills", async () => {
+  vi.useFakeTimers();
+  const pageOf = (sequences: number[], nextSequence?: number): StudioTranscriptPage => ({
+    ...live(),
+    transcript: {
+      runId: "run",
+      status: "partial",
+      records: sequences.map((sequence) => transcriptRecord(sequence, undefined, "run")),
+      ...(nextSequence === undefined ? {} : { nextSequence }),
+    },
+    turnRuns: {},
+  });
+  const load = vi
+    .fn<StudioApi["loadTranscript"]>()
+    .mockResolvedValueOnce(pageOf([2, 3], 3))
+    .mockResolvedValueOnce(pageOf([4]))
+    .mockResolvedValueOnce(pageOf([1, 2], 2))
+    .mockResolvedValueOnce(pageOf([]));
+  const mounted = await mount(load);
+  expect(mounted.state.page?.nextSequence).toBe(3);
+  await act(async () => mounted.state.more());
+  expect(mounted.state.page?.nextSequence).toBeUndefined();
+  await tick();
+  expect(load).toHaveBeenLastCalledWith("run", 0, expect.any(AbortSignal));
+  expect(mounted.state.page?.records.map((record) => record.sequence)).toEqual([1, 2, 3, 4]);
+  expect(mounted.state.page?.nextSequence).toBeUndefined();
+  await tick();
+  expect(load).toHaveBeenLastCalledWith("run", 4, expect.any(AbortSignal));
+});
+
 it.each(["complete", "limited"] as const)(
   "appends mutable pages and stops at %s",
   async (status) => {
