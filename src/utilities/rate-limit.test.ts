@@ -128,6 +128,61 @@ describe("RateLimiter", () => {
     expect(thirdResolved).toBe(true);
   });
 
+  it("does not stall the next caller after queued waits abort one by one", async () => {
+    vi.useFakeTimers();
+    const limiter = new RateLimiter(100);
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    await limiter.wait();
+    const first = limiter.wait(firstController.signal);
+    const second = limiter.wait(secondController.signal);
+
+    firstController.abort("stop");
+    await expect(first).rejects.toThrow("Rate limit wait aborted: stop");
+    secondController.abort("stop");
+    await expect(second).rejects.toThrow("Rate limit wait aborted: stop");
+
+    const next = limiter.wait();
+    let resolved = false;
+    void next.then(() => {
+      resolved = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(99);
+    expect(resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await next;
+    expect(resolved).toBe(true);
+  });
+
+  it("reclaims batch-aborted slots back to the last started call", async () => {
+    vi.useFakeTimers();
+    const limiter = new RateLimiter(100);
+    const controller = new AbortController();
+
+    await limiter.wait();
+    const queued = [0, 1, 2].map(() => limiter.wait(controller.signal));
+    const failures = queued.map((wait) =>
+      expect(wait).rejects.toThrow("Rate limit wait aborted: stop")
+    );
+
+    controller.abort("stop");
+    await Promise.all(failures);
+
+    const next = limiter.wait();
+    let resolved = false;
+    void next.then(() => {
+      resolved = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(99);
+    expect(resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await next;
+    expect(resolved).toBe(true);
+  });
+
   it("spaces overlapping successful waits by the interval", async () => {
     vi.useFakeTimers();
     const limiter = new RateLimiter(100);

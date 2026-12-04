@@ -3,6 +3,8 @@ import { abortableSleep, throwIfAborted } from "./abort.js";
 /** Serialize reservations at a fixed minimum interval with cancellation support. */
 export class RateLimiter {
   private nextAt = 0;
+  /** Slot of the most recent wait that actually resolved, i.e. whose operation started. */
+  private lastStartedSlot: number | undefined;
   private readonly pending: { slot: number }[] = [];
 
   constructor(private readonly intervalMs: number) {
@@ -31,6 +33,7 @@ export class RateLimiter {
     } finally {
       this.forget(reservation);
     }
+    this.lastStartedSlot = slot;
   }
 
   private forget(reservation: { slot: number }): void {
@@ -40,9 +43,13 @@ export class RateLimiter {
 
   private release(reservation: { slot: number }): void {
     this.forget(reservation);
+    if (this.pending.length > 0) {
+      this.nextAt = Math.max(...this.pending.map((item) => item.slot)) + this.intervalMs;
+      return;
+    }
+    // Nothing queued: roll back only as far as the last started call's spacing;
+    // without one, unlatch so the next caller starts immediately.
     this.nextAt =
-      this.pending.length === 0
-        ? reservation.slot
-        : Math.max(...this.pending.map((item) => item.slot)) + this.intervalMs;
+      this.lastStartedSlot === undefined ? Date.now() : this.lastStartedSlot + this.intervalMs;
   }
 }
