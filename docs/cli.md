@@ -375,7 +375,7 @@ bunx tubeless history --trace run.ndjson
   structure (see [agent history](./agents.md#inspection-and-recordings)). Transcripts
   are described in [transcript inspection](./agents.md#save-and-inspect-a-transcript).
 - A missing store exits `2`, as does one with a pending `-wal` or `-journal` file,
-  multiple hard links, or an unsupported format. Older schemas (1 through 4) can be
+  multiple hard links, or an unsupported format. Older schemas (1 through 3) can be
   read; writing commands refuse them until [`tubeless upgrade`](#upgrade).
 - NDJSON traces are opened read-only and validated. Artifacts over 64 MiB, event lines
   over 1 MiB, and traces over 100,000 events are refused; diagnostics name the line
@@ -596,8 +596,8 @@ conversation to retain it. See [`agent-repl-model.ts`](../examples/agent-repl-mo
 
 ## Named remotes
 
-Use the same commands for a **Tubeless Cloud** workspace and a **self-hosted
-Cloudflare** deployment. Select a provider when prompted.
+Use the same commands for a **Tubeless Cloud** workspace and a self-hosted
+**Cloudflare** or **Railway** deployment. Select a provider when prompted.
 See [remote hosting options](./comparison.md#compare-remote-hosting-options) for
 runtimes, costs, storage, and setup.
 
@@ -612,14 +612,17 @@ bunx tubeless remote run ingest --remote production --input-file input.json
 
 `connect` discovers Tubeless Cloud workspaces after sign-in or Tubeless
 Workers in a selected Cloudflare account. A Studio URL also works for existing
-self-hosted deployments with the execution API, with Access credentials for that
-URL and no Cloudflare account management access needed.
+self-hosted deployments with the execution API: Access credentials for Cloudflare,
+or `--provider railway` and `TUBELESS_STUDIO_PASSWORD` for Railway. A direct
+Studio URL needs no Cloudflare account management access.
 
 `create` reuses Tubeless Cloud sign-in and connects a workspace. Finish creating a
 workspace, connecting a GitHub repository, and loading pipelines in the dashboard
 when prompted. For Cloudflare, the wizard deploys the current project or initializes
 a starter project, configures Access for the selected email, and checks the
 deployed execution API before saving it. See the [Cloudflare wizard](./deploy-cloudflare.md#set-up-a-named-remote).
+Railway is connect-only: deploy the [Railway starter](./deploy-railway.md), then run
+`tubeless remote connect <origin> --provider railway`.
 
 Profiles live in `~/.config/tubeless/remotes/` (or under `XDG_CONFIG_HOME` when
 set). Each profile is a JSON file containing the remote destination and its

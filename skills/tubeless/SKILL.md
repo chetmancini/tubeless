@@ -160,8 +160,9 @@ Optional capabilities:
   `PipelineTraceExporter` (`examples/tracing.ts`). Keep storage and Studio optional
   (`docs/studio.md`).
 - Hosted remotes: use `tubeless remote connect` or `tubeless remote create` for
-  Tubeless Cloud or self-hosted Cloudflare, then target a saved profile with
-  `--remote`. For manual Cloudflare setup use `tubeless init cloudflare` and
+  Tubeless Cloud or self-hosted Cloudflare; connect a deployed Railway Studio with
+  `--provider railway` and `TUBELESS_STUDIO_PASSWORD`; then target a saved profile
+  with `--remote`. For manual Cloudflare setup use `tubeless init cloudflare` and
   `docs/deploy-cloudflare.md`;
   use `tubeless remote runner` with a separate Bun project for pipelines placed
   on a local runner. Allowlist Worker children in `localRunner.workerChildren`

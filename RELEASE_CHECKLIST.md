@@ -38,11 +38,14 @@ These names are the pre-1.0 contract. A pull request that changes one carries th
 - **Package and binary:** `tubeless`; the bin path is an implementation detail.
 - **Export paths:** `tubeless`, `tubeless/agent`, `tubeless/agent/openai`,
   `tubeless/agent/anthropic`, `tubeless/agent/mcp`, `tubeless/agent/node`,
-  `tubeless/cli`, `tubeless/batch`, `tubeless/node`, `tubeless/rate-limit`,
-  `tubeless/retry`, `tubeless/testing`, `tubeless/tracing`, `tubeless/project`,
-  `tubeless/cloudflare`, `tubeless/cloudflare/cache`. `tubeless/cloudflare` loads
-  only in workerd; `tubeless/cloudflare/cache` loads in Node. Studio and trace
-  storage stay internal.
+  `tubeless/cli`, `tubeless/batch`, `tubeless/check-plan`, `tubeless/check-report`,
+  `tubeless/node`, `tubeless/node/check`, `tubeless/rate-limit`, `tubeless/retry`,
+  `tubeless/testing`, `tubeless/tracing`, `tubeless/project`,
+  `tubeless/reproduction-manifest`, `tubeless/cloudflare`,
+  `tubeless/cloudflare/cache`, `tubeless/cloudflare/transcript`.
+  `tubeless/cloudflare` loads only in workerd; `tubeless/cloudflare/cache` and
+  `tubeless/cloudflare/transcript` load in Node. Studio and trace storage stay
+  internal.
 - **Error codes:** `TUBELESS_*` on `PipelineErrorCode`.
 - **CLI exit codes:** `0` to `7` (success, usage, load, definition, validation,
   planning, execution, cancellation).

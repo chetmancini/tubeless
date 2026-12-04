@@ -9,18 +9,23 @@ Guides for developers and coding agents are also on the [website](https://tubele
 | [Getting started](./getting-started.md)                 | Building, running, and testing a first pipeline                    |
 | [Recipe index](./recipes.md)                            | Finding a working example for your task                            |
 | [Core concepts](./concepts.md)                          | Dependencies, skips, failures, dry runs, and contexts              |
+| [Graph metadata](./graph-metadata.md)                   | Ownership, tags, and annotations for discovery                     |
 | [CLI](./cli.md)                                         | `list`, `inspect`, `plan`, `graph`, `run`, `history`, exit codes   |
 | [GitHub Action](./github-action.md)                     | Plan a pipeline in Actions and post the Mermaid graph              |
+| [Portable Node checks](./node-check-recipe.md)          | A vetted Node/Bun repository gate with Vitest reports              |
 | [Reproduction manifests](./reproduction-manifest.md)    | Rerunning an eligible Cloud Node check at its original revision    |
 | [Studio](./studio.md)                                   | Run history, project commands, and gateway hosting                 |
 | [Artifacts](./artifacts.md)                             | Typed loaders, savers, and recorded lineage                        |
+| [Step output caching](./step-output-cache.md)           | Reusing deterministic step outputs with versioned keys             |
 | [Step output observation](./step-output-observation.md) | Capturing and supplying raw outputs through host-owned persistence |
 | [Step output recovery](./step-output-recovery.md)       | Restoring compatible raw values across host process restarts       |
+| [Structured diagnostics](./structured-diagnostics.md)   | Bounded machine-readable check reports                             |
 | [YAML and JSON pipelines](./declarative-pipelines.md)   | Compiling documents with registered handlers                       |
 | [In-process agents](./agents.md)                        | Model-backed agents, tools, subagents, and durable execution       |
 | [Child pipelines](./child-pipeline-composition.md)      | Running a reusable pipeline once or per item                       |
 | [Remote steps](./remote-step-composition.md)            | Calling remote services and worker threads                         |
 | [Deploy to Cloudflare](./deploy-cloudflare.md)          | Hosting Studio and pipelines behind Access                         |
+| [Deploy to Railway](./deploy-railway.md)                | Hosting Studio in a Bun service with a volume and bucket           |
 | [Execution journals](./execution-journal.md)            | Recovering acknowledged work with host-owned storage and fencing   |
 | [Comparison](./comparison.md)                           | How Tubeless fits next to other job runners                        |
 

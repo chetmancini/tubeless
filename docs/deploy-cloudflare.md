@@ -14,8 +14,6 @@ It is one trust domain: everyone Access admits sees all history and can launch e
 command. Pipelines run in the Worker runtime, so handlers must work on Workers. Read
 [Run limits](#run-limits) before deploying anything long-running.
 
-## Five-minute deploy
-
 ## Set up a named remote
 
 ```sh
