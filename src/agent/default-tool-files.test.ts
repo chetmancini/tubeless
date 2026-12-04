@@ -4,7 +4,14 @@ import type { Dirent } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { editTool, listTool, readTool, searchTool, writeTool } from "./default-tool-files.js";
+import {
+  editTool,
+  listTool,
+  lockKey,
+  readTool,
+  searchTool,
+  writeTool,
+} from "./default-tool-files.js";
 
 vi.mock("node:fs/promises", { spy: true });
 const actualFs = await vi.importActual<typeof fs>("node:fs/promises");
@@ -386,6 +393,14 @@ describe("workspace file replacement", () => {
       path,
     ]);
     expect(await fs.readFile(path, "utf8")).toBe("ALPHA\nBETA\nGAMMA\n");
+  });
+
+  it("shares one lock for a new file reached through an aliased directory", async () => {
+    const context = await workspace();
+    await fs.symlink(context.cwd, join(context.cwd, "alias"), "dir");
+    expect(await lockKey(join(context.cwd, "alias", "fresh"))).toBe(
+      await lockKey(join(context.cwd, "fresh"))
+    );
   });
 
   it("releases a file after a failed edit", async () => {

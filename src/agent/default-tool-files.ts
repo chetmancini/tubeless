@@ -138,8 +138,18 @@ async function writeDestination(requestedPath: string, signal?: AbortSignal) {
 
 const pathLocks = new Map<string, Promise<void>>();
 
+export async function lockKey(path: string): Promise<string> {
+  const target = await realpath(path).catch(() => undefined);
+  if (target) return target;
+  // A file that does not exist yet has no canonical path of its own, so
+  // canonicalize its parent: aliased directories must share one lock.
+  return realpath(dirname(path))
+    .then((parent) => join(parent, basename(path)))
+    .catch(() => path);
+}
+
 async function withPathLock<T>(path: string, work: () => Promise<T>): Promise<T> {
-  const key = await realpath(path).catch(() => path);
+  const key = await lockKey(path);
   const previous = pathLocks.get(key) ?? Promise.resolve();
   const current = previous.then(work);
   const settled = current.then(
