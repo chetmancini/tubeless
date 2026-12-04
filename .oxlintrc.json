@@ -157,7 +157,6 @@
           "src/studio/browser/app.tsx": 628,
           "src/studio/browser/graph/graph.tsx": 728,
           "src/tracing/tracing-schema.ts": 817,
-          "src/workbench/cloud/protocol.ts": 518,
           "src/workbench/workbench-command-specs.ts": 675
         }
       }

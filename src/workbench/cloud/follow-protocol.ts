@@ -1,15 +1,43 @@
-import { isJsonObject } from "../../utilities/canonical-json.js";
 import { NdjsonFormatError, readNdjson } from "../../utilities/read-body.js";
-import { CloudClientError, isCloudRunStatus, type CliLogLine, type CliRun } from "./protocol.js";
+import {
+  wireArray,
+  wireBoolean,
+  wireDiscriminatedUnion,
+  wireEnum,
+  wireLiteral,
+  wireNumber,
+  wireObject,
+  wireOptional,
+  wireRefine,
+  wireString,
+  wireTransform,
+  wireUnion,
+  type InferWireSchema,
+  type WireSchema,
+} from "../../tracing/wire-schema.js";
+import {
+  CloudClientError,
+  cloudLogLevelSchema,
+  cloudRunStatusSchema,
+  cloudTimestampSchema,
+  type CliRun,
+} from "./protocol.js";
 
 export const FOLLOW_MEDIA_TYPE = "application/x-ndjson";
 const MAX_EVENT_BYTES = 32 * 1024;
 const MAX_STREAM_BYTES = 256 * 1024;
 const MAX_STREAM_EVENTS = 128;
 
+const cursorSchema = wireString({ maxLength: 2400 });
+
 export function isFollowCursor(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 2400;
 }
+
+const capabilitySchema = wireObject({
+  version: wireNumber({ integer: true }),
+  transport: wireString({ allowEmpty: true }),
+});
 
 export function assertRunFollowingCapability(capability: unknown): void {
   if (capability === undefined)
@@ -17,16 +45,16 @@ export function assertRunFollowingCapability(capability: unknown): void {
       "This Cloud service does not advertise run following. Attach with --poll to use retained status and logs.",
       "unsupported_capability"
     );
-  if (
-    !isJsonObject(capability) ||
-    !Number.isSafeInteger(capability.version) ||
-    typeof capability.transport !== "string"
-  )
+  let discovery: InferWireSchema<typeof capabilitySchema>;
+  try {
+    discovery = capabilitySchema.decode(capability, "capability");
+  } catch {
     throw new CloudClientError(
       "Cloud returned invalid run-following discovery.",
       "invalid_response"
     );
-  if (capability.version !== 1 || capability.transport !== "ndjson")
+  }
+  if (discovery.version !== 1 || discovery.transport !== "ndjson")
     throw new CloudClientError(
       "This CLI does not support the Cloud service's run-following version or transport. Use --poll for retained status and logs.",
       "unsupported_capability"
@@ -34,14 +62,19 @@ export function assertRunFollowingCapability(capability: unknown): void {
 }
 
 type FollowOutcome = "completed" | "failed" | "cancelled" | "interrupted";
-type FollowProjection = Pick<CliRun, "pipelineId" | "status">;
-export type FollowLog = Omit<CliLogLine, "time"> & {
-  position: number;
-  time?: number;
-  command?: string;
-  channel?: "stdout" | "stderr";
-  truncated?: boolean;
-};
+export type FollowProjection = Pick<CliRun, "pipelineId" | "status">;
+
+const followLogSchema = wireObject({
+  position: wireNumber({ integer: true, minimum: 1 }),
+  level: cloudLogLevelSchema,
+  message: wireString({ allowEmpty: true, maxLength: 4000 }),
+  time: wireOptional(cloudTimestampSchema),
+  command: wireOptional(wireString({ allowEmpty: true })),
+  channel: wireOptional(wireEnum(["stdout", "stderr"])),
+  truncated: wireOptional(wireBoolean()),
+});
+export type FollowLog = InferWireSchema<typeof followLogSchema>;
+
 export type FollowGap =
   | { reason: "retention"; from: number; through: number }
   | {
@@ -49,10 +82,37 @@ export type FollowGap =
       from?: never;
       through?: never;
     };
-type ResumableEnd = "deadline" | "backpressure" | "unavailable";
-type FollowEnd =
-  | { reason: ResumableEnd; resumable: true }
-  | { reason: "authorization_lost" | "run_unavailable"; resumable: false };
+
+const gapRangeSchema = wireRefine(
+  wireObject({
+    reason: wireLiteral("retention"),
+    from: wireNumber({ integer: true, minimum: 1 }),
+    through: wireNumber({ integer: true, minimum: 1 }),
+  }),
+  (value, path) => {
+    if (value.through < value.from) throw new Error(`${path} must not move backwards`);
+  }
+);
+
+const gapNoticeSchema = wireObject(
+  { reason: wireEnum(["retention", "source_truncated", "output_unavailable"]) },
+  { strict: true }
+);
+
+const gapSchema: WireSchema<FollowGap> = wireUnion([gapRangeSchema, gapNoticeSchema]);
+
+const endPayloadSchema = wireUnion([
+  wireObject({
+    reason: wireEnum(["deadline", "backpressure", "unavailable"]),
+    resumable: wireLiteral(true),
+  }),
+  wireObject({
+    reason: wireEnum(["authorization_lost", "run_unavailable"]),
+    resumable: wireLiteral(false),
+  }),
+]);
+
+type FollowEnd = InferWireSchema<typeof endPayloadSchema>;
 
 export type FollowEvent = { cursor: string } & (
   | { type: "snapshot" | "progress"; payload: { run: FollowProjection } }
@@ -62,119 +122,108 @@ export type FollowEvent = { cursor: string } & (
   | { type: "heartbeat"; payload: Record<string, never> }
   | { type: "end"; payload: FollowEnd }
 );
+
+/** Cloud frames are bound to the requested workspace and run, so the schema is contextual. */
+function createFollowEventSchema(workspace: string, runId: string): WireSchema<FollowEvent> {
+  const envelope = {
+    version: wireLiteral(1),
+    workspaceId: wireLiteral(workspace),
+    runId: wireLiteral(runId),
+    cursor: cursorSchema,
+  };
+  // Follow projections omit input and logs and can truncate other fields.
+  // The terminal status read decodes the full projection with parseCliRun.
+  const projection = wireTransform(
+    wireObject({
+      id: wireLiteral(runId),
+      pipelineId: wireString(),
+      pipelineName: wireString(),
+      status: cloudRunStatusSchema,
+      createdAt: cloudTimestampSchema,
+      durationMs: wireNumber({ minimum: 0 }),
+      truncatedFields: wireOptional(wireArray(wireString({ allowEmpty: true }))),
+    }),
+    (run): FollowProjection => ({ pipelineId: run.pipelineId, status: run.status })
+  );
+  const terminalPayload = wireRefine(
+    wireObject({
+      run: projection,
+      outcome: wireEnum(["completed", "failed", "cancelled", "interrupted"]),
+    }),
+    (value, path) => {
+      const expected = value.outcome === "interrupted" ? "failed" : value.outcome;
+      if (expected !== value.run.status)
+        throw new Error(`${path} outcome conflicts with the run status`);
+    }
+  );
+  return wireDiscriminatedUnion("type", {
+    snapshot: wireTransform(
+      wireObject({
+        ...envelope,
+        type: wireLiteral("snapshot"),
+        payload: wireObject({ run: projection }),
+      }),
+      (event): FollowEvent => ({
+        cursor: event.cursor,
+        type: "snapshot",
+        payload: event.payload,
+      })
+    ),
+    progress: wireTransform(
+      wireObject({
+        ...envelope,
+        type: wireLiteral("progress"),
+        payload: wireObject({ run: projection }),
+      }),
+      (event): FollowEvent => ({
+        cursor: event.cursor,
+        type: "progress",
+        payload: event.payload,
+      })
+    ),
+    terminal: wireTransform(
+      wireObject({
+        ...envelope,
+        type: wireLiteral("terminal"),
+        payload: terminalPayload,
+      }),
+      (event): FollowEvent => ({
+        cursor: event.cursor,
+        type: "terminal",
+        payload: event.payload,
+      })
+    ),
+    log: wireTransform(
+      wireObject({ ...envelope, type: wireLiteral("log"), payload: followLogSchema }),
+      (event): FollowEvent => ({ cursor: event.cursor, type: "log", payload: event.payload })
+    ),
+    gap: wireTransform(
+      wireObject({ ...envelope, type: wireLiteral("gap"), payload: gapSchema }),
+      (event): FollowEvent => ({ cursor: event.cursor, type: "gap", payload: event.payload })
+    ),
+    heartbeat: wireTransform(
+      wireObject({
+        ...envelope,
+        type: wireLiteral("heartbeat"),
+        payload: wireObject({}, { strict: true }),
+      }),
+      (event): FollowEvent => ({
+        cursor: event.cursor,
+        type: "heartbeat",
+        payload: event.payload,
+      })
+    ),
+    end: wireTransform(
+      wireObject({ ...envelope, type: wireLiteral("end"), payload: endPayloadSchema }),
+      (event): FollowEvent => ({ cursor: event.cursor, type: "end", payload: event.payload })
+    ),
+  });
+}
+
 export type FollowBoundary = Extract<FollowEvent, { type: "end" | "terminal" }>;
 
 function invalidStream(): never {
   throw new CloudClientError("Cloud returned an invalid run-following stream.", "invalid_response");
-}
-
-function positivePosition(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function nonnegativeNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0;
-}
-
-function parseEvent(value: unknown, workspace: string, runId: string): FollowEvent {
-  if (
-    !isJsonObject(value) ||
-    value.version !== 1 ||
-    value.workspaceId !== workspace ||
-    value.runId !== runId ||
-    !isFollowCursor(value.cursor) ||
-    !isJsonObject(value.payload)
-  )
-    return invalidStream();
-  const { cursor, type, payload } = value;
-  switch (type) {
-    case "snapshot":
-    case "progress":
-    case "terminal": {
-      const { run, outcome, truncatedFields } = payload;
-      // Follow projections omit input and logs and can truncate other fields.
-      // The terminal status read decodes the full projection with parseCliRun.
-      if (
-        !isJsonObject(run) ||
-        run.id !== runId ||
-        typeof run.pipelineId !== "string" ||
-        !run.pipelineId ||
-        typeof run.pipelineName !== "string" ||
-        !isCloudRunStatus(run.status) ||
-        !nonnegativeNumber(run.createdAt) ||
-        run.createdAt > 8.64e15 ||
-        !nonnegativeNumber(run.durationMs) ||
-        (truncatedFields !== undefined &&
-          (!Array.isArray(truncatedFields) ||
-            !truncatedFields.every((field: unknown) => typeof field === "string")))
-      )
-        return invalidStream();
-      const projection = { pipelineId: run.pipelineId, status: run.status };
-      if (type !== "terminal") return { cursor, type, payload: { run: projection } };
-      if (
-        (outcome === "completed" ||
-          outcome === "failed" ||
-          outcome === "cancelled" ||
-          outcome === "interrupted") &&
-        (outcome === "interrupted" ? "failed" : outcome) === run.status
-      )
-        return { cursor, type, payload: { run: projection, outcome } };
-      break;
-    }
-    case "log": {
-      const { position, level, message, time, command, channel, truncated } = payload;
-      if (
-        positivePosition(position) &&
-        (level === "info" || level === "warn" || level === "error") &&
-        typeof message === "string" &&
-        message.length <= 4000 &&
-        (time === undefined || (nonnegativeNumber(time) && time <= 8.64e15)) &&
-        (command === undefined || typeof command === "string") &&
-        (channel === undefined || channel === "stdout" || channel === "stderr") &&
-        (truncated === undefined || typeof truncated === "boolean")
-      )
-        return {
-          cursor,
-          type,
-          payload: { position, level, message, time, command, channel, truncated },
-        };
-      break;
-    }
-    case "gap": {
-      const { reason, from, through } = payload;
-      if (
-        reason === "retention" &&
-        positivePosition(from) &&
-        positivePosition(through) &&
-        through >= from
-      )
-        return { cursor, type, payload: { reason, from, through } };
-      if (
-        (reason === "retention" ||
-          reason === "source_truncated" ||
-          reason === "output_unavailable") &&
-        from === undefined &&
-        through === undefined
-      )
-        return { cursor, type, payload: { reason } };
-      break;
-    }
-    case "heartbeat":
-      if (Object.keys(payload).length === 0) return { cursor, type, payload: {} };
-      break;
-    case "end": {
-      const { reason, resumable } = payload;
-      if (
-        resumable === true &&
-        (reason === "deadline" || reason === "backpressure" || reason === "unavailable")
-      )
-        return { cursor, type, payload: { reason, resumable } };
-      if (resumable === false && (reason === "authorization_lost" || reason === "run_unavailable"))
-        return { cursor, type, payload: { reason, resumable } };
-      break;
-    }
-  }
-  return invalidStream();
 }
 
 export async function readFollowStream(
@@ -184,10 +233,16 @@ export async function readFollowStream(
   signal: AbortSignal,
   consume: (event: FollowEvent) => Promise<void>
 ): Promise<FollowBoundary> {
+  const schema = createFollowEventSchema(workspace, runId);
   let count = 0;
   try {
     for await (const value of readNdjson(body, signal, MAX_EVENT_BYTES, MAX_STREAM_BYTES)) {
-      const event = parseEvent(value, workspace, runId);
+      let event: FollowEvent;
+      try {
+        event = schema.decode(value, "event");
+      } catch {
+        return invalidStream();
+      }
       // Cloud can close observation during the first disclosure check.
       if (
         ++count > MAX_STREAM_EVENTS ||
