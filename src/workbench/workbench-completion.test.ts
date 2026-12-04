@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -64,9 +65,21 @@ async function writeProject(
   return directory;
 }
 
-async function complete(
+async function withProjectCompletion<T>(enabled: boolean, run: () => Promise<T>): Promise<T> {
+  const previous = process.env.TUBELESS_COMPLETE_PROJECT;
+  if (enabled) process.env.TUBELESS_COMPLETE_PROJECT = "1";
+  else delete process.env.TUBELESS_COMPLETE_PROJECT;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env.TUBELESS_COMPLETE_PROJECT;
+    else process.env.TUBELESS_COMPLETE_PROJECT = previous;
+  }
+}
+
+async function completeUnbound(
   cwd: string,
-  ...words: string[]
+  words: readonly string[]
 ): Promise<{
   exitCode: number;
   lines: string[];
@@ -100,6 +113,16 @@ async function complete(
     files,
     errors: io.errors.join(""),
   };
+}
+
+/** Completes with project-derived candidates enabled. */
+function complete(cwd: string, ...words: string[]) {
+  return withProjectCompletion(true, () => completeUnbound(cwd, words));
+}
+
+/** Completes with project modules left unloaded, as an ungated shell does. */
+function completeStatic(cwd: string, ...words: string[]) {
+  return withProjectCompletion(false, () => completeUnbound(cwd, words));
 }
 
 async function help(...argv: string[]): Promise<string> {
@@ -493,6 +516,39 @@ describe("tubeless __complete", () => {
     }
   });
 
+  it("leaves project-derived candidates off without TUBELESS_COMPLETE_PROJECT", async () => {
+    const directory = await writeProject();
+    expect((await completeStatic(directory, "run", "")).lines).toEqual([":files"]);
+    expect((await completeStatic(directory, "plan", "report", "--target", "")).lines).toEqual([]);
+    expect((await completeStatic(directory, "run", "import-data", "--", "--")).lines).toEqual([]);
+    expect((await completeStatic(directory, "graph", "--direction", "")).values).toEqual([
+      "BT",
+      "LR",
+      "RL",
+      "TB",
+      "TD",
+    ]);
+  });
+
+  it("imports the project file only when completion opts in", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "tubeless-completion-gate-"));
+    directories.push(directory);
+    const marker = path.join(directory, "imported.txt");
+    await writeFile(
+      path.join(directory, "tubeless.project.ts"),
+      `
+      import { writeFileSync } from "node:fs";
+      writeFileSync(${JSON.stringify(marker)}, "imported");
+      export default { id: "gate" };
+    `
+    );
+    const gated = await completeStatic(directory, "run", "");
+    expect(gated.exitCode).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    await complete(directory, "run", "");
+    expect(existsSync(marker)).toBe(true);
+  });
+
   it("mirrors every subcommand's --help options", async () => {
     const commands = [...(await help("--help")).matchAll(/^ {2}tubeless (\S+)/gm)].map(
       (match) => match[1]
@@ -541,7 +597,9 @@ describe("tubeless completion", () => {
         const special = [":files", "tab\tvalue", "line\nvalue", "back\\slash", "end\n"];
         const directory = await writeProject("tubeless.project.ts", "named", special);
         const io = captureIo(directory);
-        await runWorkbenchCli(["__complete", "run", "import-data", "--", "--format", ""], io);
+        await withProjectCompletion(true, () =>
+          runWorkbenchCli(["__complete", "run", "import-data", "--", "--format", ""], io)
+        );
         const protocol = path.join(directory, "completion.bin");
         await writeFile(protocol, io.output.join(""));
         const setup =

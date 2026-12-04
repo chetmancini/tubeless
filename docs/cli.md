@@ -461,8 +461,12 @@ tubeless completion fish | source      # ~/.config/fish/config.fish
 ```
 
 Completion covers commands, flags, project pipeline IDs, `plan` targets and steps,
-and the flags of the pipeline command after `tubeless run <id> --`. Project files are
-loaded to read IDs, but no handlers run.
+and the flags of the pipeline command after `tubeless run <id> --`. Reading those
+project-derived candidates imports the project module, and an import runs its
+top-level code, so they are opt-in: set `TUBELESS_COMPLETE_PROJECT=1` in the shell
+that runs completion. Without it, completion offers commands, flags, fixed values,
+and file paths but never loads a project file, so `<TAB>` in a freshly cloned
+directory cannot run its code. No handlers run either way.
 
 ## Prompt a workspace agent
 

@@ -76,6 +76,19 @@ function subcommandSpec(command: WorkbenchCommandSummary, nested?: string): Subc
 const NO_COMPLETION: Completion = { candidates: [], files: false };
 const FILE_COMPLETION: Completion = { candidates: [], files: true };
 
+/**
+ * Project-derived candidates (pipeline IDs, plan targets and steps, pipeline command
+ * flags) need the project module imported, and an import runs its top-level code.
+ * `<TAB>` often follows a fresh clone, so that evaluation is opt-in rather than
+ * implied by completion; see the shell completion section of docs/cli.md.
+ */
+const PROJECT_COMPLETION_ENV = "TUBELESS_COMPLETE_PROJECT";
+
+function projectCompletionAllowed(): boolean {
+  const value = process.env[PROJECT_COMPLETION_ENV]?.trim().toLowerCase();
+  return value === "1" || value === "true";
+}
+
 function valuesOf(values: readonly string[]): Completion {
   return { candidates: values.map((value) => ({ value })), files: false };
 }
@@ -84,6 +97,7 @@ async function pipelineIdCandidates(
   projectFile: string | undefined,
   io: WorkbenchCliIo
 ): Promise<Candidate[]> {
+  if (!projectCompletionAllowed()) return [];
   const loaded = await loadPipelineProjectFile(projectFile ?? DEFAULT_PIPELINE_PROJECT_FILE, io);
   return "exitCode" in loaded
     ? []
@@ -159,6 +173,7 @@ async function flagValueCompletion(
   if (typeof value !== "string") return valuesOf(value);
   if (value === "file") return FILE_COMPLETION;
   if (value === "text") return NO_COMPLETION;
+  if (!projectCompletionAllowed()) return NO_COMPLETION;
   const target = scanned.positionals[0];
   if (target === undefined) return NO_COMPLETION;
   const registration = await resolveWorkbenchRegistration(
@@ -179,6 +194,7 @@ async function commandArgumentCompletion(
   current: string,
   io: WorkbenchCliIo
 ): Promise<Completion> {
+  if (!projectCompletionAllowed()) return NO_COMPLETION;
   const target = scanned.positionals[0];
   if (target === undefined) return NO_COMPLETION;
   const registration = await resolveWorkbenchRegistration(
