@@ -9,11 +9,14 @@ import type { StoredPipelineRun } from "../../../run-store/run-store.js";
 import type { StudioApi } from "../transport.js";
 import { EmptyView } from "./common.js";
 
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+
 export function dateTime(ms: number): string {
   if (!Number.isFinite(ms) || Math.abs(ms) > 8.64e15) return "";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(
-    ms
-  );
+  return dateTimeFormat.format(ms);
 }
 
 export function isoTime(ms: number): string {

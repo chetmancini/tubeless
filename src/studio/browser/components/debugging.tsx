@@ -134,13 +134,15 @@ export function ErrorDiagnostics({
   );
 }
 
+const clockFormat = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
 function clock(timestampMs: number): string {
   if (!Number.isFinite(timestampMs) || Math.abs(timestampMs) > 8.64e15) return "";
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(timestampMs);
+  return clockFormat.format(timestampMs);
 }
 
 /** Log entries in order; step IDs are omitted when every entry belongs to one step. */

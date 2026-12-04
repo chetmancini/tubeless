@@ -391,6 +391,20 @@ describe("StudioDataController", () => {
     expect(instance.getState().manualRefreshing).toBe(false);
   });
 
+  it("does not notify listeners when a refresh re-delivers the same snapshot", async () => {
+    const unchanged = snapshot([run("live")]);
+    const instance = controller(api({ loadSnapshot: vi.fn(async () => unchanged) }));
+    const listener = vi.fn();
+    instance.subscribe(listener);
+    instance.refresh();
+    await settle();
+    expect(listener).toHaveBeenCalled();
+    listener.mockClear();
+    instance.refresh();
+    await settle();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("clears selection and retires pending snapshot and detail reads atomically", async () => {
     const pendingSnapshot = deferred<StudioSnapshot>();
     const pendingDetail = deferred<StudioRunDetail | null>();

@@ -245,10 +245,11 @@ export class StudioDataController {
     if (runId) {
       const summary = snapshot.selectedRun ?? snapshot.runs.find((run) => run.runId === runId);
       if (summary?.runId === runId) {
-        selection =
-          selection.status === "ready"
-            ? { ...selection, summary }
-            : { status: "loading", runId, summary };
+        if (selection.status === "ready") {
+          if (selection.summary !== summary) selection = { ...selection, summary };
+        } else if (selection.status !== "loading" || selection.summary !== summary) {
+          selection = { status: "loading", runId, summary };
+        }
         this.#update({ connected: true, snapshot, snapshotQuery, selection });
         this.#loadDetail(summary);
         return;
@@ -318,6 +319,8 @@ export class StudioDataController {
   }
 
   #update(update: Partial<StudioDataState>): void {
+    const keys = Object.keys(update) as (keyof StudioDataState)[];
+    if (keys.every((key) => Object.is(this.#state[key], update[key]))) return;
     this.#state = { ...this.#state, ...update };
     for (const listener of this.#listeners) listener(this.#state);
   }

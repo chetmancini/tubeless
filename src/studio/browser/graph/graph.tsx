@@ -614,12 +614,16 @@ export function RunGraph({
     if (focusRequest)
       drawer.current?.scrollIntoView({ block: "nearest", behavior: preferredScrollBehavior() });
   }, [focusRequest]);
-  const ctx = buildGraphScene(detail, {
-    loads,
-    toggles,
-    opened: opened.current,
-    canLoad: api !== undefined,
-  });
+  const ctx = useMemo(
+    () =>
+      buildGraphScene(detail, {
+        loads,
+        toggles,
+        opened: opened.current,
+        canLoad: api !== undefined,
+      }),
+    [api, detail, loads, toggles]
+  );
   opened.current = ctx.opened;
   const { scene } = ctx;
   useEffect(() => {
@@ -646,7 +650,7 @@ export function RunGraph({
       }
       loader.update(ctx.summaries.get(id)!);
     }
-  });
+  }, [api, ctx, loaders]);
 
   const ui: GraphUi = {
     selection,

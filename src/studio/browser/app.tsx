@@ -161,6 +161,8 @@ export function StudioAccessNotice({ status, href }: { status: 401 | 403; href: 
   );
 }
 
+const POLL_INTERVAL_MS = 1200;
+
 function StudioApp({ api }: { api: StudioApi }) {
   const initialRoute = useMemo(() => parseStudioRoute(window.location.href), []);
   const dataController = useMemo(
@@ -226,11 +228,32 @@ function StudioApp({ api }: { api: StudioApi }) {
         if (!dataController.getState().accessDenied) setToast(errorMessage(error));
       });
     dataController.refresh();
-    const interval = setInterval(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const tick = () => {
       dataController.refresh();
       setNowMs(Date.now());
-    }, 1200);
-    return () => clearInterval(interval);
+    };
+    const start = () => {
+      interval ??= setInterval(tick, POLL_INTERVAL_MS);
+    };
+    const stop = () => {
+      if (interval !== undefined) clearInterval(interval);
+      interval = undefined;
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+        return;
+      }
+      tick();
+      start();
+    };
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [accessDenied, api, dataController]);
 
   const applyRoute = (next: StudioRoute, acceptedLaunch = false) => {
