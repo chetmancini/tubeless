@@ -168,6 +168,16 @@ export async function openRailwayExecutions(options: {
       },
       async close() {
         await Promise.allSettled(recordings);
+        // A failed commit stays queued in pendingOutcomes; retry before closing
+        // or the completed run would read as outcome_unknown/host_terminated
+        // when the next process opens the volume.
+        for (const id of pendingOutcomes.keys()) {
+          try {
+            persistOutcome(id);
+          } catch (error) {
+            console.error(error);
+          }
+        }
         db.close();
       },
     };
