@@ -25,7 +25,7 @@ export const CLOUD_SPEC = {
   artifacts <run-id> [--json]
   download <run-id> <artifact-name> --output <path>
   manifest <run-id> --output <path>
-  reproduce --execute <manifest.json>
+  reproduce --execute <manifest.json> [--docker [--image <repository>]]
 
 Cloud service commands accept --workspace <id> and --host <origin>.
 Run streams progress and output by default; --detach returns the admission.
@@ -39,8 +39,9 @@ Set up pipelines in the Cloud dashboard. Cloud runs use the admitted GitHub sour
 
 Artifact metadata and manifests need read scope. Artifact bytes also need artifacts:read.
 Downloads require a new output path. Manifest download only validates and saves the file.
-Reproduce runs a saved manifest locally without Cloud login. It emits JSON and
-requires Git, Node 24 and Bun 1.4.4 on PATH. Only execute revisions you trust.
+Reproduce emits JSON and requires Git. Host execution also needs Node 24 and Bun 1.4.4.
+--docker uses Docker or Podman with the pinned image and emits resource samples on stderr.
+Use --image to name a registry repository when the digest is absent from the local cache.
 `,
   subcommands: [...SERVICE_COMMANDS, "reproduce"],
   subcommandPositionals: { reproduce: "file" },
@@ -68,6 +69,18 @@ requires Git, Node 24 and Bun 1.4.4 on PATH. Only execute revisions you trust.
     execute: {
       type: "boolean",
       description: "Authorize running the pinned repository source locally",
+      commands: ["reproduce"],
+    },
+    docker: {
+      type: "boolean",
+      description: "Run the check in the pinned Linux image using Docker or Podman",
+      commands: ["reproduce"],
+    },
+    image: {
+      type: "string",
+      description: "OCI repository or exact digest reference for --docker",
+      valueName: "repository",
+      completion: "text",
       commands: ["reproduce"],
     },
     id: {

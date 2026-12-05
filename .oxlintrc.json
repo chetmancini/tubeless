@@ -231,7 +231,6 @@
           "src/workbench/workbench-completion.test.ts": 2,
           "src/workbench/workbench-history.test.ts": 4,
           "src/workbench/workbench-project-cli.test.ts": 6,
-          "src/workbench/workbench-reproduce.test.ts": 1,
           "src/workbench/workbench-run-integration.test.ts": 2,
           "src/workbench/workbench-ui.test.ts": 1
         }

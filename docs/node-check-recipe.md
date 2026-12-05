@@ -118,6 +118,10 @@ from a manifest with the original source, plan and image identity. Cloud
 production of these manifests depends on an OSS release containing the
 manifest API and reproduction command.
 
+Linux container hosts can collect CPU and memory samples during execution by
+setting `writeResourceSample` on the check context. See the
+[step resource sample format](./reproduction-manifest.md#step-resource-samples).
+
 Cloud rollout still requires its outbound-network, abuse and enrollment gates.
 Additional package managers and languages, private registries, caches, service
 containers and Vitest's built-in sharding remain outside the recipe.

@@ -27,17 +27,55 @@ metadata after verifying the checkout, so the recipe sees the same tracked
 files as a Cloud source archive. The temporary directory is removed on
 completion, failure or handled cancellation.
 
-Recipe subprocesses get a fresh home and temporary directory and use the local
-tools on PATH. They run with `CI=true`, `CF_SEND_TELEMETRY=false` and `NO_COLOR=1`.
-Git and check subprocesses receive no Cloud environment credentials. The command leaves your working files alone. The Cloud image
-digest appears in the result as original-run metadata. The reproduction runs
-as a host process, with local filesystem and network permissions. Choose
-source and dependencies you trust accordingly. The local OS, architecture and
-exact tool versions appear in the result, along with any differences from
-recorded versions. The plan enforces Node major 24 and Bun 1.4.4.
+By default, checks run with your host filesystem and network permissions using
+the tools on PATH. Recipe subprocesses get a fresh home and temporary directory
+and run with `CI=true`, `CF_SEND_TELEMETRY=false` and `NO_COLOR=1`. The result
+records the execution OS, architecture and exact tool versions, along with any
+differences from recorded versions. The plan enforces Node major 24 and Bun 1.4.4.
+
+### Run in Docker or Podman
+
+```sh
+tubeless cloud reproduce --execute --docker reproduction.json
+```
+
+The CLI uses a running Docker engine or falls back to Podman if Docker is
+unavailable. It matches a cached OCI image against the manifest's digest and runs
+the Linux amd64 image. When the digest is missing from the cache, supply the
+registry repository with `--image <repository>`. The CLI pulls that repository at
+the manifest digest. You can also supply a full `repository@sha256:…` reference
+with the same digest. For a private registry, log in with your container engine
+first. The v1 manifest records only the digest.
+
+Source fetch and identity checks still use your host Git. The CLI copies the
+verified checkout and its own runner into the container. Checks run as an
+unprivileged user with a fresh home and temporary directory. The container has
+outbound network access for dependency installation and receives no host mounts,
+Git credentials or Cloud environment variables. The CLI removes the container
+when it finishes or is interrupted. The JSON result includes the engine and
+exact image reference in `container`.
+
+### Step resource samples
+
+Docker mode writes one NDJSON record per sample to stderr. A Cloud container
+running the same recipe can set `writeResourceSample` on the context passed to
+`runNodeCheck` from `tubeless/node/check`. The callback receives a JSON line with
+its trailing newline and can forward it to the supervisor's output stream.
+The sampler also works for file-aware and partitioned Node checks.
+
+Each record has `version: 1`, `type: "step.resource"`, `scope: "cgroup-v2"`,
+`runId`, `stepId`, `attemptId`, a UTC `timestamp`, and milliseconds since the
+step started in `elapsedMs`. The sampler emits `phase: "start"`, `"interval"`
+about once a second while the step runs, and `"end"` when it settles. It reads
+cumulative CPU time in microseconds (`cpuUsageUsec`) and current charged memory
+in bytes (`memoryCurrentBytes`). These counters cover the entire cgroup, so
+samples from overlapping steps include their shared usage. A missing counter is
+`null`. If neither counter is available, sampling emits no record.
+
+### Result and supported checks
 
 Standard output is one JSON result with the original run and source identity,
-local runtime, structured pipeline result, native command outcomes and
+execution runtime, structured pipeline result, native command outcomes and
 normalized Vitest reports. Exit codes are `0` for a pass, `6` for a failed
 check, `7` for interruption, `4` for invalid input or failed prerequisites,
 and `1` for incorrect CLI usage. Raw Git and check process logs are omitted.

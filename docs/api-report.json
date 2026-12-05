@@ -456,7 +456,7 @@
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "4530d92525832ce116e7651f3f31ce7595a5d327d0deccd99f41f20c0d5bce73",
+      "sha256": "1705e601baf2c70f7bd286ab325c353c7f1d12a0c11146078b6fa804539453a5",
       "specifier": "tubeless/node/check"
     }
   ],
