@@ -139,7 +139,7 @@ records its entries as write/reuse artifacts shown as **Cached output**.
 
 ## Structured check reports
 
-The optional [Vitest diagnostic adapter](structured-diagnostics.md) normalizes a
-runner JSON artifact into a bounded report. Store its body in an artifact and use
-ordinary `recordArtifact` metadata for lineage. Reports are untrusted
+The [check report adapters](structured-diagnostics.md) normalize native compiler,
+lint, and test output into bounded JSON. Store the report body in an artifact and
+use `recordArtifact` metadata for lineage. Reports are untrusted
 observations and cannot establish successful check receipts.

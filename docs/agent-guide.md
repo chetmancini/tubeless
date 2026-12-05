@@ -121,9 +121,9 @@ manifest decoder for data-only inspection.
   Keep metadata bounded and free of secrets, and checkpoint advancement
   application-owned. See [artifacts](./artifacts.md) and
   [artifact lineage](../examples/artifact-lineage.ts).
-- For structured test failures use `vitestCheckReport` from `tubeless/node`; store the
-  bounded report as an artifact before failing the step. See
-  [structured diagnostics](./structured-diagnostics.md).
+- For structured compiler, lint, and test failures, use the matching adapter from
+  `tubeless/check-report`. Store the bounded report as an artifact before failing
+  the step. See [structured diagnostics](./structured-diagnostics.md).
 
 ## Composition
 

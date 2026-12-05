@@ -1,0 +1,28 @@
+{"ImportPath":"example.com/check/bad","Action":"build-output","Output":"# example.com/check/bad\n"}
+{"ImportPath":"example.com/check/bad","Action":"build-output","Output":"bad/bad.go:2:14: undefined: missing\n"}
+{"ImportPath":"example.com/check/bad","Action":"build-fail"}
+{"Time":"2026-12-05T15:15:01.754643-05:00","Action":"start","Package":"example.com/check"}
+{"Time":"2026-12-05T15:15:01.755169-05:00","Action":"start","Package":"example.com/check/bad"}
+{"Time":"2026-12-05T15:15:01.755209-05:00","Action":"output","Package":"example.com/check/bad","Output":"FAIL\texample.com/check/bad [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.755231-05:00","Action":"fail","Package":"example.com/check/bad","Elapsed":0,"FailedBuild":"example.com/check/bad"}
+{"Time":"2026-12-05T15:15:01.99651-05:00","Action":"run","Package":"example.com/check","Test":"TestRuns"}
+{"Time":"2026-12-05T15:15:01.996638-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns","Output":"=== RUN   TestRuns\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996656-05:00","Action":"run","Package":"example.com/check","Test":"TestRuns/passes"}
+{"Time":"2026-12-05T15:15:01.996661-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/passes","Output":"=== RUN   TestRuns/passes\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996674-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/passes","Output":"--- PASS: TestRuns/passes (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996696-05:00","Action":"pass","Package":"example.com/check","Test":"TestRuns/passes","Elapsed":0}
+{"Time":"2026-12-05T15:15:01.996701-05:00","Action":"run","Package":"example.com/check","Test":"TestRuns/fails"}
+{"Time":"2026-12-05T15:15:01.996713-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/fails","Output":"=== RUN   TestRuns/fails\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996717-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/fails","Output":"    check_test.go:5: broken assertion\n","OutputType":"error"}
+{"Time":"2026-12-05T15:15:01.996721-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/fails","Output":"--- FAIL: TestRuns/fails (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996724-05:00","Action":"fail","Package":"example.com/check","Test":"TestRuns/fails","Elapsed":0}
+{"Time":"2026-12-05T15:15:01.996726-05:00","Action":"run","Package":"example.com/check","Test":"TestRuns/skips"}
+{"Time":"2026-12-05T15:15:01.99673-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/skips","Output":"=== RUN   TestRuns/skips\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996733-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/skips","Output":"    check_test.go:6: later\n"}
+{"Time":"2026-12-05T15:15:01.996746-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns/skips","Output":"--- SKIP: TestRuns/skips (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996749-05:00","Action":"skip","Package":"example.com/check","Test":"TestRuns/skips","Elapsed":0}
+{"Time":"2026-12-05T15:15:01.996752-05:00","Action":"output","Package":"example.com/check","Test":"TestRuns","Output":"--- FAIL: TestRuns (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.996754-05:00","Action":"fail","Package":"example.com/check","Test":"TestRuns","Elapsed":0}
+{"Time":"2026-12-05T15:15:01.996757-05:00","Action":"output","Package":"example.com/check","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.99735-05:00","Action":"output","Package":"example.com/check","Output":"FAIL\texample.com/check\t0.242s\n","OutputType":"frame"}
+{"Time":"2026-12-05T15:15:01.99738-05:00","Action":"fail","Package":"example.com/check","Elapsed":0.243}

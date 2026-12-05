@@ -1,7 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, open, realpath, mkdir, unlink } from "node:fs/promises";
 import { relative, resolve, isAbsolute, dirname } from "node:path";
-import { CHECK_REPORT_LIMITS, type CheckReportResult } from "../utilities/check-report.js";
+import { CHECK_REPORT_LIMITS, type CheckReportResult } from "../utilities/check-report/contract.js";
 import { isNodeCheckReportPath } from "../utilities/node-check/data.js";
 
 const contained = (root: string, file: string): boolean => {

@@ -39,7 +39,7 @@ Guides:
 - Step output observation: ./step-output-observation.md
 - Host-owned step output recovery: ./step-output-recovery.md
 - Artifacts and lineage: ./artifacts.md
-- Structured diagnostics: ./structured-diagnostics.md
+- Structured compiler, lint, and test report adapters: ./structured-diagnostics.md
 - Graph metadata and discovery: ./graph-metadata.md
 - Child pipelines and fan-out: ./child-pipeline-composition.md
 - Remote steps and worker threads: ./remote-step-composition.md
