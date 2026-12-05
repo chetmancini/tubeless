@@ -26,12 +26,24 @@ export function nodeTestCheckReport(
     // Start and result events are emitted in report order. Execution-order
     // events such as enqueue and complete can be interleaved across files.
     const ancestry: string[] = [];
+    const stderrByFile = new Map<string, string[]>();
     let expected: number | undefined;
     let fileFailures = 0;
     for (const value of jsonLines(input)) {
       const event = object(value);
       requireReport(typeof event.type === "string" && event.type.startsWith("test:"));
       const data = object(event.data);
+      if (event.type === "test:stderr") {
+        const path = data.entryFile ?? data.file;
+        requireReport(typeof path === "string" && typeof data.message === "string");
+        const file = report.sourcePath(path);
+        if (file) {
+          const chunks = stderrByFile.get(file) ?? [];
+          chunks.push(data.message);
+          stderrByFile.set(file, chunks);
+        }
+        continue;
+      }
       if (event.type === "test:summary" && data.file === undefined) {
         const counts = object(data.counts);
         requireReport(expected === undefined && count(counts.tests));
@@ -68,7 +80,11 @@ export function nodeTestCheckReport(
       const fileFailure = failed && (error.exitCode != null || error.signal != null);
       if (fileFailure) {
         fileFailures++;
-        report.addFailure(failure);
+        const stderr = stderrByFile.get(file)?.join("").trim();
+        stderrByFile.delete(file);
+        report.addFailure(
+          stderr ? { ...failure, message: `${failure.message}\n${stderr}`, stack: stderr } : failure
+        );
         report.markIncomplete();
       } else if (details.type === "suite") {
         if (outcome === "failed" && error.failureType !== "subtestsFailed")

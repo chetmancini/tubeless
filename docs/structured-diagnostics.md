@@ -26,6 +26,8 @@ Keep the TypeScript invocation in single-run mode and exclude other stdout
 formats such as `--listFiles` or `--diagnostics`. Use standard libtest harnesses
 for Cargo. Keep libtest capture enabled so test output stays inside JSON events.
 For pytest, use the full report so test details are available.
+The Node reporter captures test-file stderr in the raw JSONL. The adapter
+includes bounded stderr from the failing file when its test process fails.
 
 Pass each adapter its captured text and `CheckReportOptions`:
 

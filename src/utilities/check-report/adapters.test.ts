@@ -1,4 +1,8 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   CHECK_REPORT_LIMITS,
@@ -214,6 +218,60 @@ describe("structured check adapters", () => {
         tests: expect.arrayContaining([expect.objectContaining({ title: "fails" })]),
       },
     });
+  });
+
+  it("captures module initialization errors from the Node reporter for each failed file", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "tubeless-node-report-")));
+    const reporter = fileURLToPath(
+      new URL("../../../examples/diagnostics/node-test-reporter.mjs", import.meta.url)
+    );
+    try {
+      for (const directory of ["first", "second"]) {
+        mkdirSync(join(root, directory));
+        writeFileSync(
+          join(root, directory, "sample.test.mjs"),
+          `throw new Error("${directory} setup detail");\n`
+        );
+      }
+      writeFileSync(
+        join(root, "passing.test.mjs"),
+        'import { test } from "node:test";\nconsole.error("passing file log");\ntest("passes", () => {});\n'
+      );
+      const child = spawnSync(
+        process.execPath,
+        [
+          "--test",
+          "--test-concurrency=2",
+          `--test-reporter=${reporter}`,
+          "first/sample.test.mjs",
+          "second/sample.test.mjs",
+          "passing.test.mjs",
+        ],
+        { cwd: root, encoding: "utf8", timeout: 10_000 }
+      );
+      expect(child.error).toBeUndefined();
+      expect(child.status).toBe(1);
+      const result = nodeTestCheckReport(child.stdout, { ...options, root });
+      expect(result).toMatchObject({
+        state: "available",
+        report: {
+          completeness: "incomplete",
+          omittedTests: 0,
+          tests: [{ title: "passes", outcome: "passed" }],
+          failures: ["first", "second"].map((directory) => ({
+            file: `${directory}/sample.test.mjs`,
+            message: expect.stringContaining(`Error: ${directory} setup detail`),
+            stack: expect.stringContaining("at file:"),
+          })),
+        },
+      });
+      if (result.state !== "available") throw new Error(result.state);
+      expect(result.report.failures[0]?.message).not.toContain("second setup detail");
+      expect(result.report.failures[1]?.message).not.toContain("first setup detail");
+      expect(JSON.stringify(result)).not.toContain("passing file log");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("maps pytest fixtures, parameterized IDs, and expected failures", () => {

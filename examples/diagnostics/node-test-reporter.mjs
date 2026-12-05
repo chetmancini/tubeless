@@ -1,5 +1,5 @@
 // node --test --test-reporter=./node-test-reporter.mjs > node-test.jsonl
-const reportEvents = ["test:start", "test:pass", "test:fail", "test:summary"];
+const reportEvents = ["test:start", "test:pass", "test:fail", "test:stderr", "test:summary"];
 
 export default async function* report(source) {
   for await (const event of source) {
