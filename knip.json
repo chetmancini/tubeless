@@ -7,6 +7,7 @@
     "src/workbench/collector/worker.ts",
     "src/workbench/collector/host.ts",
     "src/agent/codemode-worker.ts",
+    "src/check/reproduction/guest.ts",
     "src/studio/browser/entry.ts",
     "src/**/*.test.tsx",
     "action/run.ts",

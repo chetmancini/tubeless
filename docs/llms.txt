@@ -31,7 +31,7 @@ Guides:
 - Follow an existing Cloud run or resume after a disconnect: ./cli.md#follow-and-read-results
 - Discover and select Vitest files locally: ./node-check-recipe.md#discover-and-select-vitest-files
 - Plan and run local Vitest partitions: ./node-check-recipe.md#plan-and-run-local-vitest-partitions
-- Reproduce a pinned Cloud Node check: ./reproduction-manifest.md
+- Reproduce a pinned Cloud Node check on the host or in Docker or Podman: ./reproduction-manifest.md
 - Local Studio and gateway hosting: ./studio.md
 - YAML and JSON pipelines: ./declarative-pipelines.md
 - Pipeline document JSON Schema v1: ./pipeline-document.schema.json

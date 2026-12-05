@@ -940,5 +940,9 @@ Run `tubeless cloud reproduce --execute <manifest.json>` with Git, Node 24
 and Bun 1.4.4 on PATH. It uses the saved manifest and your Git permissions
 without Cloud login. It verifies the original commit, tree, lockfile and plan
 in a temporary checkout, then runs the check and emits JSON with native
-outcomes and normalized reports. See [reproduction manifests](./reproduction-manifest.md)
-for the supported scope and what the execution flag authorizes.
+outcomes and normalized reports.
+
+Add `--docker` to run in the pinned Linux image using Docker or Podman and
+stream cgroup v2 CPU and memory samples to stderr. Use `--image <repository>`
+when you need to pull the digest from a registry. See the
+[reproduction guide](./reproduction-manifest.md).

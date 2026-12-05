@@ -6,11 +6,11 @@ import { delimiter, isAbsolute, join } from "node:path";
 import {
   digestNodeCheckPlan,
   type ReproductionManifest,
-} from "../utilities/reproduction-manifest.js";
-import { readNodeCheckPlan } from "./node-check.js";
-import { captureCheckProcess, runCheckProcess } from "./process.js";
+} from "../../utilities/reproduction-manifest.js";
+import { readNodeCheckPlan } from "../node-check.js";
+import { captureCheckProcess, runCheckProcess } from "../process.js";
 
-type Location = { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal };
+type Location = { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal; root: string };
 type PinnedSource = Pick<ReproductionManifest, "source"> & { repository: { fullName: string } };
 
 export async function withReproductionWorkspace<T>(
@@ -37,7 +37,7 @@ export async function withReproductionWorkspace<T>(
       NO_COLOR: "1",
       GIT_CEILING_DIRECTORIES: root,
     };
-    return await use({ cwd, env, signal });
+    return await use({ cwd, env, signal, root });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -46,7 +46,7 @@ export async function withReproductionWorkspace<T>(
 /** Verify the pinned source and plan. The caller's Git configuration is available only during fetch. */
 export async function prepareReproductionPlan(
   { source, repository }: PinnedSource,
-  { cwd, env, signal }: Location,
+  { cwd, env, signal }: Omit<Location, "root">,
   planDigest: string
 ) {
   const local = {
@@ -158,7 +158,16 @@ export async function prepareReproductionPlan(
 
   // Cloud runs with the archived files. Keep checkout metadata out of the recipe's cwd.
   await rm(join(cwd, ".git"), { recursive: true });
+  return verifyReproductionSnapshot(source, cwd, signal, planDigest);
+}
 
+/** Verify the lockfile and check plan in an already materialized checkout. */
+export async function verifyReproductionSnapshot(
+  source: PinnedSource["source"],
+  cwd: string,
+  signal: AbortSignal,
+  planDigest: string
+) {
   const stat = async (name: string) =>
     lstat(join(cwd, name)).catch((error: unknown) => {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;

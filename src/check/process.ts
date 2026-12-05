@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { dirname, delimiter } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { CheckProcessOutcome } from "../utilities/check-report.js";
 
 interface CheckProcessOptions {
@@ -8,6 +9,8 @@ interface CheckProcessOptions {
   env?: Record<string, string | undefined>;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  maxStdoutBytes?: number;
+  maxStderrBytes?: number;
 }
 
 type ProcessLocation = Pick<CheckProcessOptions, "cwd" | "signal" | "env">;
@@ -61,16 +64,22 @@ export async function runCheckProcess(
   const timer = setTimeout(() => stop("timed-out"), timeoutMs);
   const consume = async (
     stream: NodeJS.ReadableStream,
-    write: CheckProcessOptions["stdout"]
+    write: CheckProcessOptions["stdout"],
+    limit: number
   ): Promise<void> => {
-    let remaining = 128 * 1024;
+    let remaining = limit;
+    const decoder = new StringDecoder("utf8");
     try {
       for await (const chunk of stream) {
         const bytes = Buffer.from(chunk);
         if (bytes.length > remaining) complete = false;
-        if (remaining > 0)
-          write?.(bytes.subarray(0, Math.min(remaining, bytes.length)).toString("utf8"));
+        if (remaining > 0 && write)
+          write(decoder.write(bytes.subarray(0, Math.min(remaining, bytes.length))));
         remaining = Math.max(0, remaining - bytes.length);
+      }
+      if (write) {
+        const tail = decoder.end();
+        if (tail) write(tail);
       }
     } catch {
       complete = false;
@@ -87,8 +96,8 @@ export async function runCheckProcess(
     );
     const [exit] = await Promise.all([
       outcome,
-      consume(child.stdout, options.stdout),
-      consume(child.stderr, options.stderr),
+      consume(child.stdout, options.stdout, options.maxStdoutBytes ?? 128 * 1024),
+      consume(child.stderr, options.stderr, options.maxStderrBytes ?? 128 * 1024),
     ]);
     const outputComplete = complete && !spawnFailed;
     if (status) return { status, ...exit, outputComplete };
@@ -112,11 +121,11 @@ export async function runCheckProcess(
 export async function captureCheckProcess(
   argv: readonly string[],
   timeoutMs: number,
-  location: ProcessLocation
+  options: Omit<CheckProcessOptions, "stdout">
 ): Promise<CheckProcessOutcome & { stdout: string }> {
   let stdout = "";
   const outcome = await runCheckProcess(argv, timeoutMs, {
-    ...location,
+    ...options,
     stdout(text) {
       stdout += text;
     },

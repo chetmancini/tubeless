@@ -1,7 +1,7 @@
 import {
   prepareReproductionPlan,
   withReproductionWorkspace,
-} from "../../dist/check/reproduction-source.js";
+} from "../../dist/check/reproduction/source.js";
 import { readCheckToolVersion, runCheckProcess } from "../../dist/check/process.js";
 import { executeNodeCheckPlan } from "../../dist/check/recipe.js";
 import { NODE_CHECK_TOOLCHAIN } from "../../dist/utilities/node-check/data.js";

@@ -1,6 +1,6 @@
 import { readFile, lstat } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { PipelineContext, PipelineRun } from "../core/pipeline.js";
+import type { PipelineRun } from "../core/pipeline.js";
 import {
   resolveNodeCheckPlan,
   decodeNodeCheckPlan,
@@ -8,7 +8,12 @@ import {
 } from "../utilities/node-check/plan.js";
 import type { CheckProcessOutcome, CheckReportResult } from "../utilities/check-report.js";
 import { readCheckToolVersion, runCheckProcess } from "./process.js";
-import { collectVitestReport, executeNodeCheckPlan, requireCheckSuccess } from "./recipe.js";
+import {
+  collectVitestReport,
+  executeNodeCheckPlan,
+  requireCheckSuccess,
+  type NodeCheckContext,
+} from "./recipe.js";
 import { prepareCheckReport } from "../node/check-files.js";
 import { digestCanonicalJson } from "../utilities/canonical-json.js";
 import {
@@ -29,7 +34,6 @@ import {
 import { digestNodeCheckPlan } from "../utilities/reproduction-manifest.js";
 import { runVitestFiles } from "./vitest-files.js";
 
-type NodeCheckContext = Partial<PipelineContext> & { cwd: string };
 type NodeCheckOptions = { dryRun?: boolean };
 
 /** A file-aware result. The request mode identifies the scope of any successful check. */
