@@ -9,7 +9,7 @@ For an existing script or workflow, use `tubeless-make-pipeline` from the
 
 For an explicit Node 24/Bun repository gate, see [the portable check recipe](node-check-recipe.md) and [`node-check.ts`](../examples/node-check.ts). On a trusted checkout, [discover configured Vitest files and select exact paths](node-check-recipe.md#discover-and-select-vitest-files). For [local partitions](node-check-recipe.md#plan-and-run-local-vitest-partitions), plan from the complete inventory and verify scoped completion. To rerun an eligible Cloud check, use [a reproduction manifest](./reproduction-manifest.md).
 
-For optional structured Vitest failures, see [the diagnostic contract](structured-diagnostics.md).
+For structured compiler, lint, and test failures, use [the check report adapters](structured-diagnostics.md).
 For headless Cloud submission, see [Cloud CLI](./cli.md#tubeless-cloud).
 For retained run snapshots and explicit cancellation, see
 [Inspect or cancel a run](./cli.md#inspect-or-cancel-a-run).

@@ -1,0 +1,11 @@
+{"reason":"compiler-artifact","package_id":"path+file:///fixture#check_sample@0.1.0","manifest_path":"/fixture/Cargo.toml","target":{"kind":["lib"],"crate_types":["lib"],"name":"check_sample","src_path":"/fixture/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},"profile":{"opt_level":"0","debuginfo":2,"debug_assertions":true,"overflow_checks":true,"test":false},"features":[],"filenames":["/fixture/target/debug/build/check_sample/d73865bfe8ebfdb3/out/libcheck_sample-d73865bfe8ebfdb3.rlib","/fixture/target/debug/build/check_sample/d73865bfe8ebfdb3/out/libcheck_sample-d73865bfe8ebfdb3.rmeta"],"executable":null,"fresh":false}
+{"reason":"compiler-artifact","package_id":"path+file:///fixture#check_sample@0.1.0","manifest_path":"/fixture/Cargo.toml","target":{"kind":["lib"],"crate_types":["lib"],"name":"check_sample","src_path":"/fixture/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true},"profile":{"opt_level":"0","debuginfo":2,"debug_assertions":true,"overflow_checks":true,"test":true},"features":[],"filenames":["/fixture/target/debug/build/check_sample/945b85b6bc5562d7/out/check_sample-945b85b6bc5562d7"],"executable":"/fixture/target/debug/build/check_sample/945b85b6bc5562d7/out/check_sample-945b85b6bc5562d7","fresh":false}
+{"reason":"build-finished","success":true}
+{ "type": "suite", "event": "started", "test_count": 3 }
+{ "type": "test", "event": "started", "name": "broken" }
+{ "type": "test", "event": "started", "name": "ignored" }
+{ "type": "test", "event": "started", "name": "tests::it_works" }
+{ "type": "test", "name": "ignored", "event": "ignored" }
+{ "type": "test", "name": "tests::it_works", "event": "ok", "exec_time": 0.00000025 }
+{ "type": "test", "name": "broken", "event": "failed", "exec_time": 0.000086083, "stdout": "\nthread 'broken' (275112946) panicked at src/lib.rs:15:23:\nbroken assertion\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n" }
+{ "type": "suite", "event": "failed", "passed": 1, "failed": 1, "ignored": 1, "measured": 0, "filtered_out": 0, "exec_time": 0.000225083 }

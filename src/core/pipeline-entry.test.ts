@@ -101,8 +101,9 @@ function* reachableFiles(entries: readonly string[]): IterableIterator<string> {
 }
 
 describe("module runtime boundaries", () => {
-  it("keeps portable check planning and reproduction data free of platform dependencies", () => {
+  it("keeps portable check reports, plans, and reproduction data free of platform dependencies", () => {
     for (const file of reachableFiles([
+      "utilities/check-report.js",
       "utilities/node-check-plan.js",
       "utilities/reproduction-manifest.js",
     ])) {

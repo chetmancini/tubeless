@@ -1,0 +1,157 @@
+{
+  "created": 1796501700.6553202,
+  "duration": 0.026322364807128906,
+  "exitcode": 1,
+  "root": "/fixture",
+  "environment": {},
+  "summary": {
+    "xfailed": 1,
+    "xpassed": 1,
+    "failed": 1,
+    "error": 1,
+    "total": 4,
+    "collected": 4
+  },
+  "collectors": [
+    {
+      "nodeid": "",
+      "outcome": "passed",
+      "result": [
+        {
+          "nodeid": ".",
+          "type": "Dir"
+        }
+      ]
+    },
+    {
+      "nodeid": "test_cases.py::TestGroup",
+      "outcome": "passed",
+      "result": [
+        {
+          "nodeid": "test_cases.py::TestGroup::test_value[a::b]",
+          "type": "Function",
+          "lineno": 11
+        }
+      ]
+    },
+    {
+      "nodeid": "test_cases.py",
+      "outcome": "passed",
+      "result": [
+        {
+          "nodeid": "test_cases.py::test_expected",
+          "type": "Function",
+          "lineno": 2
+        },
+        {
+          "nodeid": "test_cases.py::test_unexpected",
+          "type": "Function",
+          "lineno": 6
+        },
+        {
+          "nodeid": "test_cases.py::TestGroup",
+          "type": "Class"
+        },
+        {
+          "nodeid": "test_cases.py::test_setup",
+          "type": "Function",
+          "lineno": 19
+        }
+      ]
+    },
+    {
+      "nodeid": ".",
+      "outcome": "passed",
+      "result": [
+        {
+          "nodeid": "test_cases.py",
+          "type": "Module"
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "nodeid": "test_cases.py::test_expected",
+      "lineno": 2,
+      "outcome": "xfailed",
+      "setup": {
+        "duration": 0.00010683294385671616,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.0011485004797577858,
+        "outcome": "skipped",
+        "crash": {
+          "path": "/fixture/test_cases.py",
+          "lineno": 5,
+          "message": "assert False"
+        },
+        "longrepr": "@pytest.mark.xfail\n    def test_expected():\n>       assert False\nE       assert False\n\ntest_cases.py:5: AssertionError"
+      },
+      "teardown": {
+        "duration": 6.625056266784668e-5,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "test_cases.py::test_unexpected",
+      "lineno": 6,
+      "outcome": "xpassed",
+      "setup": {
+        "duration": 3.812462091445923e-5,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 3.4582801163196564e-5,
+        "outcome": "passed"
+      },
+      "teardown": {
+        "duration": 2.5750137865543365e-5,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "test_cases.py::TestGroup::test_value[a::b]",
+      "lineno": 11,
+      "outcome": "failed",
+      "setup": {
+        "duration": 0.00015674997121095657,
+        "outcome": "passed"
+      },
+      "call": {
+        "duration": 0.00016300007700920105,
+        "outcome": "failed",
+        "crash": {
+          "path": "/fixture/test_cases.py",
+          "lineno": 14,
+          "message": "AssertionError: assert 'a::b' == 'expected'\n  \n  - expected\n  + a::b"
+        },
+        "longrepr": "self = <test_cases.TestGroup object at 0x1072a9bd0>, value = 'a::b'\n\n    @pytest.mark.parametrize(\"value\", [\"a::b\"])\n    def test_value(self, value):\n>       assert value == \"expected\"\nE       AssertionError: assert 'a::b' == 'expected'\nE         \nE         - expected\nE         + a::b\n\ntest_cases.py:14: AssertionError"
+      },
+      "teardown": {
+        "duration": 5.0333328545093536e-5,
+        "outcome": "passed"
+      }
+    },
+    {
+      "nodeid": "test_cases.py::test_setup",
+      "lineno": 19,
+      "outcome": "error",
+      "setup": {
+        "duration": 6.550084799528122e-5,
+        "outcome": "failed",
+        "crash": {
+          "path": "/fixture/test_cases.py",
+          "lineno": 18,
+          "message": "ValueError: bad setup"
+        },
+        "longrepr": "@pytest.fixture\n    def bad_setup():\n>       raise ValueError(\"bad setup\")\nE       ValueError: bad setup\n\ntest_cases.py:18: ValueError"
+      },
+      "teardown": {
+        "duration": 3.516580909490585e-5,
+        "outcome": "passed"
+      }
+    }
+  ]
+}

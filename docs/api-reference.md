@@ -15,7 +15,7 @@ Package: `tubeless`
 | `tubeless`                       | `./dist/core/pipeline.d.ts`                    | `ce980dc8c9157e4b7caeb962386d823acf2114113e851cad0ac8bcab8e22b0c6` |               86 |
 | `tubeless/cli`                   | `./dist/cli/cli.d.ts`                          | `75e43d93cbabb4d2f1c91d4265d01b0dbcdb5c6c9f747ddb35d5fd279887e315` |               33 |
 | `tubeless/batch`                 | `./dist/utilities/batch.d.ts`                  | `856e4e759f1a62a4edd210d0291bc8b3d82b2e3e983bd37d7348bfb2b8993156` |                7 |
-| `tubeless/node`                  | `./dist/node/node.d.ts`                        | `5fc851183396647614d9e9d61ccb2a33eb38cc328d8b2f9ef3733dd3af83910d` |               16 |
+| `tubeless/node`                  | `./dist/node/node.d.ts`                        | `7bc9c944d5f06306a168177a2301fe37b684df99e74b5c20827f5e6419130edc` |               16 |
 | `tubeless/rate-limit`            | `./dist/utilities/rate-limit.d.ts`             | `2e515f229d50dd2d5e0da06426644f405e8259d2d1fd40bc64cbb31fce272dd1` |                1 |
 | `tubeless/retry`                 | `./dist/utilities/retry.d.ts`                  | `ae8bdf0276b1930e4052f88a4912efe7dc6b857a8a51dcf2399eac0514fc9a0b` |                6 |
 | `tubeless/project`               | `./dist/project/project.d.ts`                  | `6099a84857527613cb34916ba9a10687b346c88c9497615dc625fb60bd60fb10` |                9 |
@@ -27,10 +27,10 @@ Package: `tubeless`
 | `tubeless/cloudflare`            | `./dist/cloudflare/cloudflare.d.ts`            | `be394ff05302a5fd04b0c5f54e4cc38b236a37ad922a3a91a5f005162edef5c8` |               22 |
 | `tubeless/cloudflare/cache`      | `./dist/cloudflare/cloudflare-cache.d.ts`      | `0357ad2aaabfa453fc9084068f7bb49d611166f552cc2c9b2ae6c97c5992cfd2` |                4 |
 | `tubeless/cloudflare/transcript` | `./dist/cloudflare/cloudflare-transcript.d.ts` | `16d1ce9f7867b6aa9285c2611f924133fbc5cfd1038180591280ff4f602cdfc5` |                2 |
-| `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `419f3aa46711da489d280616e62b73512dfc1a5f699f4108abdd5b6f437b7788` |               14 |
-| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `9fcf2548f107593dfbe23fd9ba42d171f55387190e5ff6656188530df3b93fe5` |               24 |
+| `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19` |               25 |
+| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `dd84a453e2c9a889b960c04983f6d29876a3fe9e5c71df40330267caf5752f32` |               24 |
 | `tubeless/reproduction-manifest` | `./dist/utilities/reproduction-manifest.d.ts`  | `b8c213088f842a987ccac3b466edf33c31a8cf8add3504a6cf9e85b458f6603e` |                5 |
-| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `1881147f4ea4459076a180af6f44746f7d2b7c65425d37d8e40515f421f73f13` |                7 |
+| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `4530d92525832ce116e7651f3f31ce7595a5d327d0deccd99f41f20c0d5bce73` |                7 |
 
 ## Symbols
 
@@ -248,8 +248,8 @@ Package: `tubeless`
 | [`requireEnv`](https://github.com/chetmancini/tubeless/blob/main/src/node/env.ts#L2)                                    | Read a required non-empty environment variable or throw a contextual error.                                                   |
 | [`resetDir`](https://github.com/chetmancini/tubeless/blob/main/src/node/file-utils.ts#L19)                              | Remove and recreate a directory for generated output.                                                                         |
 | [`v8StepCacheCodec`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/cache-storage.ts#L10)              | Node's structured serialization, including undefined, Maps, Dates, and BigInts.                                               |
-| [`vitestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/node/vitest-report.ts#L28)                  | Adapt Vitest 5 JSON reporter output, never console text.                                                                      |
-| [`VitestReportOptions`](https://github.com/chetmancini/tubeless/blob/main/src/node/vitest-report.ts#L14)                | Caller supplies actual process observations and invocation identity; no subprocess is launched.                               |
+| [`vitestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/node/vitest-report.ts#L13)                  | Adapt Vitest 5 JSON reporter output, never console text.                                                                      |
+| [`VitestReportOptions`](https://github.com/chetmancini/tubeless/blob/main/src/node/vitest-report.ts#L7)                 | Caller supplies actual process observations and invocation identity; no subprocess is launched.                               |
 | [`withCheckpointedBatch`](https://github.com/chetmancini/tubeless/blob/main/src/node/checkpoint.ts#L99)                 | Runs `persist()`, and only once it resolves without throwing, records every item in `batch` into `checkpoint` and flushes it. |
 | [`WorkerThreadAdapter`](https://github.com/chetmancini/tubeless/blob/main/src/node/worker-thread-adapter.ts#L26)        | Invoke cloneable payloads through a reusable pool of Node worker threads.                                                     |
 | [`WorkerThreadAdapterOptions`](https://github.com/chetmancini/tubeless/blob/main/src/node/worker-thread-adapter.ts#L14) | Configure the module export and worker-pool limits for a thread adapter.                                                      |
@@ -388,22 +388,33 @@ Package: `tubeless`
 
 ### `tubeless/check-report`
 
-| Symbol                                                                                                                | Description                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [`CHECK_REPORT_LIMITS`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L10)          | Portable, untrusted check observations.                                                     |
-| [`CheckFailure`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L38)                 | One bounded runner failure; absent location or stack means unavailable.                     |
-| [`CheckProcessOutcome`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L21)          | Native outcome observed by the caller, independent of claimed test results.                 |
-| [`CheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L61)                  | Version 1 describes one invocation, not whole-repository coverage.                          |
-| [`checkReportCompleteness`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L87)      | Conservatively derive completeness; a declared incomplete report is never upgraded.         |
-| [`CheckReportResult`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L82)            | Missing is distinct from invalid data; incomplete/truncated are valid report properties.    |
-| [`CheckTest`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L47)                    | Identity is [relative file, suite ancestry, title, duplicate ordinal] encoded as JSON.      |
-| [`decodeCheckReportResult`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L101)     | Decode a service report envelope once, discarding fields outside its state variant.         |
-| [`projectStructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L145) | Apply the same error-list projection at every execution and retrieval boundary.             |
-| [`readCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report.ts#L193)             | Decode bounded JSON, selecting known fields and rejecting unsupported schemas.              |
-| [`STRUCTURED_ERROR_LIMITS`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L2)   | Encoded error and collection bounds shared by producers, services and clients.              |
-| [`structuredError`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L39)          | Select existing framework error fields and enforce the final serialized byte bound.         |
-| [`StructuredError`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L5)           | Bounded projection of the existing OSS PipelineError, including legacy message-only errors. |
-| [`StructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L139)        | Bounded run-level error observations; omissions include invalid or unretained entries.      |
+| Symbol                                                                                                                     | Description                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [`cargoTestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/cargo-test.ts#L18)   | Normalize Cargo JSON build messages and nightly libtest JSON test events.                     |
+| [`CHECK_REPORT_LIMITS`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L2)       | Portable, untrusted check observations.                                                       |
+| [`CheckFailure`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L49)             | One bounded runner failure; absent location or stack means unavailable.                       |
+| [`CheckProcessOutcome`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L32)      | Native outcome observed by the caller, independent of claimed test results.                   |
+| [`CheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L78)              | Version 1 describes one invocation, not whole-repository coverage.                            |
+| [`checkReportCompleteness`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L104) | Conservatively derive completeness; a declared incomplete report is never upgraded.           |
+| [`CheckReportOptions`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/normalize.ts#L15)      | Observations supplied by the caller.                                                          |
+| [`CheckReportResult`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L99)        | Missing is distinct from invalid data; incomplete/truncated are valid report properties.      |
+| [`CheckTest`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L64)                | Identity is [file or runner scope, suite ancestry, title, duplicate ordinal] encoded as JSON. |
+| [`CheckToolName`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L25)            | Tool that produced the captured output.                                                       |
+| [`decodeCheckReportResult`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L118) | Decode a service report envelope once, discarding fields outside its state variant.           |
+| [`eslintCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L34)     | Normalize ESLint --format json output.                                                        |
+| [`goTestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/go-test.ts#L39)         | Normalize the interleaved test and build events from go test -json.                           |
+| [`jestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L91)         | Normalize Jest's CLI JSON results.                                                            |
+| [`nodeTestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/node-test.ts#L21)     | Normalize newline-delimited Node TestsStream events with serialized Error details.            |
+| [`oxlintCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L64)     | Normalize Oxlint --format json output.                                                        |
+| [`projectStructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L145)      | Apply the same error-list projection at every execution and retrieval boundary.               |
+| [`pytestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/pytest.ts#L58)          | Normalize the pytest-json-report plugin's session JSON.                                       |
+| [`readCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L210)         | Decode bounded JSON, selecting known fields and rejecting unsupported schemas.                |
+| [`STRUCTURED_ERROR_LIMITS`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L2)        | Encoded error and collection bounds shared by producers, services and clients.                |
+| [`structuredError`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L39)               | Select existing framework error fields and enforce the final serialized byte bound.           |
+| [`StructuredError`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L5)                | Bounded projection of the existing OSS PipelineError, including legacy message-only errors.   |
+| [`StructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L139)             | Bounded run-level error observations; omissions include invalid or unretained entries.        |
+| [`tscCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L5)         | Normalize the English diagnostics emitted by tsc --pretty false.                              |
+| [`vitestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L79)       | Normalize the Vitest 5 JSON reporter.                                                         |
 
 ### `tubeless/check-plan`
 

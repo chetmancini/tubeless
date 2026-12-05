@@ -231,7 +231,7 @@
         "WorkerThreadContext",
         "writeJson"
       ],
-      "sha256": "5fc851183396647614d9e9d61ccb2a33eb38cc328d8b2f9ef3733dd3af83910d",
+      "sha256": "7bc9c944d5f06306a168177a2301fe37b684df99e74b5c20827f5e6419130edc",
       "specifier": "tubeless/node"
     },
     {
@@ -373,22 +373,33 @@
     {
       "declaration": "./dist/utilities/check-report.d.ts",
       "exports": [
+        "cargoTestCheckReport",
         "CHECK_REPORT_LIMITS",
         "CheckFailure",
         "CheckProcessOutcome",
         "CheckReport",
         "checkReportCompleteness",
+        "CheckReportOptions",
         "CheckReportResult",
         "CheckTest",
+        "CheckToolName",
         "decodeCheckReportResult",
+        "eslintCheckReport",
+        "goTestCheckReport",
+        "jestCheckReport",
+        "nodeTestCheckReport",
+        "oxlintCheckReport",
         "projectStructuredErrors",
+        "pytestCheckReport",
         "readCheckReport",
         "STRUCTURED_ERROR_LIMITS",
         "structuredError",
         "StructuredError",
-        "StructuredErrors"
+        "StructuredErrors",
+        "tscCheckReport",
+        "vitestCheckReport"
       ],
-      "sha256": "419f3aa46711da489d280616e62b73512dfc1a5f699f4108abdd5b6f437b7788",
+      "sha256": "6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19",
       "specifier": "tubeless/check-report"
     },
     {
@@ -419,7 +430,7 @@
         "resolveNodeCheckPlan",
         "verifyNodeCheckPartitionCoverage"
       ],
-      "sha256": "9fcf2548f107593dfbe23fd9ba42d171f55387190e5ff6656188530df3b93fe5",
+      "sha256": "dd84a453e2c9a889b960c04983f6d29876a3fe9e5c71df40330267caf5752f32",
       "specifier": "tubeless/check-plan"
     },
     {
@@ -445,7 +456,7 @@
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "1881147f4ea4459076a180af6f44746f7d2b7c65425d37d8e40515f421f73f13",
+      "sha256": "4530d92525832ce116e7651f3f31ce7595a5d327d0deccd99f41f20c0d5bce73",
       "specifier": "tubeless/node/check"
     }
   ],

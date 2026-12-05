@@ -1,13 +1,15 @@
+import {
+  decodeCheckReportResult,
+  type CheckReportResult,
+} from "../../utilities/check-report/contract.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
 import { decodeNodeCheckPlan, type NodeCheckPlan } from "../../utilities/node-check/plan.js";
 import {
   structuredError,
   projectStructuredErrors,
   STRUCTURED_ERROR_LIMITS,
-  decodeCheckReportResult,
   type StructuredError,
-  type CheckReportResult,
-} from "../../utilities/check-report.js";
+} from "../../utilities/structured-error.js";
 import {
   wireArray,
   wireBoolean,

@@ -295,6 +295,9 @@ Only a worker exit permits clearing an abandoned lock.
 - Studio server and browser code is separated by directory; the browser never loads
   server or transport code from graph construction.
 
+`utilities/check-report/` owns the portable check report contract and native output
+adapters. The Node Vitest export resolves relative roots for existing callers.
+
 ## Layout conventions
 
 Use directories for feature ownership instead of repeating it in file names, with
