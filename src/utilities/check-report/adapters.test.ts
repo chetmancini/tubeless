@@ -278,6 +278,33 @@ describe("structured check adapters", () => {
     });
   });
 
+  it.each(["frame", undefined])(
+    "retains Go TestMain cleanup output after a test failure with frame metadata %s",
+    (OutputType) => {
+      const Package = "example.com/check";
+      const events = [
+        { Action: "start" },
+        { Action: "run", Test: "TestFails" },
+        { Action: "output", Test: "TestFails", Output: "assertion failed\n" },
+        { Action: "fail", Test: "TestFails" },
+        { Action: "output", Output: "FAIL\n", OutputType },
+        { Action: "output", Output: "connection cleanup failed\n" },
+        { Action: "output", Output: `FAIL\t${Package}\t0.003s\n`, OutputType },
+        { Action: "fail" },
+      ];
+      const content = events.map((event) => JSON.stringify({ Package, ...event })).join("\n");
+      expect(goTestCheckReport(content, options)).toMatchObject({
+        report: {
+          completeness: "complete",
+          tests: [
+            { title: "TestFails", outcome: "failed", failures: [{ message: "assertion failed" }] },
+          ],
+          failures: [{ message: "connection cleanup failed" }],
+        },
+      });
+    }
+  );
+
   it("uses Cargo harness scopes, tracks partial suites and retains compiler messages", () => {
     const content = fixture("cargo-test-json.jsonl");
     const result = cargoTestCheckReport(content, options);

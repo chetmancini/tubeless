@@ -86,6 +86,7 @@ export function goTestCheckReport(
           requireReport(typeof event.Output === "string");
           if (
             event.OutputType === "frame" ||
+            (!test && event.Output.startsWith(`FAIL\t${pkg}\t`)) ||
             /^\s*(?:=== |--- (?:PASS|FAIL|SKIP): |FAIL\s*$|PASS\s*$)/.test(event.Output)
           )
             break;
@@ -106,10 +107,11 @@ export function goTestCheckReport(
           } else {
             requireReport(action !== "bench");
             for (const [name, output] of run.active) goTest(report, pkg, name, "pending", output);
-            if (action === "fail" && !run.failedTest && !event.FailedBuild) {
-              report.addFailure({
-                message: run.output.join("").trim() || `Tests failed in ${pkg}`,
-              });
+            if (action === "fail" && !event.FailedBuild) {
+              const message = run.output.join("").trim();
+              if (message || !run.failedTest) {
+                report.addFailure({ message: message || `Tests failed in ${pkg}` });
+              }
             }
             packages.delete(pkg);
             terminal = true;
