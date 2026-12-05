@@ -898,6 +898,20 @@ lines on stderr. The run can still finish successfully. `cloud logs` without
 `--follow` reads the retained snapshot, which has at most 400 log entries.
 Retention follows the workspace plan.
 
+Add `--query <text>` for a case-sensitive substring search. Add `--regex` to
+use a RE2 expression. You can also filter by exact `--command`, `--step`,
+`--channel stdout|stderr`, or `--level info|warn|error`, and use `--context`
+to show up to 10 lines on each side of a match.
+
+```sh
+tubeless cloud logs <run-id> --query 'timeout|refused' --regex --channel stderr --context 2 --json
+```
+
+Query flags read through the available retained pages. Start at a source
+position with `--after`. In JSON, each log carries `matched` and `position`.
+The response carries `nextCursor`, `complete` and `truncated` so callers can
+resume active runs and recognize when source output was clipped.
+
 Streaming requires Cloud to advertise run following v1 over NDJSON. For older
 services, use `cloud follow <run-id> --poll` or `cloud logs <run-id> --follow --poll`.
 `cloud run --poll` opts into polling for a new submission. Polling reads retained

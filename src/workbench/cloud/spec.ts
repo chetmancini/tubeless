@@ -21,6 +21,7 @@ export const CLOUD_SPEC = {
   cancel <run-id> [--json]
   follow <run-id> [--cursor <cursor>|--poll] [--json]
   logs <run-id> [--follow [--cursor <cursor>|--poll]] [--json]
+  logs <run-id> [--query <text> [--regex]] [--command <id>] [--step <id>] [--channel <stdout|stderr>] [--level <level>] [--context <lines>] [--after <position>] [--json]
   artifacts <run-id> [--json]
   download <run-id> <artifact-name> --output <path>
   manifest <run-id> --output <path>
@@ -112,6 +113,54 @@ requires Git, Node 24 and Bun 1.4.4 on PATH. Only execute revisions you trust.
     follow: {
       type: "boolean",
       description: "Watch the run until it finishes",
+      commands: ["logs"],
+    },
+    query: {
+      type: "string",
+      description: "Search retained log messages for a case-sensitive substring",
+      valueName: "text",
+      commands: ["logs"],
+    },
+    regex: {
+      type: "boolean",
+      description: "Interpret --query as a RE2 regular expression",
+      commands: ["logs"],
+    },
+    command: {
+      type: "string",
+      description: "Match the exact repository command ID",
+      valueName: "id",
+      commands: ["logs"],
+    },
+    step: {
+      type: "string",
+      description:
+        "Match a pipeline step ID, check script name, or command ID for lines without a script",
+      valueName: "id",
+      commands: ["logs"],
+    },
+    channel: {
+      type: "string",
+      description: "Match stdout or stderr",
+      valueName: "channel",
+      commands: ["logs"],
+    },
+    level: {
+      type: "string",
+      description: "Match info, warn or error",
+      valueName: "level",
+      commands: ["logs"],
+    },
+    context: {
+      type: "string",
+      description: "Show 0 to 10 lines before and after each match",
+      valueName: "lines",
+      commands: ["logs"],
+    },
+    after: {
+      type: "string",
+      description: "Begin a log query after this source position",
+      valueName: "position",
       commands: ["logs"],
     },
     cursor: {

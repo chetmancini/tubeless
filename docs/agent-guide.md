@@ -207,6 +207,9 @@ manifest decoder for data-only inspection.
   and resume with the cursor in
   `cloud_follow_error.recovery` on stderr. For older services, attach with
   `--poll`. See [Cloud CLI](./cli.md#tubeless-cloud).
+- Search retained output with `cloud logs <run-id> --query <text> --json`.
+  Add `--regex` for a RE2 pattern or `--context` for neighboring lines.
+  Use `--after` with the returned `nextCursor` to read newly available output.
 - Use `cloud artifacts <run-id> --json` for retained artifact metadata. Use
   `cloud download <run-id> <artifact-name> --output <path>` for bytes with
   `read` and `artifacts:read` scopes. Use `cloud manifest <run-id> --output <path>`

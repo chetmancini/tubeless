@@ -10,13 +10,19 @@ function terminalRun(status: CloudRunStatus): boolean {
 
 export function writeCloudLog(
   output: WorkbenchCliIo["stdout"],
-  log: Omit<FollowLog, "position">,
+  log: Omit<FollowLog, "position"> & { step?: string; matched?: boolean },
   safeText: (value: string) => string,
   signal: AbortSignal
 ): Promise<void> {
   const time = log.time === undefined ? "" : `${new Date(log.time).toISOString()} `;
-  const command = log.command === undefined ? "" : safeText(log.command);
-  const label = [command, log.channel].filter(Boolean).join(" ");
+  const label = [
+    log.command && safeText(log.command),
+    log.step && safeText(log.step),
+    log.channel,
+    log.matched === false && "context",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const truncated = log.truncated ? " [truncated]" : "";
   return writeCliChunk(
     output,

@@ -7,6 +7,82 @@ import { host, pipeline, baseRun, fixture, service, testDirectory } from "./inde
 import type { CliWorkspace, CliRun } from "../protocol.js";
 
 describe("Cloud command", () => {
+  it("queries retained logs across an empty page with the same filters", async () => {
+    const io = captureIo("/detached");
+    const log = {
+      position: 12,
+      level: "warn",
+      message: "timeout",
+      channel: "stderr",
+      matched: true,
+    };
+    const fetch = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      expect(url.pathname).toEqual("/api/v1/workspaces/workspace/runs/run-1/logs/query");
+      const { after, ...filters } = Object.fromEntries(url.searchParams);
+      expect(filters).toEqual({
+        query: "^timeout$",
+        regex: "true",
+        command: "test",
+        channel: "stderr",
+        context: "2",
+      });
+      expect(after).toBe(fetch.mock.calls.length === 1 ? "0" : "11");
+      const first = after === "0";
+      return Response.json({
+        version: 1,
+        runId: "run-1",
+        logs: first ? [] : [log],
+        nextCursor: first ? 11 : 12,
+        hasMore: first,
+        complete: !first,
+        truncated: first,
+      });
+    });
+    expect(
+      await runCloud(
+        [
+          "logs",
+          "run-1",
+          "--workspace",
+          "workspace",
+          "--query",
+          "^timeout$",
+          "--regex",
+          "--command",
+          "test",
+          "--channel",
+          "stderr",
+          "--context",
+          "2",
+          "--json",
+        ],
+        io,
+        { ...service(), fetch }
+      )
+    ).toBe(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(io.output.join(""))).toEqual({
+      version: 1,
+      runId: "run-1",
+      logs: [log],
+      nextCursor: 12,
+      hasMore: false,
+      complete: true,
+      truncated: true,
+    });
+  });
+
+  it("rejects combining a log query with live observation before HTTP", async () => {
+    const dependencies = service();
+    const io = captureIo("/detached");
+    expect(
+      await runCloud(["logs", "run-1", "--query", "timeout", "--follow"], io, dependencies)
+    ).toBe(1);
+    expect(dependencies.calls).toEqual([]);
+    expect(io.errors.join("")).toContain("Log queries use --after");
+  });
+
   it("help makes no HTTP requests", async () => {
     const dependencies = service();
     expect(await runCloud(["run", "--help"], captureIo("/detached"), dependencies)).toBe(0);

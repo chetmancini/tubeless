@@ -12,6 +12,7 @@ import { pollCloudRun, streamCloudRun, writeCloudLog } from "../follow.js";
 import { cloudOutput } from "../output.js";
 import { downloadRunFile, type DownloadAction } from "./download.js";
 import { formatArtifacts, formatRunInspection } from "./inspect.js";
+import { queryLogs, type QueryLogsAction } from "./log-query.js";
 import {
   prepareRunInput,
   CloudRunUsageError,
@@ -48,6 +49,7 @@ type CloudAction<Input = PreparedCloudRunInput> =
   | { kind: "inspect" | "cancel" | "artifacts"; runId: string }
   | DownloadAction
   | { kind: "logs"; runId: string; mode?: ObservationMode }
+  | QueryLogsAction
   | { kind: "follow"; runId: string; mode: ObservationMode }
   | {
       kind: "run";
@@ -104,6 +106,33 @@ function parseAction({
     const name = positionals[2];
     if (!name.trim()) throw new CloudRunUsageError("Pass a nonempty artifact name.");
     return { kind: command, runId: selector, path, name };
+  }
+  if (command === "logs") {
+    const { after } = values;
+    const filters = new URLSearchParams();
+    for (const key of [
+      "query",
+      "regex",
+      "command",
+      "step",
+      "channel",
+      "level",
+      "context",
+    ] as const) {
+      const value = values[key];
+      if (value !== undefined) filters.set(key, String(value));
+    }
+    if (after !== undefined || filters.size) {
+      if (values.follow || values.poll || values.cursor !== undefined)
+        throw new CloudRunUsageError(
+          "Log queries use --after for pagination. Remove --follow, --poll and --cursor."
+        );
+      if (values.regex && !values.query) throw new CloudRunUsageError("Pass --query with --regex.");
+      const position = Number(after ?? 0);
+      if (after !== undefined && (!/^(0|[1-9]\d*)$/.test(after) || !Number.isSafeInteger(position)))
+        throw new CloudRunUsageError("Pass a nonnegative log position with --after.");
+      return { kind: "query-logs", runId: selector, filters, after: position };
+    }
   }
   if (command === "logs" && !values.follow) {
     if (values.poll || values.cursor !== undefined)
@@ -327,6 +356,8 @@ async function executeAction(context: CloudContext, action: CloudAction): Promis
     case "manifest":
       await downloadRunFile(context, action);
       return 0;
+    case "query-logs":
+      return queryLogs(context, action);
     case "logs": {
       if (action.mode) return observeRun(context, action.runId, action.mode, "logs");
       const run = await client.getRun(workspace, action.runId);

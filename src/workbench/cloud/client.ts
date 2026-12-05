@@ -1,6 +1,7 @@
 import { awaitWithAbort } from "../../utilities/abort.js";
 import { isJsonObject } from "../../utilities/canonical-json.js";
 import { normalizeCloudHost } from "./config.js";
+import * as logQuery from "./log-query.js";
 import {
   CloudClientError,
   parseCloudSource,
@@ -81,6 +82,7 @@ export interface CloudClient {
   pipelines(workspaceId: string): Promise<CliPipeline[]>;
   run(workspaceId: string, request: CliRunRequest, idempotencyKey: string): Promise<CliRun>;
   getRun(workspaceId: string, runId: string): Promise<CliRun>;
+  queryLogs: logQuery.QueryCloudLogs;
   cancelRun(workspaceId: string, runId: string): Promise<CliCancelResult>;
   downloadArtifact(
     workspaceId: string,
@@ -361,6 +363,11 @@ export function createCloudClient(options: CloudClientOptions): CloudClient {
         if (run.id !== runId) throw new Error("Cloud returned a different run.");
         return run;
       }),
+    queryLogs: (workspace, runId, filters, after) =>
+      requestJson(
+        `${runPath(workspace, runId)}/logs/query?${logQuery.params(filters, after, options.token)}`,
+        (value) => logQuery.parsePage(value, runId, after)
+      ),
     cancelRun: async (workspace, runId) =>
       requestJson(
         `${runPath(workspace, runId)}/cancel`,
