@@ -434,7 +434,7 @@
         "resolveNodeCheckPlan",
         "verifyNodeCheckPartitionCoverage"
       ],
-      "sha256": "12495955e5f79eefa0606eb2c8fa063e51fa6f92bf0a86edb806e232611191ea",
+      "sha256": "cc78e6f3b05419a9144ad45d3df20b314ccea789b49f44cbfee86a61886af628",
       "specifier": "tubeless/check-plan"
     },
     {
@@ -461,7 +461,7 @@
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "c0c0dd28988001a28a0566f21c58227be259bd530c48e8c11686928c7a1f2650",
+      "sha256": "06b6fb12b68d5746010a8b66cdd502ee7ec7138df1a8f56b89b3459af459eb97",
       "specifier": "tubeless/node/check"
     }
   ],

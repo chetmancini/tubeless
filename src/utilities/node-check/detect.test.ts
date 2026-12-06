@@ -3,12 +3,12 @@ import { decodeNodeCheckPlan, detectNodeCheckPlan } from "../node-check-plan.js"
 
 describe("zero-config Node check detection", () => {
   it.each([
-    ["bun.lock", "bun", ["bun", "install", "--frozen-lockfile"], ["bun", "run"]],
-    ["bun.lockb", "bun", ["bun", "install", "--frozen-lockfile"], ["bun", "run"]],
+    ["bun.lock", "bun", ["bun", "install", "--frozen-lockfile"], ["bun", "x", "--no-install"]],
+    ["bun.lockb", "bun", ["bun", "install", "--frozen-lockfile"], ["bun", "x", "--no-install"]],
     ["package-lock.json", "npm", ["npm", "ci"], ["npm", "exec", "--no", "--"]],
     ["npm-shrinkwrap.json", "npm", ["npm", "ci"], ["npm", "exec", "--no", "--"]],
     ["pnpm-lock.yaml", "pnpm", ["pnpm", "install", "--frozen-lockfile"], ["pnpm", "exec"]],
-    ["yarn.lock", "yarn", ["yarn", "install", "--frozen-lockfile"], ["yarn", "run"]],
+    ["yarn.lock", "yarn", ["yarn", "install", "--frozen-lockfile"], ["yarn", "exec", "--"]],
   ] as const)("detects %s and plans dependency-aware checks", (lock, name, install, exec) => {
     const plan = detectNodeCheckPlan({
       packageJson: { devDependencies: { typescript: "^5.0.0", vitest: "^3.0.0" } },
@@ -27,6 +27,24 @@ describe("zero-config Node check detection", () => {
     });
     expect(JSON.parse(JSON.stringify(plan))).toEqual(plan);
     expect(decodeNodeCheckPlan(plan)).toBeUndefined();
+  });
+
+  it.each([
+    ["bun@1.4.4", ["bun", "x", "--no-install"]],
+    ["yarn@1.22.22", ["yarn", "exec", "--"]],
+  ])("dispatches inferred %s tools past same-named scripts", (packageManager, prefix) => {
+    const plan = detectNodeCheckPlan({
+      packageJson: {
+        packageManager,
+        devDependencies: { typescript: "*", jest: "*" },
+        scripts: { tsc: "exit 0", jest: "exit 0" },
+      },
+      files: ["tsconfig.json"],
+    });
+    expect(plan.commands.slice(1).map((command) => command.argv)).toEqual([
+      [...prefix, "tsc", "--noEmit"],
+      [...prefix, "jest", "--ci"],
+    ]);
   });
 
   it.each(["node --test", "bun test"])("preserves a native test script using %s", (body) => {
