@@ -131,32 +131,26 @@ function scriptCheck(
 
 function inferredTestCheck(
   exec: readonly string[],
-  manifest: Record<string, unknown>,
+  jestSettings: unknown,
   files: readonly string[],
   dependencies: ReadonlySet<string>
 ): Check | undefined {
-  const runners = [
-    {
-      args: ["vitest", "run"],
-      config: files.find((file) => /^vitest\.config\.[cm]?[jt]s$/.test(file)),
-      dependency: dependencies.has("vitest") ? "vitest dependency" : undefined,
-    },
-    {
-      args: ["jest", "--ci"],
-      config:
-        files.find((file) => /^jest\.config\.(?:[cm]?[jt]s|json)$/.test(file)) ??
-        (isJsonObject(manifest.jest) ? "package.json#jest" : undefined),
-      dependency: ["jest", "jest-cli"].find((name) => dependencies.has(name)),
-    },
-  ];
-  const evidence = runners.some((runner) => runner.config) ? "config" : "dependency";
-  const [runner, conflict] = runners.filter((candidate) => candidate[evidence]);
-  if (conflict)
+  let vitest = files.find((file) => /^vitest\.config\.[cm]?[jt]s$/.test(file));
+  let jest =
+    files.find((file) => /^jest\.config\.(?:[cm]?[jt]s|json)$/.test(file)) ??
+    (isJsonObject(jestSettings) ? "package.json#jest" : undefined);
+  if (!vitest && !jest) {
+    if (dependencies.has("vitest")) vitest = "vitest dependency";
+    jest = ["jest", "jest-cli"].find((name) => dependencies.has(name));
+  }
+  if (vitest && jest)
     throw new TypeError(
       "Both Vitest and Jest were detected. Define a test script to select the test command."
     );
-  if (!runner) return undefined;
-  return { id: "test", argv: [...exec, ...runner.args], reason: `Detected ${runner[evidence]}.` };
+  if (vitest)
+    return { id: "test", argv: [...exec, "vitest", "run"], reason: `Detected ${vitest}.` };
+  if (jest) return { id: "test", argv: [...exec, "jest", "--ci"], reason: `Detected ${jest}.` };
+  return undefined;
 }
 
 /** Infer a plan without I/O, module evaluation, or a tubeless.check.json file. */
@@ -187,33 +181,33 @@ export function detectNodeCheckPlan({
       : undefined);
   const test =
     scriptCheck("test", packageJson.scripts, name) ??
-    inferredTestCheck(exec, packageJson, rootFiles, dependencies);
+    inferredTestCheck(exec, packageJson.jest, rootFiles, dependencies);
   const checks = [typecheck, test].filter((check) => check !== undefined);
-  const install: DetectedNodeCheckCommand | undefined =
-    checks.length &&
-    (lockfile ||
+  const needsInstall =
+    checks.length > 0 &&
+    Boolean(
+      lockfile ||
       dependencies.size ||
       packageJson.workspaces ||
-      rootFiles.includes("pnpm-workspace.yaml"))
-      ? {
-          id: "install",
-          argv: installer,
-          dependsOn: [],
-          reason: lockfile
-            ? `Install dependencies using ${lockfile}.`
-            : "Install dependencies without a lockfile.",
-        }
-      : undefined;
-  const commands: DetectedNodeCheckCommand[] = checks.map(({ reason, ...check }) => ({
-    ...check,
-    dependsOn: install ? ["install"] : [],
-    reason,
-  }));
+      rootFiles.includes("pnpm-workspace.yaml")
+    );
+  const commands: DetectedNodeCheckCommand[] = [];
+  if (needsInstall)
+    commands.push({
+      id: "install",
+      argv: installer,
+      dependsOn: [],
+      reason: lockfile
+        ? `Install dependencies using ${lockfile}.`
+        : "Install dependencies without a lockfile.",
+    });
+  for (const { reason, ...check } of checks)
+    commands.push({ ...check, dependsOn: needsInstall ? ["install"] : [], reason });
   return {
     version: 1,
     recipe: "detected-node-check-v1",
     packageManager,
     lockfile,
-    commands: install ? [install, ...commands] : commands,
+    commands,
   };
 }

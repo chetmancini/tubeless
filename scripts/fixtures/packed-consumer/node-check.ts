@@ -40,9 +40,7 @@ const detected: DetectedNodeCheckPlan = detectNodeCheckPlan({
   files: ["package-lock.json"],
 });
 
-async function detect(cwd: string): Promise<typeof detected> {
-  return readDetectedNodeCheckPlan(cwd);
-}
+const detectCheckout: (cwd: string) => Promise<DetectedNodeCheckPlan> = readDetectedNodeCheckPlan;
 
 async function check(): Promise<NodeCheckExecution> {
   return runNodeCheck(await readNodeCheckPlan("."), { cwd: "." });
