@@ -30,7 +30,7 @@ Package: `tubeless`
 | `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19` |               25 |
 | `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `dd84a453e2c9a889b960c04983f6d29876a3fe9e5c71df40330267caf5752f32` |               24 |
 | `tubeless/reproduction-manifest` | `./dist/utilities/reproduction-manifest.d.ts`  | `b8c213088f842a987ccac3b466edf33c31a8cf8add3504a6cf9e85b458f6603e` |                5 |
-| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `4530d92525832ce116e7651f3f31ce7595a5d327d0deccd99f41f20c0d5bce73` |                7 |
+| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `1705e601baf2c70f7bd286ab325c353c7f1d12a0c11146078b6fa804539453a5` |                7 |
 
 ## Symbols
 
@@ -459,10 +459,10 @@ Package: `tubeless`
 
 | Symbol                                                                                                          | Description                                                                                            |
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`NodeCheckExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L55)           | Original pipeline result, independent native outcomes and collected test-report envelopes.             |
-| [`NodeCheckFileExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L36)       | A file-aware result.                                                                                   |
-| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L145) | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
-| [`readNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L63)            | Load only JSON and a committed Bun text lock.                                                          |
-| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L92)                 | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
-| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L102)           | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
-| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L161)      | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |
+| [`NodeCheckExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L59)           | Original pipeline result, independent native outcomes and collected test-report envelopes.             |
+| [`NodeCheckFileExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L40)       | A file-aware result.                                                                                   |
+| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L149) | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
+| [`readNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L67)            | Load only JSON and a committed Bun text lock.                                                          |
+| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L96)                 | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
+| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L106)           | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
+| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L165)      | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |

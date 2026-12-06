@@ -110,7 +110,7 @@ describe("native recipe execution", () => {
     10000
   );
   it.runIf(process.versions.node.startsWith("24."))(
-    "collects complete reports through a symlinked working directory",
+    "collects complete reports through an inherited, symlinked working directory",
     async () => {
       const root = await fixture();
       const aliasParent = await mkdtemp(join(tmpdir(), "node-check-alias-"));
@@ -120,7 +120,13 @@ describe("native recipe execution", () => {
       const plan = await readNodeCheckPlan(cwd);
       stubBunVersion(plan.toolchain.bun);
       const mutablePlan = structuredClone(plan);
-      const pending = runNodeCheck(mutablePlan, { cwd, log });
+      class CheckContext {
+        get cwd() {
+          return cwd;
+        }
+        log = log;
+      }
+      const pending = runNodeCheck(mutablePlan, new CheckContext());
       mutablePlan.commands[0].argv = ["/must-not-launch-mutated-plan"];
       mutablePlan.commands[1].dependsOn.push("changed-after-admission");
       const pass = await pending;

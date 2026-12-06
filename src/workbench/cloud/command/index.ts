@@ -58,7 +58,13 @@ type CloudAction<Input = PreparedCloudRunInput> =
       mode?: ObservationMode;
     };
 
-type CloudCliAction = CloudAction<CloudRunInputArguments> | { kind: "reproduce"; path: string };
+type CloudCliAction =
+  | CloudAction<CloudRunInputArguments>
+  | {
+      kind: "reproduce";
+      path: string;
+      container?: { image?: string };
+    };
 
 function parseAction({
   values,
@@ -72,7 +78,13 @@ function parseAction({
       throw new CloudRunUsageError("Pass one reproduction manifest file.");
     if (!values.execute)
       throw new CloudRunUsageError("Pass --execute to authorize running the pinned source.");
-    return { kind: "reproduce", path: selector };
+    if (values.image !== undefined && !values.docker)
+      throw new CloudRunUsageError("--image requires --docker.");
+    return {
+      kind: "reproduce",
+      path: selector,
+      container: values.docker ? { image: values.image } : undefined,
+    };
   }
 
   const noSelector = command === "list" || (command === "run" && values.id !== undefined);
@@ -406,7 +418,7 @@ export async function runCloud(
         }
         if (action.kind === "reproduce") {
           const { runReproduce } = await import("../reproduce.js");
-          return runReproduce(action.path, io);
+          return runReproduce(action.path, io, action.container);
         }
         return runCloudCommand({ ...parsed.values, action }, io, dependencies);
       },

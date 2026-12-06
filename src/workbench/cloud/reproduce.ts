@@ -1,4 +1,4 @@
-import { reproduceCheck } from "../../check/reproduce.js";
+import { reproduceCheck } from "../../check/reproduction/run.js";
 import {
   parseReproductionManifest,
   REPRODUCTION_MANIFEST_MAX_BYTES,
@@ -11,7 +11,11 @@ import {
   type WorkbenchCliIo,
 } from "../workbench-shared.js";
 
-export async function runReproduce(path: string, io: WorkbenchCliIo): Promise<number> {
+export async function runReproduce(
+  path: string,
+  io: WorkbenchCliIo,
+  container?: { image?: string }
+): Promise<number> {
   const interrupt = manageWorkbenchSignal(io);
   const { signal } = interrupt;
   try {
@@ -26,7 +30,13 @@ export async function runReproduce(path: string, io: WorkbenchCliIo): Promise<nu
       throw new Error("Cannot read the reproduction manifest file.");
     });
     const manifest = await parseReproductionManifest(bytes);
-    const result = await reproduceCheck(manifest, signal);
+    const result = container
+      ? await (
+          await import("../../check/reproduction/container.js")
+        ).reproduceInContainer(manifest, signal, container.image, (text) => {
+          io.stderr.write(text);
+        })
+      : await reproduceCheck(manifest, signal);
     io.stdout.write(JSON.stringify(result, null, 2) + "\n");
     const status = result.execution.run.status;
     if (status === "cancelled" || signal.aborted) return exit.cancellation;

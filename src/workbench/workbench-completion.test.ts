@@ -428,6 +428,8 @@ describe("tubeless __complete", () => {
         "--poll",
         "--json",
         "--execute",
+        "--docker",
+        "--image",
         "--output",
         "--help",
       ].sort()
@@ -441,7 +443,7 @@ describe("tubeless __complete", () => {
     ["cloud", "artifacts", ["--host", "--workspace", "--json", "--help"]],
     ["cloud", "download", ["--host", "--workspace", "--output", "--help"]],
     ["cloud", "manifest", ["--host", "--workspace", "--output", "--help"]],
-    ["cloud", "reproduce", ["--execute", "--help"]],
+    ["cloud", "reproduce", ["--execute", "--docker", "--image", "--help"]],
     [
       "cloud",
       "run",

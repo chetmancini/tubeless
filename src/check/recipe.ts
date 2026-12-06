@@ -11,6 +11,13 @@ import { vitestCheckReport } from "../node/vitest-report.js";
 import { prepareCheckReport, readCheckReportFile } from "../node/check-files.js";
 import type { CheckProcessOutcome } from "../utilities/check-report.js";
 import type { NodeCheckExecution } from "./node-check.js";
+import { createCgroupSampler } from "./cgroup-sampler.js";
+
+export type NodeCheckContext = Partial<PipelineContext> & {
+  cwd: string;
+  /** Receive one NDJSON line per best-effort Linux cgroup v2 resource sample. */
+  writeResourceSample?: (line: string) => void;
+};
 
 type CommandRunner = (
   command: NodeCheckCommand,
@@ -73,7 +80,7 @@ export function requireCheckSuccess(
 /** Schedule an already verified plan, with process admission owned by the caller. */
 export async function executeNodeCheckPlan(
   plan: NodeCheckPlan,
-  context: Partial<PipelineContext> & { cwd: string },
+  context: NodeCheckContext,
   run: CommandRunner,
   dryRun?: boolean,
   fileCheck?: FileCheckRunner
@@ -82,6 +89,9 @@ export async function executeNodeCheckPlan(
   const steps = new Map<string, Step<string, CheckProcessOutcome | undefined, object>>();
   const commands: NodeCheckExecution["commands"] = [];
   const reports: NodeCheckExecution["reports"] = [];
+  const { writeResourceSample } = context;
+  const sample =
+    writeResourceSample && !dryRun ? createCgroupSampler(writeResourceSample) : undefined;
   for (const command of plan.commands) {
     const files =
       command.kind === "vitest" && fileCheck?.stepId === command.id ? fileCheck : undefined;
@@ -102,6 +112,11 @@ export async function executeNodeCheckPlan(
         dependsOn,
         dryRun: "skip",
         run: async (_inputs, ctx) => {
+          using _resources = sample?.({
+            runId: ctx.runId,
+            stepId: command.id,
+            attemptId: ctx.attemptId,
+          });
           if (files?.mode === "partitions" && command.kind === "vitest") {
             await files.run(command, ctx);
             return;

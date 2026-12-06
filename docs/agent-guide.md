@@ -26,8 +26,9 @@ On a trusted checkout, use `runNodeCheckFiles` for [Vitest file inventory and ex
 Read `fileCheck.outcome` for the scope of success, and use `fileCheck.inventory` for the complete configured file set.
 To run [local Vitest partitions](node-check-recipe.md#plan-and-run-local-vitest-partitions), plan against a complete inventory and check `partitionCheck.outcome` for the accepted scope.
 For an eligible Cloud check, use `tubeless cloud reproduce --execute <manifest.json>`
-to [rerun the recorded revision](./reproduction-manifest.md). Use the public
-manifest decoder for data-only inspection.
+to rerun the recorded revision. Add `--docker` to use the pinned image and collect
+cgroup v2 resource samples. Use the public manifest decoder for data-only
+inspection. See the [reproduction guide](./reproduction-manifest.md).
 
 ## Steps and results
 
