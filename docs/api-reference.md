@@ -28,9 +28,9 @@ Package: `tubeless`
 | `tubeless/cloudflare/cache`      | `./dist/cloudflare/cloudflare-cache.d.ts`      | `0357ad2aaabfa453fc9084068f7bb49d611166f552cc2c9b2ae6c97c5992cfd2` |                4 |
 | `tubeless/cloudflare/transcript` | `./dist/cloudflare/cloudflare-transcript.d.ts` | `16d1ce9f7867b6aa9285c2611f924133fbc5cfd1038180591280ff4f602cdfc5` |                2 |
 | `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19` |               25 |
-| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `dd84a453e2c9a889b960c04983f6d29876a3fe9e5c71df40330267caf5752f32` |               24 |
+| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `12495955e5f79eefa0606eb2c8fa063e51fa6f92bf0a86edb806e232611191ea` |               28 |
 | `tubeless/reproduction-manifest` | `./dist/utilities/reproduction-manifest.d.ts`  | `b8c213088f842a987ccac3b466edf33c31a8cf8add3504a6cf9e85b458f6603e` |                5 |
-| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `1705e601baf2c70f7bd286ab325c353c7f1d12a0c11146078b6fa804539453a5` |                7 |
+| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `c0c0dd28988001a28a0566f21c58227be259bd530c48e8c11686928c7a1f2650` |                8 |
 
 ## Symbols
 
@@ -424,6 +424,9 @@ Package: `tubeless`
 | [`decodeNodeCheckFileRequest`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L81)                     | Validate and canonicalize a v1 request without reading or executing source.                          |
 | [`decodeNodeCheckPartitionPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/partition-plan.ts#L323)         | Verify a v1 partition envelope, bindings, exact cohort coverage and canonical assignment.            |
 | [`decodeNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L290)                            | Decode the bounded command contract directly; arbitrary argv and execution kinds are rejected.       |
+| [`DetectedNodeCheckCommand`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/detect.ts#L19)                      | A suggested command and the project evidence used to select it.                                      |
+| [`DetectedNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/detect.ts#L28)                         | A portable JavaScript check suggestion derived from package metadata.                                |
+| [`detectNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/detect.ts#L102)                          | Infer a plan without I/O, module evaluation, or a tubeless.check.json file.                          |
 | [`digestNodeCheckFileInventory`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L111)                  | Identify a complete inventory and its recorded context.                                              |
 | [`digestNodeCheckFileRequest`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L103)                    | Bind the canonical request to a v1 plan digest using the same JSON and SHA-256 encoding as the plan. |
 | [`digestNodeCheckPartitionPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/partition-plan.ts#L385)         | SHA-256/base64url of the validated canonical partition envelope.                                     |
@@ -433,6 +436,7 @@ Package: `tubeless`
 | [`NODE_CHECK_PARTITION_LIMITS`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/partition-plan.ts#L58)           | Logical limits for v1 partition planning, independent of any transport's smaller limits.             |
 | [`NodeCheckCommand`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L31)                                | One resolved native command, with metadata appropriate to its execution kind.                        |
 | [`NodeCheckConfig`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L14)                                 | Portable, deliberately restricted Node 24 / Bun 1.4.4 check recipe.                                  |
+| [`NodeCheckDetectionInput`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/detect.ts#L13)                       | Decoded package metadata and repository-relative names of regular root files.                        |
 | [`NodeCheckFileCompletion`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L31)                        | One Vitest module completion.                                                                        |
 | [`NodeCheckFileInventory`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L18)                         | Complete configured specifications for one Vitest step.                                              |
 | [`NodeCheckFileRequest`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L11)                           | Exact file selectors for one configured Vitest step.                                                 |
@@ -459,10 +463,11 @@ Package: `tubeless`
 
 | Symbol                                                                                                          | Description                                                                                            |
 | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`NodeCheckExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L59)           | Original pipeline result, independent native outcomes and collected test-report envelopes.             |
-| [`NodeCheckFileExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L40)       | A file-aware result.                                                                                   |
-| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L149) | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
-| [`readNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L67)            | Load only JSON and a committed Bun text lock.                                                          |
-| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L96)                 | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
-| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L106)           | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
-| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L165)      | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |
+| [`NodeCheckExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L60)           | Original pipeline result, independent native outcomes and collected test-report envelopes.             |
+| [`NodeCheckFileExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L41)       | A file-aware result.                                                                                   |
+| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L166) | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
+| [`readDetectedNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L75)    | Inspect package.json and regular root filenames without launching any project commands.                |
+| [`readNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L88)            | Load only JSON and a committed Bun text lock.                                                          |
+| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L113)                | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
+| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L123)           | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
+| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L182)      | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |

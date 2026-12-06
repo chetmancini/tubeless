@@ -1,4 +1,4 @@
-import { readFile, lstat } from "node:fs/promises";
+import { readFile, lstat, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { PipelineRun } from "../core/pipeline.js";
 import {
@@ -6,6 +6,7 @@ import {
   decodeNodeCheckPlan,
   type NodeCheckPlan,
 } from "../utilities/node-check/plan.js";
+import { detectNodeCheckPlan, type DetectedNodeCheckPlan } from "../utilities/node-check/detect.js";
 import type { CheckProcessOutcome, CheckReportResult } from "../utilities/check-report.js";
 import { readCheckToolVersion, runCheckProcess } from "./process.js";
 import {
@@ -63,15 +64,28 @@ export interface NodeCheckExecution {
   reports: { stepId: string; path: string; result: CheckReportResult }[];
 }
 
+async function readCheckJson(root: string, path: string): Promise<unknown> {
+  const file = resolve(root, path),
+    stat = await lstat(file);
+  if (!stat.isFile() || stat.size > 64 * 1024) throw new TypeError(`Invalid or oversized ${path}.`);
+  return JSON.parse(await readFile(file, "utf8")) as unknown;
+}
+
+/** Inspect package.json and regular root filenames without launching any project commands. */
+export async function readDetectedNodeCheckPlan(root: string): Promise<DetectedNodeCheckPlan> {
+  const cwd = resolve(root);
+  const [packageJson, entries] = await Promise.all([
+    readCheckJson(cwd, "package.json"),
+    readdir(cwd, { withFileTypes: true }),
+  ]);
+  return detectNodeCheckPlan({
+    packageJson,
+    files: entries.filter((entry) => entry.isFile()).map((entry) => entry.name),
+  });
+}
+
 /** Load only JSON and a committed Bun text lock. No Cloud access or application-module evaluation. */
 export async function readNodeCheckPlan(root: string): Promise<NodeCheckPlan> {
-  const json = async (path: string): Promise<unknown> => {
-    const file = resolve(root, path),
-      stat = await lstat(file);
-    if (!stat.isFile() || stat.size > 64 * 1024)
-      throw new TypeError(`Invalid or oversized ${path}.`);
-    return JSON.parse(await readFile(file, "utf8")) as unknown;
-  };
   for (const lock of [
     "bun.lockb",
     "package-lock.json",
@@ -89,7 +103,10 @@ export async function readNodeCheckPlan(root: string): Promise<NodeCheckPlan> {
   }
   if (!(await lstat(resolve(root, "bun.lock"))).isFile())
     throw new TypeError("Commit a regular bun.lock file.");
-  return resolveNodeCheckPlan(await json("tubeless.check.json"), await json("package.json"));
+  return resolveNodeCheckPlan(
+    await readCheckJson(root, "tubeless.check.json"),
+    await readCheckJson(root, "package.json")
+  );
 }
 
 /** Execute an admitted plan with the ordinary Tubeless scheduler. All checks run unless fail-fast or cancellation stops them. */

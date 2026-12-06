@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NodeCheckPlan } from "../utilities/node-check/plan.js";
 import * as checkProcess from "./process.js";
-import { runNodeCheck, readNodeCheckPlan, type NodeCheckExecution } from "./node-check.js";
+import {
+  runNodeCheck,
+  readNodeCheckPlan,
+  readDetectedNodeCheckPlan,
+  type NodeCheckExecution,
+} from "./node-check.js";
 import { runCheckProcess } from "./process.js";
 const roots: string[] = [];
 afterEach(async () => {
@@ -43,6 +48,23 @@ function runMockedCheck(
     Object.defineProperty(process.versions, "node", descriptor);
   });
 }
+
+it("detects commands from a checkout without a recipe and leaves package code unevaluated", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "detected-node-check-"));
+  roots.push(cwd);
+  await Promise.all([
+    writeFile(join(cwd, "package.json"), JSON.stringify({ devDependencies: { vitest: "*" } })),
+    writeFile(join(cwd, "pnpm-lock.yaml"), "lockfile contents are not needed"),
+    writeFile(join(cwd, "vitest.config.ts"), 'throw new Error("must not be evaluated");'),
+  ]);
+  expect(await readDetectedNodeCheckPlan(cwd)).toMatchObject({
+    packageManager: { name: "pnpm" },
+    commands: [
+      { argv: ["pnpm", "install", "--frozen-lockfile"] },
+      { argv: ["pnpm", "exec", "vitest", "run"], reason: "Detected vitest.config.ts." },
+    ],
+  });
+});
 
 describe("native recipe execution", () => {
   it("rejects Windows before launching a recipe or a native process", async () => {

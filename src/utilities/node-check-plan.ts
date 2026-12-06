@@ -5,6 +5,12 @@ export {
   type NodeCheckConfig,
   type NodeCheckPlan,
 } from "./node-check/plan.js";
+export {
+  detectNodeCheckPlan,
+  type DetectedNodeCheckCommand,
+  type DetectedNodeCheckPlan,
+  type NodeCheckDetectionInput,
+} from "./node-check/detect.js";
 export { isNodeCheckReportPath } from "./node-check/data.js";
 export {
   NODE_CHECK_FILE_LIMITS,
