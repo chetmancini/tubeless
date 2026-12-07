@@ -1,5 +1,6 @@
 import {
   decodeNodeCheckFileRequest,
+  detectNodeCheckPlan,
   decodeNodeCheckPartitionPlan,
   digestNodeCheckPartitionPlan,
   planNodeCheckPartitions,
@@ -11,8 +12,10 @@ import {
   type NodeCheckConfig,
   type NodeCheckFileRequest,
   type NodeCheckPlan,
+  type DetectedNodeCheckPlan,
 } from "tubeless/check-plan";
 import {
+  readDetectedNodeCheckPlan,
   readNodeCheckPlan,
   runNodeCheck,
   runNodeCheckFiles,
@@ -31,6 +34,14 @@ const plan: NodeCheckPlan = resolveNodeCheckPlan(config, {
   scripts: { lint: "node --check app.js" },
 });
 const decoded: NodeCheckPlan | undefined = decodeNodeCheckPlan(plan);
+
+const detected: DetectedNodeCheckPlan = detectNodeCheckPlan({
+  packageJson: { scripts: { test: "node --test" } },
+  files: ["package-lock.json"],
+});
+
+const detectCheckout: (cwd: string) => Promise<DetectedNodeCheckPlan> = readDetectedNodeCheckPlan;
+
 async function check(): Promise<NodeCheckExecution> {
   return runNodeCheck(await readNodeCheckPlan("."), { cwd: "." });
 }

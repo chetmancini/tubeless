@@ -21,7 +21,8 @@ authoring.
 4. Typecheck, run focused tests, then run `make check` after package, docs, or
    example changes.
 
-For an explicit Node/Bun repository gate on a POSIX host, use [the optional Node check recipe](node-check-recipe.md). It reads data without Cloud credentials and exposes its full plan before running. Windows execution is unsupported.
+Use `readDetectedNodeCheckPlan` to [preview JavaScript checks from repository metadata](node-check-recipe.md#detect-checks-from-a-checkout). Use `detectNodeCheckPlan` when the metadata is already available in memory.
+For an explicit Node/Bun repository gate on a POSIX host, use [the pinned Node check recipe](node-check-recipe.md#run-the-explicit-nodebun-recipe). It reads data without Cloud credentials and exposes its full plan before running. Windows execution is unsupported.
 On a trusted checkout, use `runNodeCheckFiles` for [Vitest file inventory and exact selection](node-check-recipe.md#discover-and-select-vitest-files).
 Read `fileCheck.outcome` for the scope of success, and use `fileCheck.inventory` for the complete configured file set.
 To run [local Vitest partitions](node-check-recipe.md#plan-and-run-local-vitest-partitions), plan against a complete inventory and check `partitionCheck.outcome` for the accepted scope.

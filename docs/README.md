@@ -12,7 +12,7 @@ Guides for developers and coding agents are also on the [website](https://tubele
 | [Graph metadata](./graph-metadata.md)                   | Ownership, tags, and annotations for discovery                     |
 | [CLI](./cli.md)                                         | `list`, `inspect`, `plan`, `graph`, `run`, `history`, exit codes   |
 | [GitHub Action](./github-action.md)                     | Plan a pipeline in Actions and post the Mermaid graph              |
-| [Portable Node checks](./node-check-recipe.md)          | A vetted Node/Bun repository gate with Vitest reports              |
+| [Portable Node checks](./node-check-recipe.md)          | Detect JavaScript checks or run a pinned Node/Bun gate             |
 | [Reproduction manifests](./reproduction-manifest.md)    | Rerunning an eligible Cloud Node check at its original revision    |
 | [Studio](./studio.md)                                   | Run history, project commands, and gateway hosting                 |
 | [Artifacts](./artifacts.md)                             | Typed loaders, savers, and recorded lineage                        |

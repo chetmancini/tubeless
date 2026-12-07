@@ -1,5 +1,44 @@
 # Portable Node checks
 
+## Detect checks from a checkout
+
+Use `readDetectedNodeCheckPlan` to preview checks for a Node or Bun project from
+its `package.json` and regular root filenames. It needs no `tubeless.check.json`
+and launches no commands or project code.
+
+```ts
+import { readDetectedNodeCheckPlan } from "tubeless/node/check";
+
+const plan = await readDetectedNodeCheckPlan(process.cwd());
+console.log(JSON.stringify(plan, null, 2));
+```
+
+If you already have the metadata, call the pure
+`detectNodeCheckPlan({ packageJson, files })` from `tubeless/check-plan`. Pass
+decoded JSON and an optional list of root filenames. The plan contains argv
+arrays, prerequisite IDs, and a reason for each command.
+
+- The planner uses `packageManager` or the root lockfile to pick Bun, npm, pnpm,
+  or Yarn. It defaults to npm and rejects conflicting manager evidence.
+- A conventional type-check script takes precedence over `tsc --noEmit`, which
+  requires both a TypeScript dependency and a root `tsconfig.json`.
+- The planner looks for `test:ci`, `test:run`, `test`, `test:node`, and `test:bun`
+  in that order, skipping npm's default placeholder. It preserves scripts as
+  written, including `node --test` and `bun test`. Otherwise it suggests
+  `vitest run` or `jest --ci` from root config or dependency evidence. If both
+  runners have equally strong evidence, define a test script to select the command.
+- When checks need installation, the plan uses the manager's locked install if a
+  lockfile exists. With no lockfile, a planned install can resolve new dependency
+  versions. An empty `commands` array means the planner found no checks.
+
+Review the commands before running them in the checkout with the project's
+toolchain. Discovery uses root metadata. Workspace checks can be delegated by a
+root script. The `detected-node-check-v1` plan is for inspection and has its own
+format. Use the explicit recipe below for `runNodeCheck`, structured Vitest
+reports, file selection, or Cloud reproduction.
+
+## Run the explicit Node/Bun recipe
+
 The portable recipe supports a single-package Node 24 / Bun 1.4.4 check
 with Vitest 5.1.0 reports on Linux and macOS. Cloud pins the recipe to
 Tubeless 0.4.3 and has qualified the wrapper in a disposable hosted proof.
@@ -123,8 +162,9 @@ setting `writeResourceSample` on the check context. See the
 [step resource sample format](./reproduction-manifest.md#step-resource-samples).
 
 Cloud rollout still requires its outbound-network, abuse and enrollment gates.
-Additional package managers and languages, private registries, caches, service
-containers and Vitest's built-in sharding remain outside the recipe.
+This explicit recipe supports Bun as its package manager. Other languages,
+private registries, caches, service containers and Vitest's built-in sharding
+remain outside the recipe.
 
 ## Discover and select Vitest files
 

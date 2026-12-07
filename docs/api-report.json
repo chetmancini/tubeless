@@ -409,6 +409,9 @@
         "decodeNodeCheckFileRequest",
         "decodeNodeCheckPartitionPlan",
         "decodeNodeCheckPlan",
+        "DetectedNodeCheckCommand",
+        "DetectedNodeCheckPlan",
+        "detectNodeCheckPlan",
         "digestNodeCheckFileInventory",
         "digestNodeCheckFileRequest",
         "digestNodeCheckPartitionPlan",
@@ -418,6 +421,7 @@
         "NODE_CHECK_PARTITION_LIMITS",
         "NodeCheckCommand",
         "NodeCheckConfig",
+        "NodeCheckDetectionInput",
         "NodeCheckFileCompletion",
         "NodeCheckFileInventory",
         "NodeCheckFileRequest",
@@ -430,7 +434,7 @@
         "resolveNodeCheckPlan",
         "verifyNodeCheckPartitionCoverage"
       ],
-      "sha256": "dd84a453e2c9a889b960c04983f6d29876a3fe9e5c71df40330267caf5752f32",
+      "sha256": "cc78e6f3b05419a9144ad45d3df20b314ccea789b49f44cbfee86a61886af628",
       "specifier": "tubeless/check-plan"
     },
     {
@@ -451,12 +455,13 @@
         "NodeCheckExecution",
         "NodeCheckFileExecution",
         "NodeCheckPartitionExecution",
+        "readDetectedNodeCheckPlan",
         "readNodeCheckPlan",
         "runNodeCheck",
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "1705e601baf2c70f7bd286ab325c353c7f1d12a0c11146078b6fa804539453a5",
+      "sha256": "06b6fb12b68d5746010a8b66cdd502ee7ec7138df1a8f56b89b3459af459eb97",
       "specifier": "tubeless/node/check"
     }
   ],

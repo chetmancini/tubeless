@@ -24,6 +24,7 @@
     "dag",
     "typescript",
     "cli",
+    "check-plan",
     "esm"
   ],
   "publishConfig": {
