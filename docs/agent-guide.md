@@ -273,7 +273,7 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
 - For manual setup, host Studio and a project with `tubeless init cloudflare` and the
   [deploy guide](./deploy-cloudflare.md); do not hand-write the Worker or its
   configuration. Keep the scaffold's `vite.config.ts` and install the exact versions
-  it prints.
+  it prints for `cf`, `vite`, and `@cloudflare/vite-plugin`.
 - Keep handlers Workers-compatible (no durable filesystem writes, no `v8`
   serialization). Cached steps need an explicit store and codec from
   `tubeless/cloudflare/cache`, never `tubeless/cloudflare`, which loads only in

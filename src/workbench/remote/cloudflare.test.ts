@@ -1,5 +1,6 @@
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
+import { CLOUDFLARE_DEV_DEPENDENCIES } from "../workbench-init-cloudflare.js";
 import {
   cfCommands,
   connectCloudflare,
@@ -60,7 +61,11 @@ it("pages through Cloudflare lists until a short page arrives", async () => {
   const calls = vi.mocked(execute).mock.calls.map(([call]) => call);
   expect(calls.map((call) => call.args.at(-1))).toEqual(["25", "25"]);
   expect(calls.map((call) => call.args[call.args.indexOf("--page") + 1])).toEqual(["1", "2"]);
-  expect(calls[0].args.slice(0, 3)).toEqual(["--yes", "cf@1.0.0-rc.7", "--quiet"]);
+  expect(calls[0].args.slice(0, 3)).toEqual([
+    "--yes",
+    `cf@${CLOUDFLARE_DEV_DEPENDENCIES.cf}`,
+    "--quiet",
+  ]);
   expect(calls[0].env).toMatchObject({ CLOUDFLARE_ACCOUNT_ID: "account" });
   expect(calls[0].cwd).toBe("/work");
 });
