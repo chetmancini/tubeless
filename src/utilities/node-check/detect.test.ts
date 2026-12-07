@@ -97,6 +97,17 @@ describe("zero-config Node check detection", () => {
     ]);
   });
 
+  it.each([
+    ["yarn@4.14.1", ["yarn", "install", "--no-immutable"]],
+    ["yarn@1.22.22", ["yarn", "install"]],
+  ])("plans an unlocked install for %s", (packageManager, argv) => {
+    const plan = detectNodeCheckPlan({
+      packageJson: { packageManager, devDependencies: { vitest: "*" } },
+    });
+    expect(plan.lockfile).toBeNull();
+    expect(plan.commands[0]).toMatchObject({ id: "install", argv });
+  });
+
   it("uses native lockfile precedence and keeps plans independent of input order", () => {
     const packageJson = { devDependencies: { vitest: "*" } };
     const files = [

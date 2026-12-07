@@ -92,11 +92,12 @@ function detectPackageManager(value: unknown, files: readonly string[]) {
   const modernYarn =
     name === "yarn" && (version ? !version.startsWith("1.") : files.includes(".yarnrc.yml"));
   const cli = modernYarn ? YARN_MODERN : manager;
+  const unlockedInstall = modernYarn ? ["install", "--no-immutable"] : ["install"];
   return {
     packageManager: { name, version },
     lockfile,
     exec: [name, ...cli.exec],
-    installer: [name, ...(lockfile ? cli.lockedInstall : ["install"])],
+    installer: [name, ...(lockfile ? cli.lockedInstall : unlockedInstall)],
   };
 }
 
