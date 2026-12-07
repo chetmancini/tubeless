@@ -3,10 +3,10 @@ import { exactFields } from "./data.js";
 import {
   acceptedFileExecution,
   decodeFileExecution,
-  matchesCompletedFiles,
+  matchesFileCompletions,
   type FileExecution,
 } from "./file-completion.js";
-import { digestNodeCheckFileRequest, type NodeCheckFileRequest } from "./files.js";
+import { digestNodeCheckFileRequest, type NodeCheckSelectedRequest } from "./files.js";
 import { decodeNodeCheckPartitionPlan, type NodeCheckPartitionPlan } from "./partition-plan.js";
 
 /** One partition's launcher-observed native outcome and independent guest file completions. */
@@ -21,7 +21,7 @@ export interface NodeCheckPartitionEvidence {
 export function partitionFileRequest(
   plan: NodeCheckPartitionPlan,
   partition: NodeCheckPartitionPlan["partitions"][number]
-): Extract<NodeCheckFileRequest, { mode: "selected" }> {
+): NodeCheckSelectedRequest {
   return {
     version: 1,
     mode: "selected",
@@ -30,7 +30,7 @@ export function partitionFileRequest(
   };
 }
 
-/** Verify complete, disjoint, native-success evidence for a validated plan's entire cohort. */
+/** Verify complete, disjoint, native-success evidence for every assigned file after exclusions. */
 export async function verifyNodeCheckPartitionCoverage(
   input: NodeCheckPartitionPlan,
   evidence: unknown
@@ -39,7 +39,7 @@ export async function verifyNodeCheckPartitionCoverage(
     const plan = await decodeNodeCheckPartitionPlan(input);
     if (!Array.isArray(evidence) || evidence.length !== plan.partitions.length) return false;
     const seen = new Set<number>();
-    for (const value of evidence) {
+    const checks = Array.from(evidence, async (value: unknown) => {
       const { id, inventoryDigest, requestDigest, process, execution } = exactFields(
         value,
         ["id", "inventoryDigest", "requestDigest", "process", "execution"],
@@ -71,14 +71,14 @@ export async function verifyNodeCheckPartitionCoverage(
       const observed = decodeFileExecution(execution);
       if (
         !observed ||
-        !matchesCompletedFiles(observed, request.files) ||
-        !acceptedFileExecution(observed)
+        !acceptedFileExecution(observed) ||
+        !matchesFileCompletions(observed.files, request.files)
       )
         return false;
-      if (requestDigest !== (await digestNodeCheckFileRequest(plan.inventory.planDigest, request)))
-        return false;
-    }
-    return true;
+      const digest = await digestNodeCheckFileRequest(plan.inventory.planDigest, request);
+      return requestDigest === digest;
+    });
+    return (await Promise.all(checks)).every(Boolean);
   } catch {
     return false;
   }

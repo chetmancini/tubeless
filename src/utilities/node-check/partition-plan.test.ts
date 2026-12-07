@@ -3,7 +3,9 @@ import {
   decodeNodeCheckPartitionPlan,
   digestNodeCheckPartitionPlan,
   digestNodeCheckPartitionTimingContext,
+  NODE_CHECK_PARTITION_LIMITS,
   planNodeCheckPartitions,
+  type NodeCheckPartitionPlan,
   type NodeCheckPartitionTimingObservation,
 } from "./partition-plan.js";
 import { digestNodeCheckFileRequest, type NodeCheckFileInventory } from "./files.js";
@@ -11,6 +13,8 @@ import {
   verifyNodeCheckPartitionCoverage,
   type NodeCheckPartitionEvidence,
 } from "./partition-coverage.js";
+import { selectAffectedNodeCheckFiles } from "./affected.js";
+import { filterNodeCheckQuarantine } from "./quarantine.js";
 
 const hash = (letter: string) => letter.repeat(42) + "A";
 const inventory: NodeCheckFileInventory = {
@@ -46,7 +50,64 @@ const observation = (
   ...patch,
 });
 
+function successfulEvidence(plan: NodeCheckPartitionPlan, outputComplete: boolean) {
+  return Promise.all(
+    plan.partitions.map(async ({ id, files }): Promise<NodeCheckPartitionEvidence> => {
+      const paths = files.map(({ path }) => path);
+      return {
+        id,
+        inventoryDigest: plan.inventoryDigest,
+        requestDigest: await digestNodeCheckFileRequest(plan.inventory.planDigest, {
+          ...selected,
+          files: paths,
+        }),
+        process: { status: "exited", exitCode: 0, signal: null, outputComplete },
+        execution: {
+          complete: true,
+          files: paths.map((path) => ({ path, state: "passed", durationMs: null })),
+        },
+      };
+    })
+  );
+}
+
 describe("file partition planning", () => {
+  it("binds exclusions and verifies exact coverage at the expanded partition limit", async () => {
+    const count = NODE_CHECK_PARTITION_LIMITS.partitions;
+    const many = {
+      ...inventory,
+      files: Array.from({ length: count + 2 }, (_, index) => `tests/${index}.test.js`),
+    };
+    const quarantine = many.files.slice(-2).reverse();
+    const plan = await planNodeCheckPartitions(many, full, { partitions: count, quarantine });
+    expect(plan.version).toBe(2);
+    expect(plan.quarantine).toEqual([...quarantine].sort());
+    expect(await planNodeCheckPartitions(many, full, { partitions: 17 })).toMatchObject({
+      version: 2,
+      quarantine: [],
+    });
+    expect(plan.partitions.flatMap(({ files }) => files.map(({ path }) => path)).sort()).toEqual(
+      many.files.slice(0, count).sort()
+    );
+    expect(await decodeNodeCheckPartitionPlan(plan)).toEqual(plan);
+    await expect(decodeNodeCheckPartitionPlan({ ...plan, quarantine: [] })).rejects.toThrow(
+      /cover the requested cohort/
+    );
+    await expect(planNodeCheckPartitions(many, full, { partitions: count + 1 })).rejects.toThrow(
+      /Partition count/
+    );
+    const { quarantine: _quarantine, ...fields } = plan;
+    await expect(decodeNodeCheckPartitionPlan({ ...fields, version: 1 })).rejects.toThrow(
+      /Partition count/
+    );
+    const evidence = await successfulEvidence(plan, true);
+    expect(await verifyNodeCheckPartitionCoverage(plan, evidence)).toBe(true);
+    expect(await verifyNodeCheckPartitionCoverage(plan, evidence.slice(1))).toBe(false);
+    const [first, ...rest] = evidence;
+    first.execution!.files[0].path = quarantine[0];
+    expect(await verifyNodeCheckPartitionCoverage(plan, [first, ...rest])).toBe(false);
+  });
+
   it("assigns long files first with canonical file, load and partition ties", async () => {
     const observations = [
       observation("a.js", 3000.2),
@@ -61,6 +122,7 @@ describe("file partition planning", () => {
       timingContext,
       observations,
     });
+    expect(plan.version).toBe(1);
     expect(
       plan.partitions.map(({ id, estimatedMs, files }) => [
         id,
@@ -176,24 +238,61 @@ describe("file partition planning", () => {
   });
 });
 
+describe("affected selection and quarantine", () => {
+  const dependencies = {
+    "a.js": ["src/shared.js"],
+    "c.js": ["src/x.js"],
+    "src/x.js": ["src/shared.js"],
+    "src/shared.js": ["src/x.js", "src/deleted.js"],
+    "docs.md": [],
+  };
+
+  it("selects directly changed and transitively affected files through cycles", () => {
+    expect(
+      selectAffectedNodeCheckFiles(inventory, {
+        changedFiles: ["b.js", "src/deleted.js"],
+        dependencies,
+      })
+    ).toEqual({ ...selected, files: ["a.js", "b.js", "c.js"] });
+    for (const changedFiles of [[], ["docs.md"]])
+      expect(selectAffectedNodeCheckFiles(inventory, { changedFiles, dependencies })).toBeNull();
+  });
+
+  it("selects everything for shared or unknown changes", () => {
+    for (const file of ["bun.lock", "vite.config.ts", "setup.js", "unknown.js"])
+      expect(
+        selectAffectedNodeCheckFiles(inventory, {
+          changedFiles: [file],
+          dependencies,
+          globalFiles: ["setup.js"],
+        })
+      ).toEqual({ ...selected, files: inventory.files });
+    expect(() =>
+      selectAffectedNodeCheckFiles(inventory, { changedFiles: ["../outside"], dependencies })
+    ).toThrow();
+  });
+
+  it("excludes exact paths and represents an empty runnable cohort explicitly", async () => {
+    const request = { ...selected, files: ["c.js", "a.js"] };
+    expect(filterNodeCheckQuarantine(inventory, request, ["c.js", "b.js"])).toEqual({
+      request: { ...selected, files: ["a.js"] },
+      excludedFiles: ["c.js"],
+    });
+    expect(filterNodeCheckQuarantine(inventory, full, inventory.files)).toEqual({
+      request: null,
+      excludedFiles: inventory.files,
+    });
+    expect(() => filterNodeCheckQuarantine(inventory, full, ["missing.js"])).toThrow(/Quarantine/);
+    await expect(
+      planNodeCheckPartitions(inventory, full, { partitions: 1, quarantine: inventory.files })
+    ).rejects.toThrow(/empty/);
+  });
+});
+
 describe("partition coverage", () => {
   it("requires a matching successful terminal record for each partition and file", async () => {
     const plan = await planNodeCheckPartitions(inventory, full, { partitions: 2 });
-    const evidence = await Promise.all(
-      plan.partitions.map(async ({ id, files }): Promise<NodeCheckPartitionEvidence> => ({
-        id,
-        inventoryDigest: plan.inventoryDigest,
-        requestDigest: await digestNodeCheckFileRequest(inventory.planDigest, {
-          ...selected,
-          files: files.map(({ path }) => path),
-        }),
-        process: { status: "exited", exitCode: 0, signal: null, outputComplete: false },
-        execution: {
-          complete: true,
-          files: files.map(({ path }) => ({ path, state: "passed", durationMs: null })),
-        },
-      }))
-    );
+    const evidence = await successfulEvidence(plan, false);
     expect(await verifyNodeCheckPartitionCoverage(plan, [...evidence].reverse())).toBe(true);
     expect(await verifyNodeCheckPartitionCoverage(plan, evidence.slice(1))).toBe(false);
     expect(await verifyNodeCheckPartitionCoverage(plan, [...evidence, evidence[0]])).toBe(false);

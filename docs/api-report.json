@@ -405,6 +405,7 @@
     {
       "declaration": "./dist/utilities/node-check-plan.d.ts",
       "exports": [
+        "bisectNodeCheckCommits",
         "decodeNodeCheckFileInventory",
         "decodeNodeCheckFileRequest",
         "decodeNodeCheckPartitionPlan",
@@ -416,25 +417,34 @@
         "digestNodeCheckFileRequest",
         "digestNodeCheckPartitionPlan",
         "digestNodeCheckPartitionTimingContext",
+        "filterNodeCheckQuarantine",
         "isNodeCheckReportPath",
         "NODE_CHECK_FILE_LIMITS",
         "NODE_CHECK_PARTITION_LIMITS",
+        "NodeCheckAffectedInputs",
+        "NodeCheckBisectResult",
+        "NodeCheckBisectRunner",
+        "NodeCheckBisectVerdict",
         "NodeCheckCommand",
         "NodeCheckConfig",
         "NodeCheckDetectionInput",
         "NodeCheckFileCompletion",
         "NodeCheckFileInventory",
         "NodeCheckFileRequest",
+        "NodeCheckFlakeResult",
         "NodeCheckPartitionEvidence",
         "NodeCheckPartitionPlan",
         "NodeCheckPartitionTimingContext",
         "NodeCheckPartitionTimingObservation",
         "NodeCheckPlan",
+        "NodeCheckRetryRunner",
         "planNodeCheckPartitions",
         "resolveNodeCheckPlan",
+        "retryNodeCheckFiles",
+        "selectAffectedNodeCheckFiles",
         "verifyNodeCheckPartitionCoverage"
       ],
-      "sha256": "cc78e6f3b05419a9144ad45d3df20b314ccea789b49f44cbfee86a61886af628",
+      "sha256": "a86a733608fa51a6aeab789375efc1a6e73c409dfc3f8562419c3ee3b31aa0ff",
       "specifier": "tubeless/check-plan"
     },
     {
@@ -446,22 +456,26 @@
         "REPRODUCTION_MANIFEST_MAX_BYTES",
         "ReproductionManifest"
       ],
-      "sha256": "b8c213088f842a987ccac3b466edf33c31a8cf8add3504a6cf9e85b458f6603e",
+      "sha256": "f26763a5d2e48c10b6501fd3301aa2dee9168780caf8324dfd2ccfe8e8b630ea",
       "specifier": "tubeless/reproduction-manifest"
     },
     {
       "declaration": "./dist/check/node-check.d.ts",
       "exports": [
+        "createCloudNodeCheckBisectRunner",
+        "createLocalNodeCheckBisectRunner",
         "NodeCheckExecution",
         "NodeCheckFileExecution",
         "NodeCheckPartitionExecution",
         "readDetectedNodeCheckPlan",
+        "readNodeCheckBisectCommits",
+        "readNodeCheckGitDiff",
         "readNodeCheckPlan",
         "runNodeCheck",
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "06b6fb12b68d5746010a8b66cdd502ee7ec7138df1a8f56b89b3459af459eb97",
+      "sha256": "9cd2886adfeb787886519ded454c6fa20c5f18986bc7c4b11da15c2b3428e506",
       "specifier": "tubeless/node/check"
     }
   ],

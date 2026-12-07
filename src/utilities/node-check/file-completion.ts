@@ -11,13 +11,14 @@ export type FileExecution = { complete: boolean; files: NodeCheckFileCompletion[
 export function decodeFileExecution(value: unknown): FileExecution | null {
   if (value === null) return null;
   const { complete, files } = exactFields(value, ["complete", "files"], "Vitest file execution");
-  if (
-    typeof complete !== "boolean" ||
-    !Array.isArray(files) ||
-    files.length > NODE_CHECK_FILE_LIMITS.files
-  )
+  if (typeof complete !== "boolean") throw new TypeError("Invalid Vitest file execution evidence.");
+  return { complete, files: decodeFileCompletions(files) };
+}
+
+export function decodeFileCompletions(value: unknown): NodeCheckFileCompletion[] {
+  if (!Array.isArray(value) || value.length > NODE_CHECK_FILE_LIMITS.files)
     throw new TypeError("Invalid Vitest file execution evidence.");
-  const completed = Array.from(files, (file: unknown): NodeCheckFileCompletion => {
+  const completed = Array.from(value, (file: unknown): NodeCheckFileCompletion => {
     const { path, state, durationMs } = exactFields(
       file,
       ["path", "state", "durationMs"],
@@ -33,19 +34,17 @@ export function decodeFileExecution(value: unknown): FileExecution | null {
     return { path, state, durationMs };
   });
   normalizeNodeCheckFiles(completed.map(({ path }) => path));
-  completed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { complete, files: completed };
+  return completed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-export function matchesCompletedFiles(
-  execution: FileExecution,
+export function matchesFileCompletions(
+  files: readonly NodeCheckFileCompletion[],
   expected: readonly string[]
 ): boolean {
   return (
-    execution.complete &&
     expected.length > 0 &&
-    expected.length === execution.files.length &&
-    execution.files.every(({ path }, index) => path === expected[index])
+    expected.length === files.length &&
+    files.every(({ path }, index) => path === expected[index])
   );
 }
 

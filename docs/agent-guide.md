@@ -26,6 +26,9 @@ For an explicit Node/Bun repository gate on a POSIX host, use [the pinned Node c
 On a trusted checkout, use `runNodeCheckFiles` for [Vitest file inventory and exact selection](node-check-recipe.md#discover-and-select-vitest-files).
 Read `fileCheck.outcome` for the scope of success, and use `fileCheck.inventory` for the complete configured file set.
 To run [local Vitest partitions](node-check-recipe.md#plan-and-run-local-vitest-partitions), plan against a complete inventory and check `partitionCheck.outcome` for the accepted scope.
+For [affected test selection](node-check-recipe.md#select-affected-tests), use the Git diff and a producer-supplied dependency graph with the head inventory.
+Use [bounded retries and an explicit quarantine list](node-check-recipe.md#detect-flaky-files-and-apply-quarantine) to track flakes and scope a check.
+Use [first-parent bisect](node-check-recipe.md#bisect-a-test-regression) with one repeatable regression predicate and a local or Cloud runner.
 For an eligible Cloud check, use `tubeless cloud reproduce --execute <manifest.json>`
 to rerun the recorded revision. Add `--docker` to use the pinned image and collect
 cgroup v2 resource samples. Use the public manifest decoder for data-only

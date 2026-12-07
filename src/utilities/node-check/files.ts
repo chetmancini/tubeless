@@ -14,6 +14,16 @@ export type NodeCheckFileRequest = { version: 1; stepId: string } & (
   | { mode: "selected"; files: readonly string[] }
 );
 
+export type NodeCheckSelectedRequest = Extract<NodeCheckFileRequest, { mode: "selected" }>;
+export type NodeCheckRunRequest = Exclude<NodeCheckFileRequest, { mode: "inventory" }>;
+
+export function selectNodeCheckFiles(
+  stepId: string,
+  files: readonly string[]
+): NodeCheckSelectedRequest | null {
+  return files.length ? { version: 1, mode: "selected", stepId, files } : null;
+}
+
 /** Complete configured specifications for one Vitest step. Paths are sorted, unique and relative to the repository. */
 export interface NodeCheckFileInventory {
   version: 1;

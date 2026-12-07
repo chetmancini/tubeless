@@ -66,6 +66,7 @@ async function cachedImage(engine: Engine, call: EngineCall, imageDigest: string
   if (!succeeded(cached) || !cached.outputComplete)
     throw new Error(`Cannot read cached images from ${engine}. Pass --image <repository>.`);
   const image = cached.stdout
+    .trim()
     .split("\n")
     .sort()
     .find((reference) => {

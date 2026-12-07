@@ -15,6 +15,13 @@ interface CheckProcessOptions {
 
 type ProcessLocation = Pick<CheckProcessOptions, "cwd" | "signal" | "env">;
 
+export function checkProcessEnvironment(): Record<string, string | undefined> {
+  return {
+    ...process.env,
+    PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
+  };
+}
+
 /** Native outcomes remain independent of pipeline errors and repository report claims. */
 export async function runCheckProcess(
   argv: readonly string[],
@@ -27,10 +34,7 @@ export async function runCheckProcess(
     return { status: "cancelled", exitCode: null, signal: null, outputComplete: false };
   const child = spawn(argv[0], argv.slice(1), {
     cwd: options.cwd,
-    env: options.env ?? {
-      ...process.env,
-      PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`,
-    },
+    env: options.env ?? checkProcessEnvironment(),
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -130,7 +134,7 @@ export async function captureCheckProcess(
       stdout += text;
     },
   });
-  return { ...outcome, stdout: stdout.trim() };
+  return { ...outcome, stdout };
 }
 
 export async function readCheckToolVersion(
@@ -140,7 +144,8 @@ export async function readCheckToolVersion(
   const result = await captureCheckProcess([tool, "--version"], 5_000, location);
   if (result.status !== "exited" || result.exitCode !== 0 || !result.outputComplete)
     return undefined;
-  const version = tool === "node" ? result.stdout.replace(/^v/, "") : result.stdout;
+  const stdout = result.stdout.trim();
+  const version = tool === "node" ? stdout.replace(/^v/, "") : stdout;
   return /^[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}(?:[-+][A-Za-z0-9.+-]{1,64})?$/.test(version)
     ? version
     : undefined;
