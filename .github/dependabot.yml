@@ -34,6 +34,12 @@ updates:
       interval: weekly
     labels:
       - dependencies
+    ignore:
+      # The docs site copies the root pins and workspace-pins.test.ts requires
+      # the same versions. @types/node stays on the Node 22 floor; tsrs stays
+      # on the package compiler. Move both with the root manifests.
+      - dependency-name: "@types/node"
+      - dependency-name: "tsrs"
     groups:
       bun-website:
         patterns:
