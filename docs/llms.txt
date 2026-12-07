@@ -32,6 +32,9 @@ Guides:
 - Preview JavaScript checks from a checkout: ./node-check-recipe.md#detect-checks-from-a-checkout
 - Discover and select Vitest files locally: ./node-check-recipe.md#discover-and-select-vitest-files
 - Plan and run local Vitest partitions: ./node-check-recipe.md#plan-and-run-local-vitest-partitions
+- Select affected Vitest files from a Git diff: ./node-check-recipe.md#select-affected-tests
+- Detect flaky files and apply quarantine: ./node-check-recipe.md#detect-flaky-files-and-apply-quarantine
+- Bisect a regression with local or Cloud probes: ./node-check-recipe.md#bisect-a-test-regression
 - Reproduce a pinned Cloud Node check on the host or in Docker or Podman: ./reproduction-manifest.md
 - Local Studio and gateway hosting: ./studio.md
 - YAML and JSON pipelines: ./declarative-pipelines.md

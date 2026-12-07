@@ -9,7 +9,7 @@ import { exactFields } from "../utilities/node-check/data.js";
 import {
   acceptedFileExecution,
   decodeFileExecution,
-  matchesCompletedFiles,
+  matchesFileCompletions,
   type FileExecution,
 } from "../utilities/node-check/file-completion.js";
 import {
@@ -104,9 +104,9 @@ export async function runVitestFiles(
       const expected = request.mode === "selected" ? request.files : inventory.files;
       const execution = decodeFileExecution(raw.execution);
       const discovered = new Set(inventory.files);
-      if (execution)
+      if (execution?.complete)
         execution.complete =
-          matchesCompletedFiles(execution, expected) &&
+          matchesFileCompletions(execution.files, expected) &&
           expected.every((path) => discovered.has(path));
       const result = { process: processOutcome, inventory, inventoryDigest, execution };
       if (expectedInventoryDigest && inventoryDigest !== expectedInventoryDigest)

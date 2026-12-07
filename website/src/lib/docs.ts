@@ -22,7 +22,7 @@ export const DOC_NAV = [
   { slug: "step-output-recovery", label: "Step output recovery", blurb: "Restore saved raw outputs across host restarts with compatibility checks and business idempotency." },
   { slug: "execution-journal", label: "Execution journals", blurb: "Recover acknowledged work with host-owned storage and stable logical identities." },
   { slug: "artifacts", label: "Artifacts", blurb: "Load, save, and trace typed artifacts with dry-run safety." },
-  { slug: "node-check-recipe", label: "Portable Node checks", blurb: "Detect JavaScript checks and run pinned Node/Bun gates." },
+  { slug: "node-check-recipe", label: "Portable Node checks", blurb: "Detect JavaScript checks, run pinned Node/Bun gates, and investigate test failures." },
   { slug: "reproduction-manifest", label: "Reproduce a Cloud check", blurb: "Rerun an eligible Node/Bun check on the host or in its pinned image." },
   { slug: "structured-diagnostics", label: "Structured failures", blurb: "Inspect bounded compiler, lint, and test reports and preserve framework errors across machine interfaces." },
   { slug: "graph-metadata", label: "Graph metadata", blurb: "Describe ownership, tags, and annotations; query graphs without changing execution." },

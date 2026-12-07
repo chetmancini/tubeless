@@ -81,7 +81,7 @@ export async function prepareReproductionPlan(
     if (result.status === "spawn-failed") throw new Error("Git is required on PATH.");
     if (result.status !== "exited" || result.exitCode !== 0 || !result.outputComplete)
       throw new Error(failure);
-    return result.stdout;
+    return result.stdout.trim();
   };
 
   await git(

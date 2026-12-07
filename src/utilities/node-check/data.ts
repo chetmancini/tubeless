@@ -21,6 +21,10 @@ export function isDigest(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 }
 
+export function isGitObjectId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
+}
+
 export function isNodeCheckStepId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z][a-z0-9-]{0,47}$/.test(value);
 }

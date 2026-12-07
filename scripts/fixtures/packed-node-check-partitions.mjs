@@ -104,6 +104,21 @@ try {
 
   await rm(executed);
   await rm(graph);
+  const quarantined = await planNodeCheckPartitions(inventory, full.request, {
+    partitions: 2,
+    quarantine: [bad],
+  });
+  const scoped = await dispatch(quarantined);
+  assert.equal(scoped.partitionCheck.outcome, "subset-passed");
+  assert.deepEqual(scoped.partitionCheck.quarantine, [bad]);
+  assert.equal(
+    await verifyNodeCheckPartitionCoverage(quarantined, scoped.partitionCheck.evidence),
+    true
+  );
+  assert.equal(await readFile(executed, "utf8"), files.join("\n") + "\n");
+
+  await rm(executed);
+  await rm(graph);
   const failure = await dispatch(full);
   assert.equal(failure.partitionCheck.outcome, "failed");
   assert.equal(failure.partitionCheck.coverageComplete, false);

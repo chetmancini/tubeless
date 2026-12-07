@@ -345,6 +345,10 @@ its files cover the entire inventory. A script using the example can run under
 `node scripts/check-partitions.ts`. Pass an AbortSignal in the context to cancel
 the run. `{ dryRun: true }` executes no check commands and returns `not-run`.
 
+Pass `{ partitions: 2, quarantine: ["spec/nested/spec/check.case.js"] }` to
+exclude known files for this invocation. Local results report the quarantine
+list, and success with exclusions has outcome `subset-passed`.
+
 ### Partition contract and estimates
 
 `tubeless/check-plan` exports the data-only `decodeNodeCheckFileInventory`,
@@ -352,22 +356,26 @@ the run. `{ dryRun: true }` executes no check commands and returns `not-run`.
 `digestNodeCheckPartitionPlan`, `digestNodeCheckPartitionTimingContext`, and
 `verifyNodeCheckPartitionCoverage`. These work in a Cloud Worker. The planner
 and decoder require a complete v1 inventory and the O8a request for the same
-step. They return canonical v1 JSON with these fields.
+step. They return canonical JSON with these fields.
 
 | Field                                  | Value                                                                                                                                |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `version`                              | Integer `1`                                                                                                                          |
+| `version`                              | Integer `1` for legacy assignments, or `2` for quarantine or expanded partition counts                                               |
 | `inventory`, `inventoryDigest`         | Complete canonical O8a inventory and its exact digest, including nullable source identity                                            |
 | `request`, `requestDigest`             | Normalized O8a `full` or `selected` request and its digest bound to the base plan                                                    |
 | `timingContext`, `timingContextDigest` | Optional producer-verified context and its digest, with `null` for unknown                                                           |
+| `quarantine`                           | V2 only. Canonical list of exact paths in the inventory, including any outside the original request                                  |
 | `partitions`                           | Ascending one-based `id`, aggregate `estimatedMs`, and path-sorted `files` containing `path`, `estimatedMs`, and estimate provenance |
 
 The canonical plan digest uses SHA-256/base64url over recursively key-sorted
 JSON. The decoder verifies the identity digests, exact cohort membership and
-assignment. Bounds are the O8a file/path limits, 1–16 nonempty partitions, and
-4 MiB for the canonical plan. An empty cohort, invalid files, path collisions,
-unknown members, or a partition count greater than the cohort size fails
-explicitly. The cohort always covers the exact requested files.
+assignment. Bounds are the O8a file/path limits, 1–16 nonempty partitions in
+v1 or 1–256 in v2, and 4 MiB for the canonical plan. An empty runnable cohort,
+invalid files, path collisions, unknown quarantine entries or members, or a
+partition count greater than the runnable file count fails explicitly. The
+coverage verifier requires every requested file outside the quarantine to
+appear exactly once. The plan digest binds the quarantine list and original
+request independently.
 
 Estimate from at most 8,192 observations with finite durations from zero to
 86,400,000 milliseconds, or `null` for unavailable. Observations outside the
@@ -426,7 +434,8 @@ instrumentation and threshold aggregation are unsupported in partitioned v1.
 
 `partitionCheck` records `version`, the base `planDigest`, the
 `partitionPlanDigest`, the `inventoryDigest`, the original `request` and
-`requestDigest`, `outcome`, and `coverageComplete`. The `evidence` array
+`requestDigest`, `outcome`, and `coverageComplete`. Results from a v2 plan also
+include its `quarantine` list. The `evidence` array
 retains attempted partitions. Each record has the partition `id`, the exact
 O8a selected-request `requestDigest` for its members, rediscovered
 `inventoryDigest` or null, launcher-observed `process`, and the O8a
@@ -441,14 +450,16 @@ stops further partition dispatch. Missing, extra, duplicate, clipped or
 unverifiable completion evidence prevents accepted coverage. Log truncation
 and bounded diagnostic truncation are independent of file evidence. Required
 downstream checks run once after accepted coverage. `coverageComplete`
-describes the named Vitest step. `full-passed` requires full mode, accepted file
-coverage and successful completion of all required checks. A failed downstream
+describes the assigned cohort for the named Vitest step. `full-passed` requires
+full mode, an empty quarantine, accepted file coverage and successful completion
+of all required checks. A failed downstream
 check produces `failed` even when file coverage is complete.
 
 ### Cloud C8b admission and transport
 
 Cloud must advertise a partition capability with explicit v1 support and
-reject unknown versions and fields at admission. Bind the original mode,
+reject unknown versions and fields at admission. Accept v2 only with explicit
+support for its bounds, exclusions, and scoped success. Bind the original mode,
 canonical partition plan digest, base plan and inventory and per-partition
 request digests in the durable job. Include the partition plan digest in
 native idempotency identity. Resolve Cloud policy and the base plan independently
@@ -475,3 +486,106 @@ evidence channel with size and digest bound to the admitted job and attempt.
 Carry the rediscovery digest once per partition record. Keep coverage evidence
 outside diagnostic and log clipping limits. V1 reproduction export is
 unavailable for either partitioned mode.
+
+## Select affected tests
+
+Read the diff and dependency graph for the same source range. Use an inventory
+discovered at the head revision. Supply repository-relative paths and put each
+file's direct dependencies in `dependencies`. Include edges from both revisions
+to account for deleted or renamed inputs. Include dynamic imports, assets, and
+other reads the tests depend on, and pass shared setup or configuration paths
+through `globalFiles`.
+
+```ts
+import { selectAffectedNodeCheckFiles } from "tubeless/check-plan";
+import { readNodeCheckGitDiff } from "tubeless/node/check";
+
+const changedFiles = await readNodeCheckGitDiff({ cwd }, baseCommit, headCommit);
+const request = selectAffectedNodeCheckFiles(inventory, {
+  changedFiles,
+  dependencies: {
+    "spec/check.case.js": ["src/check.js"],
+    "src/check.js": ["src/rules.js"],
+    "README.md": [],
+  },
+  globalFiles: ["global-setup.js"],
+});
+```
+
+`readNodeCheckGitDiff` compares the two commits directly and includes both paths
+of a rename. Pass a merge base as the first commit for a branch-only comparison.
+Selection walks reverse dependencies and selects directly changed test files.
+An unknown changed path selects the entire inventory in `selected` mode.
+Changes to a shared input or any of its dependencies also select the entire
+inventory. Shared inputs include `globalFiles`, the primary Vitest config,
+`package.json`, `bun.lock`, and `tubeless.check.json`. Use a graph entry with
+an empty dependency list to account for a known independent file. When the graph
+is incomplete, run the full check or treat the inputs it cannot model as shared
+inputs.
+
+Pass the returned O8a request to `runNodeCheckFiles` or `planNodeCheckPartitions`.
+A `null` request means the computed cohort is empty, so there is no Vitest file
+request to dispatch.
+
+## Detect flaky files and apply quarantine
+
+`retryNodeCheckFiles` in `tubeless/check-plan` takes an exact selected request
+and a `NodeCheckRetryRunner`. The adapter returns verified file completions
+for that exact scope, including confirmed test failures, or `null` when it
+cannot verify the result. Keep source, configuration, environment and test
+inputs the same across attempts. Treat setup failures, cancellation and
+incomplete evidence as inconclusive.
+
+The default policy runs one retry for the files that failed. Set `retries`
+between zero and ten to change that budget. A passing retry marks the file
+`flaky`. Repeated failures exhaust the budget as `failed`. A skipped retry or
+unavailable observation leaves the file `inconclusive`. The result retains all
+attempt scopes and completions so the caller can decide how these outcomes
+affect its gate.
+
+`filterNodeCheckQuarantine(inventory, request, quarantine)` applies a
+caller-maintained array of exact paths to a full or selected request. It returns
+a selected request plus the excluded files, or a `null` request when every
+requested file is excluded. The same list can be passed directly to
+`planNodeCheckPartitions`. Quarantine changes require an explicit list update.
+
+## Bisect a test regression
+
+Use `readNodeCheckBisectCommits` to resolve a passing and failing ref into an
+inclusive first-parent commit range. Use enough Git history to resolve both
+endpoints and their ancestry. `bisectNodeCheckCommits` verifies those endpoints
+with the supplied runner, then probes midpoints for one monotonic pass-to-fail
+transition. It returns the adjacent boundary and probe history. If a midpoint
+is inconclusive, it returns the remaining confirmed bracket. Endpoint results
+that do not establish a passing-to-failing interval return `invalid-endpoints`.
+
+```ts
+import { bisectNodeCheckCommits } from "tubeless/check-plan";
+import { createLocalNodeCheckBisectRunner, readNodeCheckBisectCommits } from "tubeless/node/check";
+
+const cwd = process.cwd();
+const commits = await readNodeCheckBisectCommits({ cwd }, "last-known-good", "HEAD");
+const run = createLocalNodeCheckBisectRunner({
+  cwd,
+  argv: ["node", "scripts/regression-predicate.js"],
+  stderr: console.error,
+});
+const result = await bisectNodeCheckCommits(commits, run);
+```
+
+The local runner executes a trusted command in a fresh detached checkout for
+each probe. Its command exits 0 for pass, 1 for a confirmed regression, or
+another code for an inconclusive result. Each probe handles its own dependency
+setup. On a merge, the result identifies where the regression reached the
+first-parent branch.
+
+For Cloud, use `createCloudNodeCheckBisectRunner({ cwd, workspace, pipelineId,
+stderr: console.error })` with the same driver. The runner uses the
+[Cloud CLI](./cli.md#tubeless-cloud) on PATH, pins each run to the commit, and
+requires run and read access to the configured pipeline. Configure the
+predicate pipeline to complete with the JSON result `"passed"` or `"failed"`.
+The returned pipeline ID and source commit must match the probe. A failed
+Cloud run, incomplete observation, or missing verdict is inconclusive.
+Pass an AbortSignal to stop probing. Cloud observation stops on cancellation
+or a local timeout. Cloud runs already admitted can be inspected or cancelled
+with the CLI using the run ID printed on stderr.

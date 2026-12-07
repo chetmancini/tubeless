@@ -297,6 +297,9 @@ Only a worker exit permits clearing an abandoned lock.
 
 `utilities/check-report/` owns the portable check report contract and native output
 adapters. The Node Vitest export resolves relative roots for existing callers.
+`utilities/node-check/` owns file selection, retry and bisect policy, partition
+assignment, and evidence validation. `check/` supplies Git, local process, and
+Cloud CLI adapters.
 
 ## Layout conventions
 

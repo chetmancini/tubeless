@@ -35,6 +35,12 @@ import {
 import { digestNodeCheckPlan } from "../utilities/reproduction-manifest.js";
 import { runVitestFiles } from "./vitest-files.js";
 
+export { readNodeCheckBisectCommits, readNodeCheckGitDiff } from "./git.js";
+export {
+  createCloudNodeCheckBisectRunner,
+  createLocalNodeCheckBisectRunner,
+} from "./bisect-runners.js";
+
 type NodeCheckOptions = { dryRun?: boolean };
 
 /** A file-aware result. The request mode identifies the scope of any successful check. */
@@ -171,6 +177,7 @@ export interface NodeCheckPartitionExecution extends NodeCheckExecution {
     inventoryDigest: string;
     request: NodeCheckPartitionPlan["request"];
     requestDigest: string;
+    quarantine?: string[];
     outcome: "not-run" | "subset-passed" | "full-passed" | "failed" | "cancelled";
     coverageComplete: boolean;
     evidence: NodeCheckPartitionEvidence[];
@@ -209,6 +216,7 @@ export async function runNodeCheckPartitions(
     inventoryDigest,
     request,
     requestDigest,
+    ...(partitions.version === 2 ? { quarantine: partitions.quarantine } : {}),
     outcome: "not-run",
     coverageComplete: false,
     evidence: [],
@@ -263,7 +271,8 @@ export async function runNodeCheckPartitions(
   const { status } = execution.run;
   if (status === "failed" || status === "cancelled") partitionCheck.outcome = status;
   else if (status === "completed" && partitionCheck.coverageComplete)
-    partitionCheck.outcome = request.mode === "full" ? "full-passed" : "subset-passed";
+    partitionCheck.outcome =
+      request.mode === "full" && !partitions.quarantine?.length ? "full-passed" : "subset-passed";
   return { ...execution, partitionCheck };
 }
 

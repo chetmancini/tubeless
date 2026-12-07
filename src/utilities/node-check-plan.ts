@@ -36,3 +36,19 @@ export {
   verifyNodeCheckPartitionCoverage,
   type NodeCheckPartitionEvidence,
 } from "./node-check/partition-coverage.js";
+export {
+  selectAffectedNodeCheckFiles,
+  type NodeCheckAffectedInputs,
+} from "./node-check/affected.js";
+export { filterNodeCheckQuarantine } from "./node-check/quarantine.js";
+export {
+  retryNodeCheckFiles,
+  type NodeCheckFlakeResult,
+  type NodeCheckRetryRunner,
+} from "./node-check/flake.js";
+export {
+  bisectNodeCheckCommits,
+  type NodeCheckBisectResult,
+  type NodeCheckBisectRunner,
+  type NodeCheckBisectVerdict,
+} from "./node-check/bisect.js";
