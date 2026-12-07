@@ -77,7 +77,7 @@
     "eval:agent": "bun run build && node scripts/eval-agent.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-rc.5",
+    "@cloudflare/vite-plugin": "2.0.0-rc.8",
     "@dagster-io/dagster-pipes": "0.1.0",
     "@inngest/test": "1.0.0",
     "@interfere/landmines": "0.4.0",
