@@ -515,11 +515,13 @@ const request = selectAffectedNodeCheckFiles(inventory, {
 `readNodeCheckGitDiff` compares the two commits directly and includes both paths
 of a rename. Pass a merge base as the first commit for a branch-only comparison.
 Selection walks reverse dependencies and selects directly changed test files.
-An unknown changed path, a shared input, the primary Vitest config, or a change
-to `package.json`, `bun.lock`, or `tubeless.check.json` selects the whole inventory
-in `selected` mode. Use a graph entry with an empty dependency list to account
-for a known independent file. When the graph is incomplete, run the full check
-or treat the inputs it cannot model as shared inputs.
+An unknown changed path selects the entire inventory in `selected` mode.
+Changes to a shared input or any of its dependencies also select the entire
+inventory. Shared inputs include `globalFiles`, the primary Vitest config,
+`package.json`, `bun.lock`, and `tubeless.check.json`. Use a graph entry with
+an empty dependency list to account for a known independent file. When the graph
+is incomplete, run the full check or treat the inputs it cannot model as shared
+inputs.
 
 Pass the returned O8a request to `runNodeCheckFiles` or `planNodeCheckPartitions`.
 A `null` request means the computed cohort is empty, so there is no Vitest file

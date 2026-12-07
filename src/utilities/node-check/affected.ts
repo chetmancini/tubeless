@@ -11,11 +11,11 @@ import {
 export interface NodeCheckAffectedInputs {
   changedFiles: readonly string[];
   dependencies: Readonly<Record<string, readonly string[]>>;
-  /** Shared inputs whose change invalidates every test, such as setup scripts. */
+  /** Shared inputs, such as setup scripts, whose dependencies affect every test. */
   globalFiles?: readonly string[];
 }
 
-/** Walk reverse dependencies from changed paths. Unknown changed inputs conservatively select the inventory. */
+/** Walk reverse dependencies. Unknown changes or affected shared inputs select the entire inventory. */
 export function selectAffectedNodeCheckFiles(
   input: NodeCheckFileInventory,
   { changedFiles, dependencies, globalFiles = [] }: NodeCheckAffectedInputs
@@ -40,14 +40,14 @@ export function selectAffectedNodeCheckFiles(
       else dependents.set(dependency, [file]);
     }
   }
-  const changed = paths(changedFiles);
-  if (changed.some((file) => globals.has(file) || !dependents.has(file)))
-    return selectNodeCheckFiles(inventory.stepId, inventory.files);
-
-  const affected = new Set(changed);
+  const affected = new Set(paths(changedFiles));
   // Set iteration visits newly discovered dependents once, including in cyclic graphs.
-  for (const file of affected)
-    for (const dependent of dependents.get(file) ?? []) affected.add(dependent);
+  for (const file of affected) {
+    const importers = dependents.get(file);
+    if (globals.has(file) || !importers)
+      return selectNodeCheckFiles(inventory.stepId, inventory.files);
+    for (const importer of importers) affected.add(importer);
+  }
   return selectNodeCheckFiles(
     inventory.stepId,
     inventory.files.filter((file) => affected.has(file))

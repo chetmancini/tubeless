@@ -456,7 +456,7 @@ Package: `tubeless`
 | [`planNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/partition-plan.ts#L269)              | Plan a deterministic versioned assignment without accessing the filesystem or executing tests.       |
 | [`resolveNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L199)                           | Resolve data only.                                                                                   |
 | [`retryNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/flake.ts#L27)                            | Retry only verified failures, classifying a failure followed by a pass as a flake.                   |
-| [`selectAffectedNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/affected.ts#L19)                | Walk reverse dependencies from changed paths.                                                        |
+| [`selectAffectedNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/affected.ts#L19)                | Walk reverse dependencies.                                                                           |
 | [`verifyNodeCheckPartitionCoverage`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/partition-coverage.ts#L34)  | Verify complete, disjoint, native-success evidence for every assigned file after exclusions.         |
 
 ### `tubeless/reproduction-manifest`

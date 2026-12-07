@@ -272,6 +272,22 @@ describe("affected selection and quarantine", () => {
     ).toThrow();
   });
 
+  it.each(["global-setup.js", "vite.config.ts"])(
+    "selects everything when a change reaches shared input %s transitively",
+    (sharedFile) => {
+      expect(
+        selectAffectedNodeCheckFiles(inventory, {
+          changedFiles: ["src/settings.js"],
+          dependencies: {
+            [sharedFile]: ["src/setup-helper.js"],
+            "src/setup-helper.js": ["src/settings.js"],
+          },
+          globalFiles: ["global-setup.js"],
+        })
+      ).toEqual({ ...selected, files: inventory.files });
+    }
+  );
+
   it("excludes exact paths and represents an empty runnable cohort explicitly", async () => {
     const request = { ...selected, files: ["c.js", "a.js"] };
     expect(filterNodeCheckQuarantine(inventory, request, ["c.js", "b.js"])).toEqual({
