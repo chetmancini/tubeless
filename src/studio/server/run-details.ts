@@ -8,6 +8,8 @@ import { readPipelineEventPages } from "../../run-store/run-store-reader.js";
  */
 export const STUDIO_OPEN_RUN_LIMIT = 32;
 
+export type DetailLogs = "include" | "omit";
+
 interface RetainedRun {
   lastEventId: number;
   readonly projection: RunProjection;
@@ -23,9 +25,9 @@ export class StudioRunDetails {
     this.#runs.clear();
   }
 
-  async read(runId: string, retainLogs = true): Promise<StoredPipelineRun | undefined> {
+  async read(runId: string, logs: DetailLogs = "include"): Promise<StoredPipelineRun | undefined> {
     // A new run stays local until every page folds, so a failed read rebuilds it.
-    const key = (retainLogs ? "full:" : "detail:") + runId;
+    const key = `${logs}:${runId}`;
     let retained = this.#runs.get(key);
     for await (const page of readPipelineEventPages(this.store, {
       afterId: retained?.lastEventId,
@@ -37,7 +39,7 @@ export class StudioRunDetails {
         else
           retained = {
             lastEventId: event.id,
-            projection: new RunProjection(event, { retainLogs }),
+            projection: new RunProjection(event, { retainLogs: logs === "include" }),
           };
         retained.lastEventId = event.id;
       }
@@ -47,9 +49,9 @@ export class StudioRunDetails {
     return retained.projection.snapshot();
   }
 
-  #retainRun(runId: string, retained: RetainedRun): void {
-    this.#runs.delete(runId);
-    this.#runs.set(runId, retained);
+  #retainRun(key: string, retained: RetainedRun): void {
+    this.#runs.delete(key);
+    this.#runs.set(key, retained);
     while (this.#runs.size > STUDIO_OPEN_RUN_LIMIT) {
       const oldest = this.#runs.keys().next().value;
       if (oldest === undefined) return;

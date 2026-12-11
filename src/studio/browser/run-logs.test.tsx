@@ -3,7 +3,8 @@ import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type { StudioLogPage } from "../shared/schema.js";
 import { deferred, settle } from "./request.test-support.js";
-import { RunLogLoader, RunLogProvider, useRunLogs } from "./run-logs.js";
+import { RunLogLoader } from "./run-log-loader.js";
+import { RunLogProvider, useRunLogs } from "./run-logs.js";
 import { filterRunLogs } from "./components/debugging.js";
 import { createStudioApi, type StudioApi } from "./transport.js";
 
@@ -27,7 +28,7 @@ describe("incremental run logs", () => {
       .mockReturnValueOnce(first.promise)
       .mockResolvedValueOnce({ ...page(1), logs: [], hasMore: true })
       .mockResolvedValueOnce({ ...last, logs: [...page(2).logs, ...last.logs] });
-    const loader = new RunLogLoader({ loadLogs }, "run");
+    const loader = new RunLogLoader({ loadLogs }, "run", "original");
     const reading = loader.update(1);
     await loader.update(2);
     await loader.update(3);
@@ -40,7 +41,29 @@ describe("incremental run logs", () => {
     expect(loader.error).toBeUndefined();
   });
 
-  it("retries only the failed page and replaces the old history on reset", async () => {
+  it("stops at the requested count even if the event stream keeps growing", async () => {
+    const loadLogs = vi
+      .fn<StudioApi["loadLogs"]>()
+      .mockResolvedValueOnce({ ...page(0), hasMore: true })
+      .mockResolvedValueOnce(page(2));
+    const loader = new RunLogLoader({ loadLogs }, "run", "original");
+    await loader.update(1);
+    expect(loadLogs).toHaveBeenCalledTimes(1);
+    expect(loader.error).toBeUndefined();
+    await loader.update(2);
+    expect(loadLogs.mock.calls[1][1]).toEqual(page(0).cursor);
+    expect(loader.logs.map((log) => log.id)).toEqual([0, 2]);
+  });
+
+  it("does not display a first page from a different history under stale detail", async () => {
+    const loadLogs = vi.fn<StudioApi["loadLogs"]>().mockResolvedValue(page(0));
+    const loader = new RunLogLoader({ loadLogs }, "run", "prior");
+    await loader.update(1);
+    expect(loader.logs).toEqual([]);
+    expect(loader.error).toMatch(/history changed/);
+  });
+
+  it("retries only the failed page and drops both histories on reset until detail refreshes", async () => {
     const loadLogs = vi
       .fn<StudioApi["loadLogs"]>()
       .mockResolvedValueOnce({ ...page(0), hasMore: true })
@@ -51,7 +74,7 @@ describe("incremental run logs", () => {
         cursor: { ...page(0).cursor, historyId: "new" },
         reset: true,
       });
-    const loader = new RunLogLoader({ loadLogs }, "run");
+    const loader = new RunLogLoader({ loadLogs }, "run", "original");
     await loader.update(2);
     expect(loader.error).toBe("offline");
     expect(loader.logs).toEqual(page(0).logs);
@@ -60,7 +83,8 @@ describe("incremental run logs", () => {
     expect(loader.logs.map((log) => log.id)).toEqual([0, 1]);
     expect(loader.error).toBeUndefined();
     await loader.update(3);
-    expect(loader.logs).toEqual(page(0).logs);
+    expect(loader.logs).toEqual([]);
+    expect(loader.error).toMatch(/history changed/);
   });
 
   it("shares root pages with the inspector and retires a late child read on navigation", async () => {
@@ -79,10 +103,10 @@ describe("incremental run logs", () => {
       result = useRunLogs({ runId: id, logCount: 1, logs: [] });
       return null;
     }
-    const show = (id: string, view: string, parent = "run") =>
+    const show = (id: string, view: string, parent = "run", historyId = "original") =>
       act(async () => {
         render(
-          <RunLogProvider api={api} runId={parent}>
+          <RunLogProvider api={api} runId={parent} historyId={historyId}>
             <Probe key={view} id={id} />
           </RunLogProvider>,
           root
@@ -107,6 +131,14 @@ describe("incremental run logs", () => {
       expect(loadLogs.mock.calls[1][2]?.aborted).toBe(true);
       expect(result.logs).toEqual(page(1, "other").logs);
       expect(result.notice).toBeNull();
+
+      const replacement = page(0, "other");
+      replacement.cursor.historyId = "new";
+      loadLogs.mockResolvedValueOnce(replacement);
+      await show("other", "logs", "other", "new");
+      await act(settle);
+      expect(result.logs).toEqual(replacement.logs);
+      expect(loadLogs.mock.calls.at(-1)?.[1]).toBeUndefined();
     } finally {
       await act(() => render(null, root));
     }

@@ -299,6 +299,27 @@ export type StudioDefinitionRuns = InferWireSchema<typeof studioDefinitionRunsSc
 export type StudioCapabilities = InferWireSchema<typeof studioCapabilitiesSchema>;
 export type StudioClearResult = Pick<InferWireSchema<typeof studioClearResultSchema>, "eventCount">;
 
+/** Only a new history can restart the sequence. An empty final poll may repeat its cursor. */
+export function matchesStudioLogQuery(
+  page: StudioLogPage,
+  runId: string,
+  cursor?: StudioLogCursor
+): boolean {
+  const next = page.cursor;
+  if (next.runId !== runId || (cursor && cursor.runId !== runId)) return false;
+  const reset = cursor !== undefined && cursor.historyId !== next.historyId;
+  if (page.reset !== reset) return false;
+
+  let last = reset ? undefined : cursor?.afterId;
+  if (last !== undefined && (next.afterId < last || (page.hasMore && next.afterId === last)))
+    return false;
+  for (const log of page.logs) {
+    if (log.id > next.afterId || (last !== undefined && log.id <= last)) return false;
+    last = log.id;
+  }
+  return true;
+}
+
 export function matchesStudioTranscriptQuery(
   page: AgentTranscriptPage,
   runId: string,

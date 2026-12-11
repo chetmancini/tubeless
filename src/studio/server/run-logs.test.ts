@@ -108,6 +108,38 @@ describe("Studio log pages", () => {
     expect(await state.logs("run", next?.cursor)).toMatchObject({ logs: [], hasMore: false });
   });
 
+  it("matches the detail reader on unordered and overlapping adapter pages", async () => {
+    const store = memoryStore([log(0), log(1), log(2)]);
+    const state = new PipelineRunStudioEventState({
+      async listEvents(query = {}) {
+        const events = await store.listEvents(query);
+        if (query.runId !== "run" || query.limit === 1) return events;
+        return query.afterId === undefined ? [log(1), log(0), log(1)] : [log(1), ...events];
+      },
+    });
+    const first = await state.logs("run");
+    const last = await state.logs("run", first?.cursor);
+    expect(first?.hasMore).toBe(true);
+    expect(last?.hasMore).toBe(false);
+    expect([...(first?.logs ?? []), ...(last?.logs ?? [])]).toEqual(
+      (await state.detail("run"))?.run.logs
+    );
+  });
+
+  it("rejects an adapter that ignores the run or scan limit without reading ahead", async () => {
+    for (const events of [
+      [log(0, "unrelated", "other")],
+      Array.from({ length: STUDIO_LOG_SCAN_LIMIT + 1 }, (_, id) => log(id)),
+    ]) {
+      const listEvents = vi.fn(async (query: PipelineRunEventQuery = {}) =>
+        query.runId ? events : events.slice(0, 1)
+      );
+      const state = new PipelineRunStudioEventState({ listEvents });
+      await expect(state.logs("run")).rejects.toThrow(/outside the requested run or page limit/);
+      expect(listEvents).toHaveBeenCalledTimes(2);
+    }
+  });
+
   it("advances an empty log page over non-log events and never skips a deferred record", async () => {
     const [start] = recordedRun();
     const events = Array.from({ length: STUDIO_LOG_SCAN_LIMIT }, (_, id) => ({ ...start, id }));
@@ -151,11 +183,11 @@ describe("Studio log pages", () => {
     const events = recordedRun();
     const state = new PipelineRunStudioEventState(memoryStore(events));
     const first = await state.logs("run");
-    await state.detail("run", false);
+    await state.detail("run", "omit");
     for (let i = 0; i < STUDIO_OPEN_RUN_LIMIT; i++) {
       const runId = "other-" + i;
       events.push(log(i + 3, "other", runId));
-      await state.detail(runId, false);
+      await state.detail(runId, "omit");
     }
     expect(await state.logs("run", first?.cursor)).toMatchObject({ logs: [], reset: false });
     await state.clear({

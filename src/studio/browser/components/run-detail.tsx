@@ -1,4 +1,3 @@
-import { RunLogProvider } from "../run-logs.js";
 import { indexChildRunPages } from "../../shared/children.js";
 import { StepRow } from "./steps.js";
 import { duration } from "../format.js";
@@ -189,7 +188,7 @@ export function RunDetail({
     ["details", "Details"],
   ];
   const activeTab = tabs.some(([id]) => id === tab) ? tab : "steps";
-  const content = (
+  return (
     <article class="sheet detail">
       <div class="detail-body">
         <div class="detail-heading">
@@ -350,10 +349,5 @@ export function RunDetail({
         )}
       </div>
     </article>
-  );
-  return (
-    <RunLogProvider api={api} runId={run.runId}>
-      {content}
-    </RunLogProvider>
   );
 }

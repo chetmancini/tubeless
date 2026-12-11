@@ -19,7 +19,7 @@ import {
 } from "../shared/schema.js";
 import { StudioHistory } from "./history.js";
 import { readLogPage } from "./run-logs.js";
-import { StudioRunDetails } from "./run-details.js";
+import { StudioRunDetails, type DetailLogs } from "./run-details.js";
 
 export interface PipelineRunStudioHistoryMaintenance {
   clear(): void | Promise<void>;
@@ -115,9 +115,9 @@ export class PipelineRunStudioEventState {
     }));
   }
 
-  detail(runId: string, retainLogs = true): Promise<StudioRunDetail | undefined> {
+  detail(runId: string, logs: DetailLogs = "include"): Promise<StudioRunDetail | undefined> {
     return this.#readHistory(async (history) => {
-      const run = await this.#details.read(runId, retainLogs);
+      const run = await this.#details.read(runId, logs);
       return run ? history.detail(run) : undefined;
     });
   }

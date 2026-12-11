@@ -1,5 +1,6 @@
+import { orderPipelineEventPage } from "../../run-store/run-store-reader.js";
 import { projectPipelineLog } from "../../run-store/run-projection.js";
-import type { PipelineRunEventReader, StoredPipelineLog } from "../../run-store/run-store.js";
+import type { PipelineRunEventReader } from "../../run-store/run-store.js";
 import { STUDIO_LOG_PAGE_BYTES, STUDIO_LOG_SCAN_LIMIT } from "../shared/limits.js";
 import {
   studioLogCursorSchema,
@@ -35,51 +36,49 @@ export async function readLogPage(
   historyId: string,
   cursor?: StudioLogCursor
 ): Promise<StudioLogPage | undefined> {
-  const reset = cursor !== undefined && cursor.historyId !== historyId;
-  let afterId = reset ? undefined : cursor?.afterId;
-  const events = await store.listEvents({ runId, afterId, limit: STUDIO_LOG_SCAN_LIMIT });
-  if (
-    !events.length &&
-    (afterId === undefined || !(await store.listEvents({ runId, limit: 1 })).length)
-  )
-    return undefined;
+  async function read(limit: number, afterId?: number) {
+    const events = await store.listEvents({ runId, afterId, limit });
+    if (events.length > limit || events.some((event) => event.runId !== runId))
+      throw new Error("Log reader returned events outside the requested run or page limit.");
+    return orderPipelineEventPage(events, afterId);
+  }
 
-  const logs: StoredPipelineLog[] = [];
-  // Reserve the largest possible envelope before appending any encoded records.
-  let remaining =
-    STUDIO_LOG_PAGE_BYTES -
-    bytes({
-      cursor: { runId, historyId, afterId: Number.MAX_SAFE_INTEGER },
-      reset: false,
-      hasMore: false,
-      logs,
-    });
-  let hasMore = false;
+  const reset = cursor !== undefined && cursor.historyId !== historyId;
+  const start = reset ? undefined : cursor?.afterId;
+  const events = await read(STUDIO_LOG_SCAN_LIMIT, start);
+  const end = events.at(-1)?.id ?? start;
+  // An exhausted cursor is valid only while the run still exists.
+  if (end === undefined || (!events.length && !(await read(1)).length)) return undefined;
+
+  // The final event ID and hasMore=false reserve the largest envelope for this slice.
+  const page: StudioLogPage = {
+    cursor: { runId, historyId, afterId: end },
+    reset,
+    hasMore: false,
+    logs: [],
+  };
+  let remaining = STUDIO_LOG_PAGE_BYTES - bytes(page);
   for (const event of events) {
-    if (event.runId !== runId || (afterId !== undefined && event.id <= afterId))
-      throw new Error("Invalid run log event order.");
     if (event.name === "pipeline.log") {
       const log = projectPipelineLog(event);
-      const size = bytes(log) + (logs.length ? 1 : 0);
+      const size = bytes(log) + (page.logs.length ? 1 : 0);
       if (size > remaining) {
-        if (!logs.length)
+        if (!page.logs.length)
           throw new StudioRequestError(
             "log_too_large",
             "A log record exceeds the Studio page limit.",
             413,
             "Inspect the original trace for this record."
           );
-        hasMore = true;
-        break;
+        page.hasMore = true;
+        return page;
       }
-      logs.push(log);
+      page.logs.push(log);
       remaining -= size;
     }
-    afterId = event.id;
+    page.cursor.afterId = event.id;
   }
-  if (afterId === undefined) return undefined;
-  // Adapters may cap pages below our requested limit.
-  if (!hasMore && events.length)
-    hasMore = (await store.listEvents({ runId, afterId, limit: 1 })).length > 0;
-  return { cursor: { runId, historyId, afterId }, reset, hasMore, logs };
+  // Probe even short pages because adapters can impose their own smaller limits.
+  page.hasMore = events.length > 0 && (await read(1, end)).length > 0;
+  return page;
 }

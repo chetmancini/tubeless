@@ -5,6 +5,7 @@ import type {
   PipelineRunStudioLaunchRequest,
 } from "../shared/protocol.js";
 import {
+  matchesStudioLogQuery,
   matchesStudioTranscriptQuery,
   parseStudioPayload,
   studioSnapshotSchema,
@@ -226,20 +227,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       const response = await request(url + query, { cache: "no-store", signal });
       const payload = await readSuccess(response, "Log request failed.");
       const page = decodeResponse(studioLogPageSchema, payload, "logs");
-      const next = page.cursor;
-      if (
-        next.runId !== runId ||
-        page.reset !== (cursor !== undefined && cursor.historyId !== next.historyId)
-      )
-        throw invalidResponse("logs");
-      let last = page.reset ? undefined : cursor?.afterId;
-      if (last !== undefined && (next.afterId < last || (next.afterId === last && page.hasMore)))
-        throw invalidResponse("logs");
-      for (const log of page.logs) {
-        if (log.id > next.afterId || (last !== undefined && log.id <= last))
-          throw invalidResponse("logs");
-        last = log.id;
-      }
+      if (!matchesStudioLogQuery(page, runId, cursor)) throw invalidResponse("logs");
       return page;
     },
     async loadChildRuns(runId, page) {
