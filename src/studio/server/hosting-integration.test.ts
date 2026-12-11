@@ -116,6 +116,7 @@ describe("authenticated Studio listener", () => {
       "/admin/pipelines",
       "/admin/pipelines/",
       "/admin/pipelines/api/snapshot",
+      "/admin/pipelines/api/runs/run%2Fid/logs",
       "/admin/pipelines/api/health",
       "/unknown",
     ]) {
@@ -342,6 +343,13 @@ describe("authenticated Studio listener", () => {
       expect(JSON.parse((await raw(port, mount + "/api/capabilities", user)).text)).toEqual({
         canCancel: true,
         canClearHistory: false,
+      });
+      const logs = await raw(port, mount + "/api/runs/run%2Fid/logs", user);
+      expect(logs.status).toBe(200);
+      expect(JSON.parse(logs.text)).toMatchObject({
+        cursor: { runId: "run/id", afterId: 1 },
+        logs: [],
+        hasMore: false,
       });
       const json = [...user, ...origin, "Content-Type", "application/json"];
       expect(

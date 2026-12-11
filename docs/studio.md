@@ -80,9 +80,14 @@ Studio reads top-down: pick a pipeline, open a run, select a step.
   you need to enter them again.
 
 Errors name the failing steps and show validation issue paths, expandable cause
-chains, and failed fan-out items. Skipped steps say why they did not run. Logs can be
-searched and filtered by level and step. Diagnostics are limited to the selected run;
-open a nested run to see its own.
+chains, and failed fan-out items. Skipped steps say why they did not run.
+
+The **Logs** tab shows the recorded count. Open it or inspect a step to load that
+run's logs. Studio reads them in pages and fetches new entries as the run grows.
+The tab and inspector share the same entries. Search by message or filter by
+level, step, or **No step**. Filters apply to loaded entries and stay active as
+more arrive. If a page fails, **Retry** resumes from the last successful page.
+Inspecting a nested step loads its own run's logs.
 
 The URL records where you are (`?tab=history`, `?pipeline=<id>`, `&tab=graph|versions`,
 `?run=<run-id>`, `&step=<step-id>`), and the copy icon on a run copies a link to it.
@@ -166,6 +171,15 @@ pipeline. An explicit command wins; use `--export` when registering one file wit
 several matching exports. Studio never infers executables from recorded runs.
 
 ## Storage behavior
+
+Studio requests run details with `?logs=omit` to keep the log count, steps and
+artifacts without copying log messages. The default detail response still includes
+all logs. Each request to `GET /api/runs/<run-id>/logs` scans up to 512 events
+and returns up to 256 KiB of JSON. A page can contain no logs and still have
+`hasMore` set. The next request sends the returned `cursor` as URL-encoded JSON.
+The cursor tracks the last scanned event in that run. When history resets, Studio
+discards the old entries and starts again. If a single record cannot fit, Studio
+reports the error so you can inspect the original trace.
 
 SQLite stores an append-only stream of events; Studio builds runs, step states, logs,
 and graphs from them. Database triggers block normal updates and deletes.

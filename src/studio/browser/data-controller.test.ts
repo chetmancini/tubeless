@@ -39,6 +39,9 @@ function api(overrides: Partial<StudioApi>): StudioApi {
       throw new Error("unused");
     }),
     loadRunDetail: vi.fn(async () => null),
+    loadLogs: vi.fn(async () => {
+      throw new Error("unused");
+    }),
     loadTranscript: vi.fn(async () => {
       throw new Error("unused");
     }),
@@ -403,6 +406,33 @@ describe("StudioDataController", () => {
     instance.refresh();
     await settle();
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("retires unchanged run IDs and counts when the history generation changes", async () => {
+    let historyId = "first";
+    const replacement = deferred<StudioRunDetail>();
+    const loadRunDetail = vi
+      .fn<StudioApi["loadRunDetail"]>()
+      .mockResolvedValueOnce(studioRunDetail(run("same")))
+      .mockReturnValueOnce(replacement.promise);
+    const instance = controller(
+      api({
+        loadRunDetail,
+        loadSnapshot: async () => ({ ...snapshot([run("same")], "same"), historyId }),
+      }),
+      "same"
+    );
+    instance.refresh();
+    await settle();
+    expect(detail(instance)?.run.runId).toBe("same");
+    historyId = "second";
+    instance.refresh();
+    await settle();
+    expect(instance.getState().selection.status).toBe("loading");
+    expect(loadRunDetail).toHaveBeenCalledTimes(2);
+    replacement.resolve(studioRunDetail({ ...run("same"), startedAtMs: 123 }));
+    await settle();
+    expect(detail(instance)?.run.startedAtMs).toBe(123);
   });
 
   it("clears selection and retires pending snapshot and detail reads atomically", async () => {

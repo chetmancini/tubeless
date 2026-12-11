@@ -1,3 +1,4 @@
+import { useRunLogs } from "../run-logs.js";
 import { Fragment, type ComponentChildren } from "preact";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import { graphRunId, nodeStatus, type GraphRun, type GraphStep } from "./input.js";
@@ -144,7 +145,8 @@ export function StepInspector({
         ]
       : [];
   });
-  const logs = (run.logs ?? []).filter((log) => log.stepId === step.id);
+  const { logs: runLogs, notice } = useRunLogs(run);
+  const logs = runLogs.filter((log) => log.stepId === step.id);
   const retries = step.attempt?.retries.length ?? 0;
   return (
     <div class="graph-inspector">
@@ -156,10 +158,11 @@ export function StepInspector({
       {run.logs && (
         <section class="graph-io" aria-label="Step logs">
           <h4>Logs ({logs.length})</h4>
+          {notice}
           {logs.length ? (
             <LogLines logs={logs} showStep={false} />
           ) : (
-            <p class="graph-hint">No logs available for this step</p>
+            !notice && <p class="graph-hint">No logs available for this step</p>
           )}
         </section>
       )}

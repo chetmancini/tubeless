@@ -8,3 +8,7 @@ export const STUDIO_PIPELINE_RECENT_RUNS = 10;
 export const STUDIO_PIPELINE_LIMIT = 1_000;
 /** Direct child runs returned for one parent step. Matches the graph's drawn cap. */
 export const STUDIO_CHILD_PAGE_SIZE = 16;
+
+/** Maximum scanned events and encoded JSON bytes per Studio log page. */
+export const STUDIO_LOG_SCAN_LIMIT = 512;
+export const STUDIO_LOG_PAGE_BYTES = 256 * 1024;

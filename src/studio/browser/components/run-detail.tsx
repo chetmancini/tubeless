@@ -181,7 +181,7 @@ export function RunDetail({
     ...(detail.transcriptAvailable && api
       ? [["transcript", "Transcript"] as [RunTab, string]]
       : []),
-    ...(run.logs.length ? [["logs", `Logs · ${run.logs.length}`] as [RunTab, string]] : []),
+    ...(run.logCount ? [["logs", `Logs · ${run.logCount}`] as [RunTab, string]] : []),
     ...(detail.childCount
       ? [["nested", `Nested runs · ${detail.descendantCount}`] as [RunTab, string]]
       : []),
@@ -332,7 +332,7 @@ export function RunDetail({
             )}
           </div>
         )}
-        {activeTab === "logs" && <RunLogs key={run.runId} logs={run.logs} />}
+        {activeTab === "logs" && <RunLogs key={run.runId} run={run} />}
         {activeTab === "transcript" && api && (
           <TranscriptView key={run.runId} api={api} runId={run.runId} onOpenRun={onSelect} />
         )}

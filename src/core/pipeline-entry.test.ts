@@ -203,6 +203,7 @@ describe("module runtime boundaries", () => {
       "studio/server/state.js",
       "studio/server/history.js",
       "studio/server/run-details.js",
+      "studio/server/run-logs.js",
       "studio/shared/schema.js",
       "utilities/collections.js",
       "utilities/hex.js",

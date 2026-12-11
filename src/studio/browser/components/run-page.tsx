@@ -2,9 +2,11 @@ import type { ComponentChildren } from "preact";
 import { useId, useRef, useState } from "preact/hooks";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import { RunDetail, type RunDetailProps, type StepView } from "./run-detail.js";
+import { RunLogProvider } from "../run-logs.js";
 import { RunList } from "./runs.js";
 
 interface RunsViewProps extends RunDetailProps {
+  historyId?: string;
   roots: readonly StoredRunSummary[];
   /** Pipeline whose runs the list shows; absent for all top-level runs. */
   pipelineId?: string;
@@ -81,12 +83,19 @@ export function RunsView(props: RunsViewProps) {
         offset={props.offset}
         onPage={props.onPage}
       />
-      <RunDetail
-        key={selected?.runId ?? props.selection.status}
-        {...props}
-        stepView={stepView}
-        onStepView={setStepView}
-      />
+      <RunLogProvider
+        key={props.historyId}
+        historyId={props.historyId}
+        api={props.api}
+        runId={selected?.runId}
+      >
+        <RunDetail
+          key={selected?.runId ?? props.selection.status}
+          {...props}
+          stepView={stepView}
+          onStepView={setStepView}
+        />
+      </RunLogProvider>
     </div>
   );
 }

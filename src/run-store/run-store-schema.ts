@@ -53,6 +53,15 @@ const agentModelUsage = wireObject({
   ...modelCounters,
 });
 
+export const storedPipelineLogSchema = wireObject({
+  attemptId: wireOptional(text),
+  id: count,
+  level: wireEnum(["error", "log", "warn"]),
+  message: text,
+  stepId: wireOptional(text),
+  timestampMs: number,
+});
+
 export const storedPipelineRunSchema: WireSchema<StoredPipelineRun> = wireObject({
   version: wireLiteral(RUN_MODEL_VERSION),
   agent: wireOptional(
@@ -88,16 +97,7 @@ export const storedPipelineRunSchema: WireSchema<StoredPipelineRun> = wireObject
   eventCount: count,
   finishedAtMs: wireOptional(number),
   logCount: count,
-  logs: wireArray(
-    wireObject({
-      attemptId: wireOptional(text),
-      id: count,
-      level: wireEnum(["error", "log", "warn"]),
-      message: text,
-      stepId: wireOptional(text),
-      timestampMs: number,
-    })
-  ),
+  logs: wireArray(storedPipelineLogSchema),
   pipelineId: id,
   runId: id,
   startedAtMs: number,

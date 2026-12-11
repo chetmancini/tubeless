@@ -33,6 +33,17 @@ function attemptStatus(status: StoredPipelineStep["status"]): StoredPipelineAtte
   return status === "planned" ? "running" : status;
 }
 
+export function projectPipelineLog(
+  event: Extract<StoredPipelineEvent, { name: "pipeline.log" }>
+): StoredPipelineLog {
+  const { id, timestampMs, attemptId, stepId } = event;
+  const { level, message } = event.payload;
+  const log: StoredPipelineLog = { id, level, message, timestampMs };
+  if (attemptId) log.attemptId = attemptId;
+  if (stepId) log.stepId = stepId;
+  return log;
+}
+
 export class RunProjection {
   #completed:
     | {
@@ -109,15 +120,7 @@ export class RunProjection {
     if (event.name === "pipeline.log") {
       this.#logCount += 1;
       if (this.options.retainLogs === false) return;
-      const log: StoredPipelineLog = {
-        id: event.id,
-        level: event.payload.level,
-        message: event.payload.message,
-        timestampMs: event.timestampMs,
-      };
-      if (event.attemptId) log.attemptId = event.attemptId;
-      if (event.stepId) log.stepId = event.stepId;
-      this.#logs.push(log);
+      this.#logs.push(projectPipelineLog(event));
       return;
     }
     if (!event.stepId || !event.name.startsWith("step.")) return;

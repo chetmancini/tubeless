@@ -3,10 +3,12 @@ import type { PipelineRunEventReader, StoredPipelineRun } from "../../run-store/
 import { readPipelineEventPages } from "../../run-store/run-store-reader.js";
 
 /**
- * Detail projections retain log and artifact bodies. This keeps the selected run
+ * Full and log-free projections share one retention budget. This keeps the selected run
  * and the expanded children touched most recently; an older open is rebuilt on demand.
  */
 export const STUDIO_OPEN_RUN_LIMIT = 32;
+
+export type DetailLogs = "include" | "omit";
 
 interface RetainedRun {
   lastEventId: number;
@@ -23,9 +25,10 @@ export class StudioRunDetails {
     this.#runs.clear();
   }
 
-  async read(runId: string): Promise<StoredPipelineRun | undefined> {
+  async read(runId: string, logs: DetailLogs = "include"): Promise<StoredPipelineRun | undefined> {
     // A new run stays local until every page folds, so a failed read rebuilds it.
-    let retained = this.#runs.get(runId);
+    const key = `${logs}:${runId}`;
+    let retained = this.#runs.get(key);
     for await (const page of readPipelineEventPages(this.store, {
       afterId: retained?.lastEventId,
       limit: 100_000,
@@ -33,22 +36,21 @@ export class StudioRunDetails {
     })) {
       for (const event of page) {
         if (retained) retained.projection.append(event);
-        else retained = { lastEventId: event.id, projection: new RunProjection(event) };
+        else
+          retained = {
+            lastEventId: event.id,
+            projection: new RunProjection(event, { retainLogs: logs === "include" }),
+          };
         retained.lastEventId = event.id;
       }
     }
     if (!retained) return undefined;
-    this.#retainRun(runId, retained);
-    return retained.projection.snapshot();
-  }
-
-  #retainRun(runId: string, retained: RetainedRun): void {
-    this.#runs.delete(runId);
-    this.#runs.set(runId, retained);
-    while (this.#runs.size > STUDIO_OPEN_RUN_LIMIT) {
-      const oldest = this.#runs.keys().next().value;
-      if (oldest === undefined) return;
+    this.#runs.delete(key);
+    this.#runs.set(key, retained);
+    if (this.#runs.size > STUDIO_OPEN_RUN_LIMIT) {
+      const [oldest] = this.#runs.keys();
       this.#runs.delete(oldest);
     }
+    return retained.projection.snapshot();
   }
 }

@@ -546,6 +546,7 @@ function StudioApp({ api }: { api: StudioApi }) {
           )}
           {snapshot && page === "run" && (
             <RunsView
+              historyId={snapshot.historyId}
               commands={commands}
               api={api}
               pipelineId={route.pipelineId}

@@ -1,4 +1,4 @@
-import type { PipelineRunEventReader } from "../../run-store/run-store.js";
+import type { PipelineRunEventReader, StoredPipelineRun } from "../../run-store/run-store.js";
 import type { LaunchActor, StudioLaunchMetadata } from "../shared/launch-metadata.js";
 import { jsonResponse } from "../../utilities/http-response.js";
 import { sha256Hex } from "../../utilities/sha256.js";
@@ -20,6 +20,7 @@ import {
   parseStudioPlanInput,
   studioParameterSchema,
 } from "../shared/schema.js";
+import { logCursor } from "./run-logs.js";
 import {
   PipelineRunStudioEventState,
   PipelineRunStudioHistoryBusyError,
@@ -52,6 +53,12 @@ export function createStudioApiHandler(
   const history = options.transcripts ? undefined : options.history;
   const transcripts = options.transcripts ?? options.store.transcripts;
   const transcriptLive = Boolean(transcripts && !options.transcripts);
+  async function hasTranscript(run: StoredPipelineRun) {
+    if (!transcripts) return undefined;
+    if (transcriptLive && run.agent !== undefined) return true;
+    return (await transcripts.list({ runId: run.runId, limit: 1 })).records.length > 0;
+  }
+
   const launcher = options.launcher;
   const commands = [...(launcher?.commands ?? [])];
   const commandById = new Map<string, PipelineRunStudioCommand>();
@@ -141,60 +148,50 @@ export function createStudioApiHandler(
         });
       }
       const runResource = parseStudioResourcePath(url.pathname, STUDIO_API_PATH.runs);
-      if (request.method === "GET" && runResource?.action === STUDIO_API_ACTION.children) {
+      if (request.method === "GET" && runResource) {
         const runId = decodePathSegment(runResource.encodedId);
-        const page = await eventState.childRuns(runId, childPage(url));
-        return page
-          ? jsonResponse(page)
-          : errorResponse(
-              404,
-              "run_not_found",
-              "Run not found.",
-              `Refresh ${STUDIO_API_PATH.snapshot} and choose an available runId.`
+        switch (runResource.action) {
+          case STUDIO_API_ACTION.logs: {
+            const page = await eventState.logs(runId, logCursor(url, runId));
+            return page ? jsonResponse(page) : runNotFound();
+          }
+          case STUDIO_API_ACTION.children: {
+            const page = await eventState.childRuns(runId, childPage(url));
+            return page ? jsonResponse(page) : runNotFound();
+          }
+          case STUDIO_API_ACTION.transcript: {
+            const afterSequence = queryInteger(
+              url,
+              "afterSequence",
+              "invalid_cursor",
+              "Invalid transcript cursor."
             );
-      }
-      if (request.method === "GET" && runResource && runResource.action === undefined) {
-        const runId = decodePathSegment(runResource.encodedId);
-        const detail = await eventState.detail(runId);
-        return detail
-          ? jsonResponse({
+            const result =
+              transcripts && (await eventState.transcript(runId, afterSequence, transcripts));
+            return result
+              ? jsonResponse({ ...result, sourceId: instanceId, live: transcriptLive })
+              : errorResponse(
+                  404,
+                  "transcript_not_found",
+                  "Transcript not available for this run.",
+                  "Choose a recorded agent run with a transcript source."
+                );
+          }
+          case undefined: {
+            const logs = url.searchParams.get("logs") === "omit" ? "omit" : "include";
+            const detail = await eventState.detail(runId, logs);
+            if (!detail) return runNotFound();
+            const [launch, transcriptAvailable] = await Promise.all([
+              options.launchMetadata?.forRun(runId),
+              hasTranscript(detail.run),
+            ]);
+            return jsonResponse({
               ...detail,
-              ...(options.launchMetadata
-                ? { launch: (await options.launchMetadata.forRun(runId)) ?? null }
-                : {}),
-              ...(transcripts
-                ? {
-                    transcriptAvailable:
-                      (transcriptLive && detail.run.agent !== undefined) ||
-                      (await transcripts.list({ runId, limit: 1 })).records.length > 0,
-                  }
-                : {}),
-            })
-          : errorResponse(
-              404,
-              "run_not_found",
-              "Run not found.",
-              `Refresh ${STUDIO_API_PATH.snapshot} and choose an available runId.`
-            );
-      }
-      if (request.method === "GET" && runResource?.action === STUDIO_API_ACTION.transcript) {
-        const runId = decodePathSegment(runResource.encodedId);
-        const afterSequence = queryInteger(
-          url,
-          "afterSequence",
-          "invalid_cursor",
-          "Invalid transcript cursor."
-        );
-        const result =
-          transcripts && (await eventState.transcript(runId, afterSequence, transcripts));
-        return result
-          ? jsonResponse({ ...result, sourceId: instanceId, live: transcriptLive })
-          : errorResponse(
-              404,
-              "transcript_not_found",
-              "Transcript not available for this run.",
-              "Choose a recorded agent run with a transcript source."
-            );
+              ...(options.launchMetadata ? { launch: launch ?? null } : {}),
+              transcriptAvailable,
+            });
+          }
+        }
       }
       if (request.method === "POST" && runResource?.action === STUDIO_API_ACTION.cancel) {
         if (!launcher?.cancel) {
@@ -363,6 +360,15 @@ export function createStudioApiHandler(
       return unexpectedStudioErrorResponse(error);
     }
   };
+}
+
+function runNotFound(): Response {
+  return errorResponse(
+    404,
+    "run_not_found",
+    "Run not found.",
+    `Refresh ${STUDIO_API_PATH.snapshot} and choose an available runId.`
+  );
 }
 
 function historyOffset(url: URL): number {

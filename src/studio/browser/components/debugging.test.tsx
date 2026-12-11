@@ -111,7 +111,7 @@ describe("Studio run debugging", () => {
     expect(filterRunLogs(logs, " TIMEOUT ", "error", "step:all").map((log) => log.id)).toEqual([1]);
     expect(filterRunLogs(logs, "timeout", "all", "unattributed").map((log) => log.id)).toEqual([3]);
     expect(filterRunLogs(logs, "missing", "all", "all")).toEqual([]);
-    const markup = renderToString(<RunLogs logs={logs} />);
+    const markup = renderToString(<RunLogs run={{ runId: "run", logs, logCount: logs.length }} />);
     expect(markup).toContain("Search log messages");
     expect(markup).toContain("All levels");
     expect(markup).toContain("No step");

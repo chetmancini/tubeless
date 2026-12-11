@@ -1,5 +1,6 @@
 import {
   STUDIO_ACTIVITY_LIVE_LIMIT,
+  STUDIO_LOG_SCAN_LIMIT,
   STUDIO_HISTORY_PAGE_SIZE,
   STUDIO_PIPELINE_LIMIT,
   STUDIO_PIPELINE_RECENT_RUNS,
@@ -16,6 +17,7 @@ import {
   storedDefinitionSummarySchema,
   storedPipelineDefinitionSchema,
   storedPipelineRunSchema,
+  storedPipelineLogSchema,
   storedRunSummarySchema,
 } from "../../run-store/run-store-schema.js";
 import { pipelineMetadataSchema } from "../../tracing/graph-metadata.js";
@@ -181,6 +183,7 @@ export const studioPipelineSummarySchema = wireObject({
   recent: wireArray(pipelineRunOutcome, { maxItems: STUDIO_PIPELINE_RECENT_RUNS }),
 });
 export const studioSnapshotSchema = wireObject({
+  historyId: wireOptional(id),
   activeRunCount: count,
   activeRootRuns: wireArray(storedRunSummarySchema, { maxItems: STUDIO_ACTIVITY_LIVE_LIMIT }),
   hasMoreActiveRootRuns: wireBoolean(),
@@ -220,6 +223,20 @@ export const studioChildRunsSchema = wireObject({
   page: count,
   childCount: count,
 });
+export const studioLogCursorSchema = wireObject({
+  runId: id,
+  historyId: id,
+  afterId: count,
+});
+export const studioLogPageSchema = wireObject({
+  cursor: studioLogCursorSchema,
+  logs: wireArray(storedPipelineLogSchema, { maxItems: STUDIO_LOG_SCAN_LIMIT }),
+  hasMore: wireBoolean(),
+  reset: wireBoolean(),
+});
+export type StudioLogCursor = InferWireSchema<typeof studioLogCursorSchema>;
+export type StudioLogPage = InferWireSchema<typeof studioLogPageSchema>;
+
 export const studioTranscriptPageSchema = wireObject({
   sourceId: id,
   transcript: agentTranscriptPageSchema,
@@ -281,6 +298,27 @@ export type StudioTranscriptPage = InferWireSchema<typeof studioTranscriptPageSc
 export type StudioDefinitionRuns = InferWireSchema<typeof studioDefinitionRunsSchema>;
 export type StudioCapabilities = InferWireSchema<typeof studioCapabilitiesSchema>;
 export type StudioClearResult = Pick<InferWireSchema<typeof studioClearResultSchema>, "eventCount">;
+
+/** Only a new history can restart the sequence. An empty final poll may repeat its cursor. */
+export function matchesStudioLogQuery(
+  page: StudioLogPage,
+  runId: string,
+  cursor?: StudioLogCursor
+): boolean {
+  const next = page.cursor;
+  if (next.runId !== runId || (cursor && cursor.runId !== runId)) return false;
+  const reset = cursor !== undefined && cursor.historyId !== next.historyId;
+  if (page.reset !== reset) return false;
+
+  let last = reset ? undefined : cursor?.afterId;
+  if (last !== undefined && (next.afterId < last || (page.hasMore && next.afterId === last)))
+    return false;
+  for (const log of page.logs) {
+    if (log.id > next.afterId || (last !== undefined && log.id <= last)) return false;
+    last = log.id;
+  }
+  return true;
+}
 
 export function matchesStudioTranscriptQuery(
   page: AgentTranscriptPage,

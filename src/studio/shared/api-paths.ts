@@ -12,6 +12,7 @@ export const STUDIO_API_PATH = {
 export const STUDIO_API_ACTION = {
   cancel: "cancel",
   children: "children",
+  logs: "logs",
   launch: "runs",
   plan: "plan",
   transcript: "transcript",
