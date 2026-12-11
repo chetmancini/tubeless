@@ -7,7 +7,6 @@ export class RunLogLoader {
   #cursor?: StudioLogCursor;
   #request?: AbortController;
   #wanted = 0;
-  readonly #listeners = new Set<() => void>();
   #logs: StoredPipelineLog[] = [];
   error?: string;
 
@@ -21,24 +20,18 @@ export class RunLogLoader {
     return this.#logs;
   }
 
-  subscribe(listener: () => void) {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-      if (!this.#listeners.size) {
-        this.#request?.abort();
-        this.#request = undefined;
-      }
-    };
+  cancel() {
+    this.#request?.abort();
+    this.#request = undefined;
   }
 
-  async update(count: number) {
+  async update(count: number, refresh?: () => void) {
     this.#wanted = Math.max(this.#wanted, count);
     if (this.#request || this.#wanted <= this.#logs.length) return;
     const request = new AbortController();
     this.#request = request;
     this.error = undefined;
-    this.#notify();
+    refresh?.();
     try {
       // hasMore includes non-log events. Stop once the displayed detail is satisfied,
       // even if the producer keeps appending events faster than we can scan them.
@@ -60,15 +53,8 @@ export class RunLogLoader {
     } catch (error) {
       if (request.signal.aborted) return;
       this.error = error instanceof Error ? error.message : "Could not load run logs.";
-    } finally {
-      if (this.#request === request) {
-        this.#request = undefined;
-        this.#notify();
-      }
     }
-  }
-
-  #notify() {
-    for (const listener of this.#listeners) listener();
+    this.#request = undefined;
+    refresh?.();
   }
 }

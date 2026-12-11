@@ -208,12 +208,8 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       return decodeResponse(studioDefinitionRunsSchema, payload, "definition runs");
     },
     async loadRunDetail(runId) {
-      const response = await request(
-        studioResourcePath(STUDIO_API_PATH.runs, runId) + "?logs=omit",
-        {
-          cache: "no-store",
-        }
-      );
+      const url = studioResourcePath(STUDIO_API_PATH.runs, runId);
+      const response = await request(url + "?logs=omit", { cache: "no-store" });
       return readOptionalResult(
         response,
         studioRunDetailSchema,

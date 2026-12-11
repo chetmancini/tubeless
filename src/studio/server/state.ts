@@ -125,8 +125,7 @@ export class PipelineRunStudioEventState {
   logs(runId: string, cursor?: StudioLogCursor) {
     return this.#serialize(async () => {
       await this.#checkForClear();
-      if (this.#oldestEventId === undefined)
-        this.#oldestEventId = (await this.store.listEvents({ limit: 1 }))[0]?.id;
+      this.#oldestEventId ??= (await this.store.listEvents({ limit: 1 }))[0]?.id;
       return readLogPage(this.store, runId, this.#historyId, cursor);
     });
   }

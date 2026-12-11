@@ -8,9 +8,9 @@ import { RunLogProvider, useRunLogs } from "./run-logs.js";
 import { filterRunLogs } from "./components/debugging.js";
 import { createStudioApi, type StudioApi } from "./transport.js";
 
-function page(afterId: number, runId = "run"): StudioLogPage {
+function page(afterId: number, runId = "run", historyId = "original"): StudioLogPage {
   return {
-    cursor: { runId, historyId: "original", afterId },
+    cursor: { runId, historyId, afterId },
     logs: [
       { id: afterId, message: runId + afterId, timestampMs: 10, level: "warn", stepId: "write" },
     ],
@@ -69,11 +69,7 @@ describe("incremental run logs", () => {
       .mockResolvedValueOnce({ ...page(0), hasMore: true })
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(page(1))
-      .mockResolvedValueOnce({
-        ...page(0, "run"),
-        cursor: { ...page(0).cursor, historyId: "new" },
-        reset: true,
-      });
+      .mockResolvedValueOnce({ ...page(0, "run", "new"), reset: true });
     const loader = new RunLogLoader({ loadLogs }, "run", "original");
     await loader.update(2);
     expect(loader.error).toBe("offline");
@@ -132,8 +128,7 @@ describe("incremental run logs", () => {
       expect(result.logs).toEqual(page(1, "other").logs);
       expect(result.notice).toBeNull();
 
-      const replacement = page(0, "other");
-      replacement.cursor.historyId = "new";
+      const replacement = page(0, "other", "new");
       loadLogs.mockResolvedValueOnce(replacement);
       await show("other", "logs", "other", "new");
       await act(settle);
@@ -150,7 +145,7 @@ describe("incremental run logs", () => {
     { ...page(1), logs: [], hasMore: true },
     { ...page(2), logs: [...page(2).logs, ...page(2).logs] },
     { ...page(2), logs: page(3).logs },
-    { ...page(2), cursor: { ...page(2).cursor, historyId: "new" } },
+    page(2, "run", "new"),
     { ...page(2), reset: true },
   ])("rejects mismatched, duplicated or non-advancing pages %#", async (invalid) => {
     const api = createStudioApi(async () => Response.json(invalid));

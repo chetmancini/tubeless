@@ -35,16 +35,16 @@ export function useRunLogs(run: Partial<Pick<StoredPipelineRun, "runId" | "logCo
   const lookup = useContext(LogContext);
   const count = run.logCount ?? 0;
   const loader = run.runId && count && !run.logs?.length ? lookup?.(run.runId) : undefined;
-  const [, refresh] = useReducer((version: number) => version + 1, 0);
-  useLayoutEffect(() => loader?.subscribe(() => refresh(undefined)), [loader]);
-  useEffect(() => {
-    void loader?.update(count);
-  }, [loader, count]);
+  const [, refresh] = useReducer<number, void>((version) => version + 1, 0);
+  // Only one view is mounted at a time. Keep its pages when the view closes.
+  useLayoutEffect(() => () => loader?.cancel(), [loader]);
+  const load = () => void loader?.update(count, refresh);
+  useEffect(load, [loader, count]);
   const logs = loader?.logs ?? run.logs ?? [];
   const notice = loader?.error ? (
     <div role="alert">
       {loader.error}{" "}
-      <button type="button" class="secondary-button" onClick={() => void loader.update(count)}>
+      <button type="button" class="secondary-button" onClick={load}>
         Retry
       </button>
     </div>

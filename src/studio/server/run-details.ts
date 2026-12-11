@@ -45,17 +45,12 @@ export class StudioRunDetails {
       }
     }
     if (!retained) return undefined;
-    this.#retainRun(key, retained);
-    return retained.projection.snapshot();
-  }
-
-  #retainRun(key: string, retained: RetainedRun): void {
     this.#runs.delete(key);
     this.#runs.set(key, retained);
-    while (this.#runs.size > STUDIO_OPEN_RUN_LIMIT) {
-      const oldest = this.#runs.keys().next().value;
-      if (oldest === undefined) return;
+    if (this.#runs.size > STUDIO_OPEN_RUN_LIMIT) {
+      const [oldest] = this.#runs.keys();
       this.#runs.delete(oldest);
     }
+    return retained.projection.snapshot();
   }
 }

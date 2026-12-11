@@ -36,14 +36,11 @@ function attemptStatus(status: StoredPipelineStep["status"]): StoredPipelineAtte
 export function projectPipelineLog(
   event: Extract<StoredPipelineEvent, { name: "pipeline.log" }>
 ): StoredPipelineLog {
-  const log: StoredPipelineLog = {
-    id: event.id,
-    level: event.payload.level,
-    message: event.payload.message,
-    timestampMs: event.timestampMs,
-  };
-  if (event.attemptId) log.attemptId = event.attemptId;
-  if (event.stepId) log.stepId = event.stepId;
+  const { id, timestampMs, attemptId, stepId } = event;
+  const { level, message } = event.payload;
+  const log: StoredPipelineLog = { id, level, message, timestampMs };
+  if (attemptId) log.attemptId = attemptId;
+  if (stepId) log.stepId = stepId;
   return log;
 }
 
