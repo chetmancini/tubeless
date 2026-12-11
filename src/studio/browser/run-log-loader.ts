@@ -49,6 +49,7 @@ export class RunLogLoader {
         this.#cursor = page.cursor;
         if (!page.hasMore && this.#logs.length < target)
           throw new Error("Log history ended before the recorded count. Refresh the run.");
+        if (page.logs.length && this.#logs.length < this.#wanted) refresh?.();
       }
     } catch (error) {
       if (request.signal.aborted) return;

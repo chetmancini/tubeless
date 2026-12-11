@@ -20,6 +20,25 @@ function page(afterId: number, runId = "run", historyId = "original"): StudioLog
 }
 
 describe("incremental run logs", () => {
+  it("makes the first page filterable while the next page is pending", async () => {
+    const next = deferred<StudioLogPage>();
+    const loadLogs = vi
+      .fn<StudioApi["loadLogs"]>()
+      .mockResolvedValueOnce({ ...page(0), hasMore: true })
+      .mockReturnValueOnce(next.promise);
+    const loader = new RunLogLoader({ loadLogs }, "run", "original");
+    let visible: number[] = [];
+    const reading = loader.update(2, () => {
+      visible = filterRunLogs(loader.logs, "run", "warn", "step:write").map((log) => log.id);
+    });
+    await settle();
+    expect(loadLogs).toHaveBeenCalledTimes(2);
+    expect(visible).toEqual([0]);
+    next.resolve(page(1));
+    await reading;
+    expect(visible).toEqual([0, 1]);
+  });
+
   it("drains empty pages, coalesces revisions and skips reads on status-only refreshes", async () => {
     const first = deferred<StudioLogPage>();
     const last = page(3);
