@@ -1,3 +1,4 @@
+import { logCursor } from "./run-logs.js";
 import type { PipelineRunEventReader } from "../../run-store/run-store.js";
 import type { LaunchActor, StudioLaunchMetadata } from "../shared/launch-metadata.js";
 import { jsonResponse } from "../../utilities/http-response.js";
@@ -141,6 +142,18 @@ export function createStudioApiHandler(
         });
       }
       const runResource = parseStudioResourcePath(url.pathname, STUDIO_API_PATH.runs);
+      if (request.method === "GET" && runResource?.action === STUDIO_API_ACTION.logs) {
+        const runId = decodePathSegment(runResource.encodedId);
+        const page = await eventState.logs(runId, logCursor(url, runId));
+        return page
+          ? jsonResponse(page)
+          : errorResponse(
+              404,
+              "run_not_found",
+              "Run not found.",
+              "Refresh the history and choose an available run."
+            );
+      }
       if (request.method === "GET" && runResource?.action === STUDIO_API_ACTION.children) {
         const runId = decodePathSegment(runResource.encodedId);
         const page = await eventState.childRuns(runId, childPage(url));
@@ -155,7 +168,7 @@ export function createStudioApiHandler(
       }
       if (request.method === "GET" && runResource && runResource.action === undefined) {
         const runId = decodePathSegment(runResource.encodedId);
-        const detail = await eventState.detail(runId);
+        const detail = await eventState.detail(runId, url.searchParams.get("logs") !== "omit");
         return detail
           ? jsonResponse({
               ...detail,

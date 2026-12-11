@@ -13,10 +13,12 @@ import {
   type StudioSnapshot,
   type StudioRunDetail,
   type StudioChildRuns,
+  type StudioLogCursor,
   type StudioDefinitionRuns,
   type StudioTranscriptPage,
 } from "../shared/schema.js";
 import { StudioHistory } from "./history.js";
+import { readLogPage } from "./run-logs.js";
 import { StudioRunDetails } from "./run-details.js";
 
 export interface PipelineRunStudioHistoryMaintenance {
@@ -38,6 +40,7 @@ export class PipelineRunStudioEventState {
   readonly #projector = createPipelineRunProjector({ retainLogs: false, retainArtifacts: false });
   readonly #details: StudioRunDetails;
   #revision = 0;
+  #historyId = crypto.randomUUID();
   #history: StudioHistory | undefined;
 
   constructor(private readonly store: Pick<PipelineRunEventReader, "listEvents">) {
@@ -59,6 +62,7 @@ export class PipelineRunStudioEventState {
     this.#projector.clear();
     this.#details.clear();
     this.#history = undefined;
+    this.#historyId = crypto.randomUUID();
     this.#revision += 1;
   }
 
@@ -105,15 +109,25 @@ export class PipelineRunStudioEventState {
     selectedRunId?: string | null,
     pipelineId = ""
   ): Promise<StudioSnapshot> {
-    return this.#readHistory((history) =>
-      history.workspace(this.#revision, query, offset, selectedRunId, pipelineId)
-    );
+    return this.#readHistory((history) => ({
+      ...history.workspace(this.#revision, query, offset, selectedRunId, pipelineId),
+      historyId: this.#historyId,
+    }));
   }
 
-  detail(runId: string): Promise<StudioRunDetail | undefined> {
+  detail(runId: string, retainLogs = true): Promise<StudioRunDetail | undefined> {
     return this.#readHistory(async (history) => {
-      const run = await this.#details.read(runId);
+      const run = await this.#details.read(runId, retainLogs);
       return run ? history.detail(run) : undefined;
+    });
+  }
+
+  logs(runId: string, cursor?: StudioLogCursor) {
+    return this.#serialize(async () => {
+      await this.#checkForClear();
+      if (this.#oldestEventId === undefined)
+        this.#oldestEventId = (await this.store.listEvents({ limit: 1 }))[0]?.id;
+      return readLogPage(this.store, runId, this.#historyId, cursor);
     });
   }
 

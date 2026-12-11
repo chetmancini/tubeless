@@ -3,7 +3,7 @@ import type { PipelineRunEventReader, StoredPipelineRun } from "../../run-store/
 import { readPipelineEventPages } from "../../run-store/run-store-reader.js";
 
 /**
- * Detail projections retain log and artifact bodies. This keeps the selected run
+ * Full and log-free projections share one retention budget. This keeps the selected run
  * and the expanded children touched most recently; an older open is rebuilt on demand.
  */
 export const STUDIO_OPEN_RUN_LIMIT = 32;
@@ -23,9 +23,10 @@ export class StudioRunDetails {
     this.#runs.clear();
   }
 
-  async read(runId: string): Promise<StoredPipelineRun | undefined> {
+  async read(runId: string, retainLogs = true): Promise<StoredPipelineRun | undefined> {
     // A new run stays local until every page folds, so a failed read rebuilds it.
-    let retained = this.#runs.get(runId);
+    const key = (retainLogs ? "full:" : "detail:") + runId;
+    let retained = this.#runs.get(key);
     for await (const page of readPipelineEventPages(this.store, {
       afterId: retained?.lastEventId,
       limit: 100_000,
@@ -33,12 +34,16 @@ export class StudioRunDetails {
     })) {
       for (const event of page) {
         if (retained) retained.projection.append(event);
-        else retained = { lastEventId: event.id, projection: new RunProjection(event) };
+        else
+          retained = {
+            lastEventId: event.id,
+            projection: new RunProjection(event, { retainLogs }),
+          };
         retained.lastEventId = event.id;
       }
     }
     if (!retained) return undefined;
-    this.#retainRun(runId, retained);
+    this.#retainRun(key, retained);
     return retained.projection.snapshot();
   }
 

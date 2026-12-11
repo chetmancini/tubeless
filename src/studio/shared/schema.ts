@@ -1,5 +1,6 @@
 import {
   STUDIO_ACTIVITY_LIVE_LIMIT,
+  STUDIO_LOG_SCAN_LIMIT,
   STUDIO_HISTORY_PAGE_SIZE,
   STUDIO_PIPELINE_LIMIT,
   STUDIO_PIPELINE_RECENT_RUNS,
@@ -16,6 +17,7 @@ import {
   storedDefinitionSummarySchema,
   storedPipelineDefinitionSchema,
   storedPipelineRunSchema,
+  storedPipelineLogSchema,
   storedRunSummarySchema,
 } from "../../run-store/run-store-schema.js";
 import { pipelineMetadataSchema } from "../../tracing/graph-metadata.js";
@@ -181,6 +183,7 @@ export const studioPipelineSummarySchema = wireObject({
   recent: wireArray(pipelineRunOutcome, { maxItems: STUDIO_PIPELINE_RECENT_RUNS }),
 });
 export const studioSnapshotSchema = wireObject({
+  historyId: wireOptional(id),
   activeRunCount: count,
   activeRootRuns: wireArray(storedRunSummarySchema, { maxItems: STUDIO_ACTIVITY_LIVE_LIMIT }),
   hasMoreActiveRootRuns: wireBoolean(),
@@ -220,6 +223,20 @@ export const studioChildRunsSchema = wireObject({
   page: count,
   childCount: count,
 });
+export const studioLogCursorSchema = wireObject({
+  runId: id,
+  historyId: id,
+  afterId: count,
+});
+export const studioLogPageSchema = wireObject({
+  cursor: studioLogCursorSchema,
+  logs: wireArray(storedPipelineLogSchema, { maxItems: STUDIO_LOG_SCAN_LIMIT }),
+  hasMore: wireBoolean(),
+  reset: wireBoolean(),
+});
+export type StudioLogCursor = InferWireSchema<typeof studioLogCursorSchema>;
+export type StudioLogPage = InferWireSchema<typeof studioLogPageSchema>;
+
 export const studioTranscriptPageSchema = wireObject({
   sourceId: id,
   transcript: agentTranscriptPageSchema,
