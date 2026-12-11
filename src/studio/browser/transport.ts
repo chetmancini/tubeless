@@ -10,6 +10,9 @@ import {
   studioSnapshotSchema,
   studioCommandsSchema,
   studioPlanResponseSchema,
+  studioLogPageSchema,
+  type StudioLogCursor,
+  type StudioLogPage,
   studioRunDetailSchema,
   studioChildRunsSchema,
   studioTranscriptPageSchema,
@@ -68,6 +71,7 @@ export interface StudioApi {
   loadCapabilities(): Promise<StudioCapabilities>;
   loadCommands(): Promise<PipelineRunStudioCommand[]>;
   loadRunDetail(runId: string): Promise<StudioRunDetail | null>;
+  loadLogs(runId: string, cursor?: StudioLogCursor, signal?: AbortSignal): Promise<StudioLogPage>;
   loadTranscript(
     runId: string,
     afterSequence?: number,
@@ -203,15 +207,40 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       return decodeResponse(studioDefinitionRunsSchema, payload, "definition runs");
     },
     async loadRunDetail(runId) {
-      const response = await request(studioResourcePath(STUDIO_API_PATH.runs, runId), {
-        cache: "no-store",
-      });
+      const response = await request(
+        studioResourcePath(STUDIO_API_PATH.runs, runId) + "?logs=omit",
+        {
+          cache: "no-store",
+        }
+      );
       return readOptionalResult(
         response,
         studioRunDetailSchema,
         "run detail",
         "Run detail request failed."
       );
+    },
+    async loadLogs(runId, cursor, signal) {
+      const url = studioResourcePath(STUDIO_API_PATH.runs, runId, STUDIO_API_ACTION.logs);
+      const query = cursor ? "?" + new URLSearchParams({ cursor: JSON.stringify(cursor) }) : "";
+      const response = await request(url + query, { cache: "no-store", signal });
+      const payload = await readSuccess(response, "Log request failed.");
+      const page = decodeResponse(studioLogPageSchema, payload, "logs");
+      const next = page.cursor;
+      if (
+        next.runId !== runId ||
+        page.reset !== (cursor !== undefined && cursor.historyId !== next.historyId)
+      )
+        throw invalidResponse("logs");
+      let last = page.reset ? undefined : cursor?.afterId;
+      if (last !== undefined && (next.afterId < last || (next.afterId === last && page.hasMore)))
+        throw invalidResponse("logs");
+      for (const log of page.logs) {
+        if (log.id > next.afterId || (last !== undefined && log.id <= last))
+          throw invalidResponse("logs");
+        last = log.id;
+      }
+      return page;
     },
     async loadChildRuns(runId, page) {
       const response = await request(

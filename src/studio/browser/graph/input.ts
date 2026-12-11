@@ -21,7 +21,7 @@ export type GraphStep = Omit<StoredPipelineStep, "status"> &
 
 /** Only run data consumed by graph scenes and inspectors. */
 export type GraphRun = Pick<StoredPipelineRun, "pipelineId" | "agentTurn"> &
-  Partial<Pick<StoredPipelineRun, "runId" | "startedAtMs" | "logs" | "error">> & {
+  Partial<Pick<StoredPipelineRun, "runId" | "startedAtMs" | "logCount" | "logs" | "error">> & {
     readonly steps: readonly GraphStep[];
   };
 

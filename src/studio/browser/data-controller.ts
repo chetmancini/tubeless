@@ -244,6 +244,10 @@ export class StudioDataController {
     const runId = this.#selectedRunId();
     if (runId) {
       const summary = snapshot.selectedRun ?? snapshot.runs.find((run) => run.runId === runId);
+      if (this.#state.snapshot?.historyId !== snapshot.historyId) {
+        this.#retireDetail();
+        selection = { status: "loading", runId };
+      }
       if (summary?.runId === runId) {
         if (selection.status === "ready") {
           if (selection.summary !== summary) selection = { ...selection, summary };

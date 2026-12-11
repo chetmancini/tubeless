@@ -1,3 +1,4 @@
+import { useRunLogs } from "../run-logs.js";
 import { useState } from "preact/hooks";
 import type { PipelineErrorCause } from "../../../core/pipeline.js";
 import type { StoredPipelineLog, StoredPipelineRun } from "../../../run-store/run-store.js";
@@ -173,7 +174,8 @@ export function LogLines({
   );
 }
 
-export function RunLogs({ logs }: { logs: readonly StoredPipelineLog[] }) {
+export function RunLogs({ run }: { run: Pick<StoredPipelineRun, "runId" | "logs" | "logCount"> }) {
+  const { logs, notice } = useRunLogs(run);
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState<LogLevel>("all");
   const [stepFilter, setStepFilter] = useState<LogStepFilter>("all");
@@ -227,10 +229,11 @@ export function RunLogs({ logs }: { logs: readonly StoredPipelineLog[] }) {
           </select>
         </label>
       </div>
+      {notice}
       {visibleLogs.length ? (
         <LogLines logs={visibleLogs} />
       ) : (
-        <div class="log-empty">No logs match these filters.</div>
+        !notice && <div class="log-empty">No logs match these filters.</div>
       )}
     </section>
   );
