@@ -18,13 +18,13 @@ import { useEscapeDismiss } from "./escape-dismiss.js";
 import { STUDIO_MOUNT_META, STUDIO_ROOT_ID } from "../shared/page-shell.js";
 
 interface ClearHistoryModalProps {
-  api: StudioApi;
+  api: Pick<StudioApi, "clearHistory">;
   onCleared(eventCount: number): void;
   onClose(): void;
-  snapshot: StudioSnapshot;
+  snapshot: Pick<StudioSnapshot, "runCount" | "eventCount" | "activeRunCount">;
 }
 
-function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryModalProps) {
+export function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryModalProps) {
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState("");
   const confirmButton = useRef<HTMLButtonElement>(null);
@@ -58,9 +58,8 @@ function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryMo
       <div class="modal confirm-modal">
         <div class="modal-head">
           <div>
-            <div class="detail-kicker">Local maintenance</div>
+            <div class="detail-kicker">Studio maintenance</div>
             <h2 id="clearHistoryTitle">Clear run history?</h2>
-            <p>This permanently resets the local studio history.</p>
           </div>
           <button class="close-button" type="button" aria-label="Close" onClick={close}>
             ×
@@ -68,8 +67,10 @@ function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryMo
         </div>
         <div class="confirm-body">
           <p class="confirm-copy">
-            Remove {runCount} recorded run{runCount === 1 ? "" : "s"} and {eventCount} event
-            {eventCount === 1 ? "" : "s"} from this SQLite store.
+            Permanently delete {runCount} recorded run{runCount === 1 ? "" : "s"}, {eventCount}{" "}
+            event
+            {eventCount === 1 ? "" : "s"}, and all stored agent transcripts, including imported
+            transcripts, from this store.
             {snapshot.activeRunCount
               ? ` ${snapshot.activeRunCount} recorded run${
                   snapshot.activeRunCount === 1 ? " is" : "s are"
@@ -77,8 +78,7 @@ function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryMo
               : ""}
           </p>
           <div class="confirm-warning">
-            This cannot be undone. Pipeline definitions and execution remain unchanged; only
-            recorded local events are removed.
+            This cannot be undone. Pipeline definitions and execution remain unchanged.
           </div>
           {error && <div class="launch-error">{error}</div>}
           <div class="confirm-actions">

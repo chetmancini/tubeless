@@ -8,6 +8,7 @@ import { createFakeDurableStorage } from "../cloudflare-storage.test-support.js"
 import { StudioObjectCore } from "../cloudflare-studio.js";
 import { hostedProjectCommands } from "../../hosting/hosting-commands.js";
 import {
+  RUNNER_DRAIN_MS,
   RUNNER_LEASE_MS,
   RUNNER_JOURNAL_VERSION,
   RUNNER_PATH,
@@ -155,12 +156,71 @@ it("retains the root deadline and fences journal access across recovery, then ca
   );
   expect(conflict.status).toBe(409);
 
+  // A sealed Worker receipt must survive a lost acknowledgement, but its output
+  // and dispatch binding are needed only while the Bun root can still recover.
+  const lease = now + next.remainingMs + RUNNER_DRAIN_MS;
+  storage.sql.exec(
+    `INSERT INTO tubeless_runner_queue
+      (id, launch_id, deployment_id, pipeline_id, definition_id, target,
+       lease_until_ms, result_json, recovery_binding)
+     VALUES ('sealed', ?, ?, 'worker', 'definition', 'cloudflare', ?, ?, 'binding')`,
+    id,
+    deploymentId,
+    lease,
+    JSON.stringify({ report: { status: "completed", value: "child result" } })
+  );
+  const sealed = () =>
+    storage.sql
+      .exec(
+        "SELECT lease_until_ms, result_json, recovery_binding FROM tubeless_runner_queue WHERE id = 'sealed'"
+      )
+      .toArray();
   now += RUNNER_LEASE_MS + 1;
   await studio.alarm();
   expect(studio.getExecution(id)).toMatchObject({ state: "queued" });
+  expect(sealed()).toEqual([
+    {
+      lease_until_ms: lease,
+      result_json: expect.stringContaining("child result"),
+      recovery_binding: "binding",
+    },
+  ]);
   expect(await studio.cancelExecution(id)).toMatchObject({ state: "cancelled" });
+  expect(sealed()).toEqual([{ lease_until_ms: lease, result_json: null, recovery_binding: null }]);
   expect(await claim()).toEqual({});
   expect(storage.sql.exec("SELECT * FROM tubeless_run_journal").toArray()).toEqual([]);
+});
+
+it("schedules Worker retries only before the stage deadline and expires the draining lease", async () => {
+  const storage = createFakeDurableStorage();
+  let now = 1000;
+  const studio = openStudio(storage, () => now);
+  const deadline = now + 1000;
+  const retry = deadline - 100;
+  const lease = deadline + RUNNER_DRAIN_MS;
+  storage.sql.exec(
+    `INSERT INTO tubeless_runner_queue
+      (id, launch_id, deployment_id, pipeline_id, definition_id, target,
+       job_json, deadline_at_ms, lease_until_ms, worker_dispatch_at_ms)
+     VALUES ('child', 'parent', ?, 'worker', 'definition', 'cloudflare', ?, ?, ?, ?)`,
+    deploymentId,
+    JSON.stringify({ kind: "stage", id: "child" }),
+    deadline,
+    lease,
+    retry
+  );
+  await studio.alarm();
+  expect(storage.alarmAtMs()).toBe(retry);
+  // The retry alarm arrived late. Delivery has stopped but the receipt can still arrive.
+  now = deadline;
+  await studio.alarm();
+  expect(storage.alarmAtMs()).toBe(lease);
+  now = lease;
+  await studio.alarm();
+  expect(storage.alarmAtMs()).toBeUndefined();
+  expect(storage.sql.exec("SELECT job_json FROM tubeless_runner_queue").toArray()).toEqual([
+    { job_json: null },
+  ]);
 });
 
 it("fences duplicate claims and an expired attempt, cancels queued work, and rejects invalid stage results", async () => {

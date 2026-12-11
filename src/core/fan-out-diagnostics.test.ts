@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import { createSteps, definePipeline, PipelineExecutionError } from "./pipeline.js";
 
 function fixture(
@@ -47,6 +48,7 @@ describe("fan-out diagnostics", () => {
     expect(run.steps[1]).toMatchObject({ status: "skipped", reason: "unmet-dependency" });
     expect(run.errors[0]).toMatchObject({
       code: "TUBELESS_CHILD_FAILED",
+      message: "Mapped child pipeline child failed for 2 item(s): item-1: first; item-3: second",
       fanOut: {
         failureCount: 2,
         omittedFailureCount: 0,
@@ -76,6 +78,42 @@ describe("fan-out diagnostics", () => {
       expect(error).toBeInstanceOf(PipelineExecutionError);
       expect((error as Error).cause).toMatchObject({ cause: first });
     }
+  });
+
+  it.each([
+    { count: 300, length: 4096 },
+    { count: 1, length: 1024 * 1024 },
+  ])("keeps $count large failures within the NDJSON event limit", async ({ count, length }) => {
+    const events: PipelineTraceEvent[] = [];
+    const first = new Error("x".repeat(length));
+    const run = await fixture(count, () => {
+      throw first;
+    }).run({}, {}, { tracing: { exporter: { export: (event) => void events.push(event) } } });
+    expect(run.errors[0].fanOut?.failureCount).toBe(count);
+    expect(run.errors[0].message).toContain(`failed for ${count} item(s): item-0: x`);
+    expect((new PipelineExecutionError(run).cause as Error).cause).toBe(first);
+    expect(events.some((event) => event.name === "step.failed")).toBe(true);
+    const bytes = events.map((event) => Buffer.byteLength(JSON.stringify(event)) + 1);
+    expect(Math.max(...bytes)).toBeLessThan(1024 * 1024);
+    expect(bytes.reduce((sum, size) => sum + size, 0)).toBeLessThan(64 * 1024 * 1024);
+  });
+
+  it("bounds both failed and duplicate item keys in the message", async () => {
+    const key = "k".repeat(1024 * 1024);
+    const failed = await fixture(
+      1,
+      () => {
+        throw new Error("failed");
+      },
+      () => key
+    ).run({});
+    const duplicate = await fixture(
+      2,
+      () => {},
+      () => key
+    ).run({});
+    expect(failed.errors[0].message).toMatch(/failed for 1 item\(s\): k{1,4096}…$/);
+    expect(duplicate.errors[0].message).toMatch(/duplicate item keys: k{1,4096}…$/);
   });
 
   it("bounds entries, keys, messages and circular causes with explicit omission counts", async () => {

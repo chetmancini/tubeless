@@ -137,7 +137,8 @@ export async function runAgentInvocation<Options extends object, State>(
     try {
       result = await run(scoped);
     } catch (error) {
-      await journal?.fail(scope.agentKey, error, context.signal);
+      if (journal && !isPipelineCancellation(error, context))
+        await journal.fail(scope.agentKey, error, context.signal);
       throw error;
     }
     await transcript?.record(0, { kind: "end", status: "completed" });

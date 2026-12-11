@@ -35,7 +35,7 @@ jobs:
         with:
           bun-version: "1.3.14"
       - run: bun install
-      - uses: chetmancini/tubeless@v0
+      - uses: chetmancini/tubeless@v0.4.13
         with:
           pipeline: import
           mode: plan

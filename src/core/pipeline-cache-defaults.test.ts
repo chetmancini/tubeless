@@ -136,6 +136,35 @@ it.each([
   }
 );
 
+it.each([true, false])(
+  "keys dependency identity across options with shared first=%s",
+  async (first) => {
+    const store = memoryStore();
+    const { step } = createSteps<{ data: { n: number } }>();
+    let share = first;
+    const source = step("source", {
+      run: (_inputs, { options }) => (share ? options.data : { ...options.data }),
+    });
+    const same = step("same", {
+      dependsOn: [source],
+      cache: true,
+      run: ({ source }, { options }) => source === options.data,
+    });
+    const pipeline = definePipeline({
+      id: "identity",
+      implementationVersion: "v1",
+      steps: [source, same],
+      finalize: same,
+      cache: { store },
+    });
+    for (const expected of [first, !first, first, !first]) {
+      share = expected;
+      expect(await pipeline.runOrThrow({ data: { n: 1 } })).toBe(expected);
+    }
+    expect(store.set).toHaveBeenCalledTimes(2);
+  }
+);
+
 it("keys validated domain options and inputs, preserving absence versus published undefined", async () => {
   const store = memoryStore();
   const run = vi.fn(() => 1);

@@ -4,7 +4,7 @@ import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import { Status } from "./steps.js";
 import { duration, shortId } from "../format.js";
 import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useNestedRuns } from "./nested-runs.js";
 import type { StoredPipelineRun } from "../../../run-store/run-store.js";
 import type { StudioApi } from "../transport.js";
 import { EmptyView } from "./common.js";
@@ -120,20 +120,6 @@ function RunRow({ label, nowMs, onSelect, run, selected }: RunRowProps) {
   );
 }
 
-function visibleChildren(
-  first: readonly StoredRunSummary[],
-  extra: readonly StoredRunSummary[]
-): StoredRunSummary[] {
-  const children = [...first];
-  const seen = new Set(children.map((child) => child.runId));
-  for (const child of extra) {
-    if (seen.has(child.runId)) continue;
-    seen.add(child.runId);
-    children.push(child);
-  }
-  return children;
-}
-
 export function NestedRuns({
   api,
   detail,
@@ -144,40 +130,8 @@ export function NestedRuns({
   /** Receives the child's pipeline so its run page can scope the list to it. */
   onSelect(id: string, pipelineId?: string): void;
 }) {
-  const [extra, setExtra] = useState<readonly StoredRunSummary[]>([]);
-  const [nextPage, setNextPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [exhausted, setExhausted] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const children = visibleChildren(detail.children, extra);
+  const { children, loading, error, showMore } = useNestedRuns(api, detail);
   if (detail.childCount === 0) return null;
-  const showMore = () => {
-    if (!api || loading || exhausted || children.length >= detail.childCount) return;
-    setLoading(true);
-    setError(undefined);
-    api.loadChildRuns(detail.run.runId, nextPage).then(
-      (page) => {
-        setLoading(false);
-        if (!page) {
-          setError("This run is no longer in history.");
-          setExhausted(true);
-          return;
-        }
-        const seen = new Set(children.map((child) => child.runId));
-        const added = page.children.filter((child) => !seen.has(child.runId));
-        if (added.length === 0) {
-          setExhausted(true);
-          return;
-        }
-        setExtra((current) => [...current, ...added]);
-        setNextPage(page.page + 1);
-      },
-      (cause: unknown) => {
-        setLoading(false);
-        setError(cause instanceof Error ? cause.message : "Could not load more runs.");
-      }
-    );
-  };
   return (
     <>
       <div class="section-title">
@@ -207,10 +161,10 @@ export function NestedRuns({
         })}
       </div>
       {error && <p role="alert">{error}</p>}
-      {api && !exhausted && children.length < detail.childCount && (
+      {api && (error || children.length < detail.childCount) && (
         <div class="confirm-actions">
           <button class="secondary-button" type="button" disabled={loading} onClick={showMore}>
-            {loading ? "Loading…" : "Show more"}
+            {loading ? "Loading…" : error ? "Retry" : "Show more"}
           </button>
         </div>
       )}

@@ -219,14 +219,16 @@ async function admitRun(
 ): Promise<CliRun> {
   if (signal.aborted) throw new Error("Run admission interrupted.");
   const request = { pipelineId, input, source };
+  let lostAcknowledgement = false;
   try {
     return await client.run(workspace, request, key).catch((error: unknown) => {
       if (!isCloudTransportError(error) || signal.aborted) throw error;
+      lostAcknowledgement = true;
       return client.run(workspace, request, key);
     });
   } catch (error) {
-    // An unusable or interrupted POST response can follow successful admission.
-    if (mutationUncertain(error))
+    // A rejected retry cannot rule out admission of the original POST.
+    if (lostAcknowledgement || mutationUncertain(error))
       io.stderr.write(
         `Admission could not be confirmed. Workspace: ${output.text(workspace)}; idempotency key: ${output.text(key)}. Host: ${output.text(client.host)}; pipeline ID: ${output.text(pipelineId)}. Retry with --idempotency-key ${output.text(key)}, the same --id, --host and --workspace, and identical input and source selection (--ref or --source) under the same principal. Do not start a fresh run.\n`
       );

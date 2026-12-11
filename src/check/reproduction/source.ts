@@ -8,7 +8,7 @@ import {
   type ReproductionManifest,
 } from "../../utilities/reproduction-manifest.js";
 import { readNodeCheckPlan } from "../node-check.js";
-import { captureCheckProcess, runCheckProcess } from "../process.js";
+import { runCheckProcess } from "../process.js";
 
 type Location = { cwd: string; env: NodeJS.ProcessEnv; signal: AbortSignal; root: string };
 type PinnedSource = Pick<ReproductionManifest, "source"> & { repository: { fullName: string } };
@@ -54,8 +54,9 @@ export async function prepareReproductionPlan(
     signal,
     env: { ...env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
   };
-  const git = async (args: string[], failure: string): Promise<string> => {
-    const result = await captureCheckProcess(
+  const git = async (args: string[], failure: string, consume?: (text: string) => void) => {
+    let stdout = "";
+    const result = await runCheckProcess(
       [
         "git",
         "-c",
@@ -75,13 +76,21 @@ export async function prepareReproductionPlan(
         ...args,
       ],
       30_000,
-      local
+      {
+        ...local,
+        stdout:
+          consume ??
+          ((text) => {
+            stdout += text;
+          }),
+        maxStdoutBytes: consume ? Number.POSITIVE_INFINITY : undefined,
+      }
     );
     signal.throwIfAborted();
     if (result.status === "spawn-failed") throw new Error("Git is required on PATH.");
     if (result.status !== "exited" || result.exitCode !== 0 || !result.outputComplete)
       throw new Error(failure);
-    return result.stdout.trim();
+    return stdout.trim();
   };
 
   await git(
@@ -135,11 +144,23 @@ export async function prepareReproductionPlan(
   if (tree !== source.treeSha)
     throw new Error("Fetched Git tree does not match the recorded tree SHA.");
 
-  const modes = await git(
+  // Keep only the partial six-digit mode between chunks, regardless of tree size.
+  let pending = "";
+  let sawMode = false;
+  let unsupported = false;
+  await git(
     ["ls-tree", "-r", "--format=%(objectmode)", source.commit],
-    "Cannot inspect the recorded Git tree."
+    "Cannot inspect the recorded Git tree.",
+    (chunk) => {
+      if (unsupported) return;
+      const lines = (pending + chunk).split("\n");
+      pending = lines.pop()!;
+      sawMode ||= lines.length > 0;
+      unsupported =
+        pending.length > 6 || lines.some((mode) => mode !== "100644" && mode !== "100755");
+    }
   );
-  if (modes.split("\n").some((mode) => mode !== "100644" && mode !== "100755"))
+  if (!sawMode || unsupported || pending)
     throw new Error("Unsupported Git tree. Reproduction requires regular tracked files.");
   // Reproduce the raw Git blobs even when repository attributes request local conversions.
   await mkdir(join(cwd, ".git", "info"), { recursive: true });

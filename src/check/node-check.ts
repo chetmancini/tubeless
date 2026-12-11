@@ -115,14 +115,29 @@ export async function readNodeCheckPlan(root: string): Promise<NodeCheckPlan> {
   );
 }
 
+// Keep the verified checkout stable across async admission, including inherited context getters.
+function snapshotCheckContext({
+  cwd,
+  log,
+  now,
+  sleep,
+  signal,
+  writeResourceSample,
+  ...rest
+}: NodeCheckContext): NodeCheckContext {
+  return { ...rest, cwd: resolve(cwd), log, now, sleep, signal, writeResourceSample };
+}
+
 /** Execute an admitted plan with the ordinary Tubeless scheduler. All checks run unless fail-fast or cancellation stops them. */
 export async function runNodeCheck(
   input: NodeCheckPlan,
   context: NodeCheckContext,
   options: NodeCheckOptions = {}
 ): Promise<NodeCheckExecution> {
-  const plan = await verifyLocalPlan(input, context.cwd);
-  return executeNodeCheckPlan(plan, context, localRunner(plan), options.dryRun);
+  const { dryRun } = options;
+  const runtime = snapshotCheckContext(context);
+  const plan = await verifyLocalPlan(input, runtime.cwd);
+  return executeNodeCheckPlan(plan, runtime, localRunner(plan), dryRun);
 }
 
 /** Explicitly authorize local discovery or file-aware execution for one admitted Vitest step. */
@@ -132,8 +147,10 @@ export async function runNodeCheckFiles(
   fileRequest: NodeCheckFileRequest,
   options: NodeCheckOptions = {}
 ): Promise<NodeCheckFileExecution> {
+  const { dryRun } = options;
+  const runtime = snapshotCheckContext(context);
   const request = decodeNodeCheckFileRequest(fileRequest);
-  const plan = await verifyLocalPlan(input, context.cwd);
+  const plan = await verifyLocalPlan(input, runtime.cwd);
   if (!plan.commands.some(({ id, kind }) => id === request.stepId && kind === "vitest"))
     throw new TypeError(`No Vitest check named ${request.stepId}.`);
 
@@ -147,7 +164,7 @@ export async function runNodeCheckFiles(
     inventoryDigest: null,
     execution: null,
   };
-  const execution = await executeNodeCheckPlan(plan, context, localRunner(plan), options.dryRun, {
+  const execution = await executeNodeCheckPlan(plan, runtime, localRunner(plan), dryRun, {
     stepId: request.stepId,
     mode: request.mode === "inventory" ? "inventory" : "files",
     async run(command, step) {
@@ -193,8 +210,9 @@ export async function runNodeCheckPartitions(
   options: NodeCheckOptions = {}
 ): Promise<NodeCheckPartitionExecution> {
   const { dryRun } = options;
+  const runtime = snapshotCheckContext(context);
   const [plan, partitions] = await Promise.all([
-    verifyLocalPlan(input, context.cwd),
+    verifyLocalPlan(input, runtime.cwd),
     decodeNodeCheckPartitionPlan(partitionPlan),
   ]);
   const planDigest = await digestNodeCheckPlan(plan);
@@ -222,7 +240,7 @@ export async function runNodeCheckPartitions(
     evidence: [],
     reports: [],
   };
-  const execution = await executeNodeCheckPlan(plan, context, localRunner(plan), dryRun, {
+  const execution = await executeNodeCheckPlan(plan, runtime, localRunner(plan), dryRun, {
     stepId: request.stepId,
     mode: "partitions",
     async run(command, step) {

@@ -36,6 +36,17 @@ it("sorts record keys without losing types, holes, or reference topology", () =>
   expect(defaultCacheKey({}, { input: 1 })).not.toBe(defaultCacheKey({}, { input: 2 }));
 });
 
+it("distinguishes shared references across inputs and options from equal copies", () => {
+  const shared = { n: 1 };
+  const inputs = { nested: [shared, { ...shared }] };
+  const first = defaultCacheKey(inputs, { value: shared });
+  const second = defaultCacheKey(inputs, { value: inputs.nested[1] });
+  const copy = defaultCacheKey(inputs, { value: { ...shared } });
+  expect(new Set([first, second, copy]).size).toBe(3);
+  const other = { n: 1 };
+  expect(defaultCacheKey({ nested: [other, { n: 1 }] }, { value: other })).toBe(first);
+});
+
 it("rejects unsupported keys instead of dropping information or invoking getters", () => {
   const values = [
     () => {},

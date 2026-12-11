@@ -212,6 +212,7 @@ function normalizedNestedCause(error: unknown): PipelineErrorCause | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const cause = readErrorField(error, "cause");
   if (cause === undefined) return undefined;
+  if (error instanceof PipelineChildError && error.fanOut) return fanOutCause(cause);
   const seen = new WeakSet<object>();
   seen.add(error);
   return normalizePipelineCause(cause, seen);

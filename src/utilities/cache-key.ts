@@ -64,6 +64,6 @@ function hashCanonicalValue(value: unknown): string {
 
 /** Canonical data-graph hash: sorted record keys, explicit types, holes, and references. */
 export function defaultCacheKey(inputs: unknown, options: unknown): string {
-  // Hash options on every call: callers may reuse and mutate one options object across runs.
-  return `${hashCanonicalValue(inputs)}:${hashCanonicalValue(options)}`;
+  // A dependency may return an object from options. Preserve that identity across both roots.
+  return hashCanonicalValue([inputs, options]);
 }

@@ -6,7 +6,7 @@ import { renderToString } from "preact-render-to-string";
 import { describe, expect, it } from "vitest";
 import { RUN_MODEL_VERSION, type PipelinePlan } from "../../core/pipeline.js";
 import type { StoredPipelineRun } from "../../run-store/run-store.js";
-import { StudioAccessNotice } from "./app.js";
+import { ClearHistoryModal, StudioAccessNotice } from "./app.js";
 import { CommandFields } from "./components/launch.js";
 import { preferredScrollBehavior } from "./components/common.js";
 import { PlanView } from "./components/pipelines.js";
@@ -52,6 +52,21 @@ function run(overrides: Partial<StoredPipelineRun> = {}): StoredPipelineRun {
 }
 
 describe("Studio components", () => {
+  it("warns that clearing history also deletes stored and imported transcripts", () => {
+    const markup = renderToString(
+      <ClearHistoryModal
+        api={{ clearHistory: async () => ({ eventCount: 3 }) }}
+        snapshot={{ runCount: 1, eventCount: 3, activeRunCount: 1 }}
+        onCleared={() => {}}
+        onClose={() => {}}
+      />
+    );
+    expect(markup).toContain("Permanently delete 1 recorded run, 3 events");
+    expect(markup).toContain("all stored agent transcripts, including imported transcripts");
+    expect(markup).toContain("still marked active");
+    expect(markup).toContain("This cannot be undone");
+  });
+
   it("renders form controls from descriptors", () => {
     const markup = renderToString(
       <CommandFields

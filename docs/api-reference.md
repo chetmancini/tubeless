@@ -403,7 +403,7 @@ Package: `tubeless`
 | [`decodeCheckReportResult`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/contract.ts#L118) | Decode a service report envelope once, discarding fields outside its state variant.           |
 | [`eslintCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L34)     | Normalize ESLint --format json output.                                                        |
 | [`goTestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/go-test.ts#L39)         | Normalize the interleaved test and build events from go test -json.                           |
-| [`jestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L91)         | Normalize Jest's CLI JSON results.                                                            |
+| [`jestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L100)        | Normalize Jest's CLI JSON results.                                                            |
 | [`nodeTestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/node-test.ts#L21)     | Normalize newline-delimited Node TestsStream events with serialized Error details.            |
 | [`oxlintCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L64)     | Normalize Oxlint --format json output.                                                        |
 | [`projectStructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L145)      | Apply the same error-list projection at every execution and retrieval boundary.               |
@@ -414,7 +414,7 @@ Package: `tubeless`
 | [`StructuredError`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L5)                | Bounded projection of the existing OSS PipelineError, including legacy message-only errors.   |
 | [`StructuredErrors`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/structured-error.ts#L139)             | Bounded run-level error observations; omissions include invalid or unretained entries.        |
 | [`tscCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/diagnostics.ts#L5)         | Normalize the English diagnostics emitted by tsc --pretty false.                              |
-| [`vitestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L79)       | Normalize the Vitest 5 JSON reporter.                                                         |
+| [`vitestCheckReport`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/check-report/jest-json.ts#L88)       | Normalize the Vitest 5 JSON reporter.                                                         |
 
 ### `tubeless/check-plan`
 
@@ -477,11 +477,11 @@ Package: `tubeless`
 | [`createLocalNodeCheckBisectRunner`](https://github.com/chetmancini/tubeless/blob/main/src/check/bisect-runners.ts#L24) | Run a trusted predicate in a fresh checkout per probe.                                                 |
 | [`NodeCheckExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L66)                   | Original pipeline result, independent native outcomes and collected test-report envelopes.             |
 | [`NodeCheckFileExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L47)               | A file-aware result.                                                                                   |
-| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L172)         | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
+| [`NodeCheckPartitionExecution`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L189)         | One graph run with independent partition evidence and diagnostic reports for the selected Vitest step. |
 | [`readDetectedNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L81)            | Inspect package.json and regular root filenames without launching any project commands.                |
 | [`readNodeCheckBisectCommits`](https://github.com/chetmancini/tubeless/blob/main/src/check/git.ts#L93)                  | Read an inclusive, oldest-first range on the bad commit's first-parent chain.                          |
 | [`readNodeCheckGitDiff`](https://github.com/chetmancini/tubeless/blob/main/src/check/git.ts#L61)                        | Read repository-relative changes between two commits, including both sides of renames.                 |
 | [`readNodeCheckPlan`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L94)                    | Load only JSON and a committed Bun text lock.                                                          |
-| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L119)                        | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
-| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L129)                   | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
-| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L189)              | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |
+| [`runNodeCheck`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L132)                        | Execute an admitted plan with the ordinary Tubeless scheduler.                                         |
+| [`runNodeCheckFiles`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L144)                   | Explicitly authorize local discovery or file-aware execution for one admitted Vitest step.             |
+| [`runNodeCheckPartitions`](https://github.com/chetmancini/tubeless/blob/main/src/check/node-check.ts#L206)              | Execute a validated file partition plan locally, one partition process at a time in one check graph.   |

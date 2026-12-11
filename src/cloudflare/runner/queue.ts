@@ -347,9 +347,15 @@ export class CloudflareRunnerQueue {
 
   cancel(launchId: string, stageId?: string): void {
     if (stageId === undefined && this.claims.isWaitingForRecovery(launchId)) {
-      this.deps.store.admitRecovery(launchId, undefined, []);
+      const state = this.deps.store.admitRecovery(launchId, undefined, []);
       this.claims.clearJournal(launchId);
+      // No runner will return to release the finished children's results.
+      if (state === "cancelled") return this.clearFinishedLaunch(launchId);
     }
+    this.#cancelJobs(launchId, stageId);
+  }
+
+  #cancelJobs(launchId: string, stageId?: string): void {
     this.#sql.exec(
       `UPDATE tubeless_runner_queue SET cancelled = 1,
         job_json = CASE WHEN lease_until_ms IS NOT NULL THEN job_json END,
@@ -364,7 +370,7 @@ export class CloudflareRunnerQueue {
   }
 
   clearFinishedLaunch(launchId: string): void {
-    this.cancel(launchId);
+    this.#cancelJobs(launchId);
     const activeStages = this.#sql
       .exec(
         "SELECT id FROM tubeless_runner_queue WHERE launch_id = ? AND id <> launch_id AND job_json IS NOT NULL",
@@ -393,8 +399,10 @@ export class CloudflareRunnerQueue {
           SELECT COALESCE(lease_until_ms, deadline_at_ms) AS at FROM tubeless_runner_queue WHERE job_json IS NOT NULL
           UNION ALL
           SELECT worker_dispatch_at_ms AS at FROM tubeless_runner_queue
-          WHERE job_json IS NOT NULL AND cancelled = 0 AND worker_dispatch_at_ms IS NOT NULL
-        )`
+          WHERE job_json IS NOT NULL AND cancelled = 0 AND worker_dispatch_at_ms < deadline_at_ms
+            AND deadline_at_ms > ?
+        )`,
+        this.deps.now()
       )
       .toArray()[0];
     return typeof row?.at === "number" ? row.at : undefined;

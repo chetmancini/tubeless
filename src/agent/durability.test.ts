@@ -663,6 +663,26 @@ it("retains parallel outcomes when storage acknowledgements settle in reverse ca
   expect(reduce).toHaveBeenCalledTimes(2);
 });
 
+it("resumes a locally cancelled decision without an aborted host signal", async () => {
+  const decide = vi
+    .fn(() => ({ kind: "finish" as const, result: 42 }))
+    .mockImplementationOnce(() => {
+      throw new DOMException("Decision cancelled", "AbortError");
+    });
+  const agent = defineAgentLoop({
+    id: "cancelled-decision",
+    implementationVersion: "1",
+    inputSchema: emptyInput,
+    resultSchema: numberSchema,
+    initialState: () => 0,
+    durability: { store: createMemoryAgentCheckpointStore(), key: "job" },
+    decide,
+  });
+  expect((await agent.run({})).status).toBe("cancelled");
+  expect(await agent.runOrThrow({})).toBe(42);
+  expect(decide).toHaveBeenCalledTimes(2);
+});
+
 it("persists terminal failures rather than rerunning broken callbacks", async () => {
   const decide = vi.fn(() => {
     throw new Error("fatal model failure");

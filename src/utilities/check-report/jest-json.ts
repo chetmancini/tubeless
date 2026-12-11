@@ -18,6 +18,7 @@ function readAssertions(content: string, report: ReportBuilder, jest: boolean): 
   requireReport(
     Array.isArray(raw.testResults) && count(raw.numTotalTests) && typeof raw.success === "boolean"
   );
+  let hasFailure = false;
   for (const value of raw.testResults as unknown[]) {
     const suite = object(value);
     requireReport(
@@ -32,6 +33,7 @@ function readAssertions(content: string, report: ReportBuilder, jest: boolean): 
     if (suite.message) {
       report.addFailure({ message: suite.message, stack: suite.message, file });
     }
+    let failedAssertion = false;
     for (const assertion of suite.assertionResults as unknown[]) {
       const test = object(assertion);
       const messages = test.failureMessages;
@@ -50,22 +52,29 @@ function readAssertions(content: string, report: ReportBuilder, jest: boolean): 
       );
       const status = jest && test.status === "disabled" ? "skipped" : test.status;
       requireReport(isCheckOutcome(status));
+      const outcome =
+        jest && test.wouldRun === true
+          ? "pending"
+          : jest && status === "pending"
+            ? "skipped"
+            : status;
+      if (outcome === "failed") failedAssertion = true;
       report.addTest({
         file,
         suite: test.ancestorTitles,
         title: test.title,
-        outcome:
-          jest && test.wouldRun === true
-            ? "pending"
-            : jest && status === "pending"
-              ? "skipped"
-              : status,
+        outcome,
         ...(test.duration == null ? {} : { durationMs: test.duration }),
         ...location(position.line, position.column),
         failures: (messages ?? []).map((message: string) => ({ message, stack: message, file })),
       });
     }
+    if (suite.status === "failed" && !suite.message && !failedAssertion)
+      report.addFailure({ file, message: "Test suite failed without a diagnostic." });
+    hasFailure ||= failedAssertion || Boolean(suite.message) || suite.status === "failed";
   }
+  if (!raw.success && !hasFailure)
+    report.addFailure({ message: "Test run failed without a diagnostic." });
   report.expectTests(raw.numTotalTests);
   if (
     raw.wasInterrupted === true ||

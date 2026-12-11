@@ -3,9 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NodeCheckPlan } from "../utilities/node-check/plan.js";
+import { planNodeCheckPartitions } from "../utilities/node-check/partition-plan.js";
+import { digestNodeCheckPlan } from "../utilities/reproduction-manifest.js";
 import * as checkProcess from "./process.js";
 import {
   runNodeCheck,
+  runNodeCheckFiles,
+  runNodeCheckPartitions,
   readNodeCheckPlan,
   readDetectedNodeCheckPlan,
   type NodeCheckExecution,
@@ -67,6 +71,61 @@ it("detects commands from a checkout without a recipe and leaves package code un
 });
 
 describe("native recipe execution", () => {
+  it.runIf(process.versions.node.startsWith("24."))(
+    "binds previews and launches to the original controls and checkout before admission",
+    async () => {
+      const cwd = await fixture();
+      const plan = await readNodeCheckPlan(cwd);
+      const request = { version: 1, mode: "full", stepId: "test" } as const;
+      const partitions = await planNodeCheckPartitions(
+        {
+          version: 1,
+          stepId: request.stepId,
+          complete: true,
+          files: ["app.test.js"],
+          planDigest: await digestNodeCheckPlan(plan),
+          source: { commit: null, treeSha: null, lockfileDigest: "A".repeat(43) },
+          toolchain: {
+            node: "24.0.0",
+            bun: plan.toolchain.bun,
+            vitest: "5.1.0",
+            platform: "linux",
+            arch: "x64",
+          },
+          configuration: null,
+        },
+        request,
+        { partitions: 1 }
+      );
+      const probe = stubBunVersion(plan.toolchain.bun);
+      const launch = vi.spyOn(checkProcess, "runCheckProcess").mockResolvedValue({
+        status: "exited",
+        exitCode: 1,
+        signal: null,
+        outputComplete: true,
+      });
+      const start = (dryRun: boolean) => {
+        const context = { cwd, log };
+        const options = { dryRun };
+        const pending = Promise.all([
+          runNodeCheck(plan, context, options),
+          runNodeCheckFiles(plan, context, request, options),
+          runNodeCheckPartitions(plan, context, partitions, options),
+        ]);
+        context.cwd = join(cwd, "different");
+        options.dryRun = !dryRun;
+        return pending;
+      };
+      const previews = await start(true);
+      expect(previews.map((result) => result.commands)).toEqual([[], [], []]);
+      expect(probe).not.toHaveBeenCalled();
+      expect(launch).not.toHaveBeenCalled();
+
+      await start(false);
+      expect(launch.mock.calls.map(([, , options]) => options.cwd)).toEqual([cwd, cwd, cwd]);
+    }
+  );
+
   it("rejects Windows before launching a recipe or a native process", async () => {
     const descriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
     const cwd = await fixture(),
@@ -254,6 +313,28 @@ describe("native recipe execution", () => {
       report: { completeness: "incomplete", process: { status: "cancelled" } },
     });
   });
+  it("rejects an unexplained Vitest suite failure despite a zero native exit", async () => {
+    const cwd = await fixture();
+    const plan = await readNodeCheckPlan(cwd);
+    stubBunVersion(plan.toolchain.bun);
+    const report = {
+      success: false,
+      numTotalTests: 0,
+      testResults: [{ name: "app.test.js", status: "failed", message: "", assertionResults: [] }],
+    };
+    vi.spyOn(checkProcess, "runCheckProcess").mockImplementation(async (argv) => {
+      if (argv.some((arg) => arg.endsWith("vitest.mjs")))
+        await writeFile(join(cwd, ".tubeless-reports/vitest.json"), JSON.stringify(report));
+      return { status: "exited", exitCode: 0, signal: null, outputComplete: true };
+    });
+    const result = await runMockedCheck(plan, { cwd, log });
+    expect(result.run.status).toBe("failed");
+    expect(result.reports[0].result).toMatchObject({
+      state: "available",
+      report: { failures: [{ file: "app.test.js" }], process: { exitCode: 0 } },
+    });
+  });
+
   it("rejects a newer Bun patch before installing dependencies", async () => {
     const cwd = await fixture();
     const plan = await readNodeCheckPlan(cwd);

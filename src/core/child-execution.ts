@@ -23,7 +23,12 @@ import { createRunId, RUN_MODEL_VERSION } from "./pipeline-ids.js";
 import { duplicateValues } from "../utilities/collections.js";
 import { compiledPipelineOperations } from "./pipeline-identity.js";
 import { CHILD_PLACEMENT, childPlacement, type ChildPlacement } from "./child-placement.js";
-import { createMappedChildProgress, createSingleChildProgress } from "./child-progress.js";
+import {
+  createMappedChildProgress,
+  createSingleChildProgress,
+  fanOutSummary,
+  hasProgressObserver,
+} from "./child-progress.js";
 import { rejectChildOutputRecovery, snapshotRunControls } from "./run-controls.js";
 import type {
   Pipeline,
@@ -336,13 +341,6 @@ async function runChildPipeline(
   return result;
 }
 
-function hasProgressObserver(context: PipelineContext): boolean {
-  const hooks = Array.isArray(context.hooks) ? context.hooks : [context.hooks];
-  return (
-    Boolean(context.tracing) || hooks.some((hook) => hook?.onStepProgress || hook?.onStepStatus)
-  );
-}
-
 export function createSingleChildRunner<TParentOptions extends object>(
   config: SingleChildExecutionConfig<TParentOptions>
 ): (inputs: ChildInputs, context: PipelineStepContext<TParentOptions>) => Promise<unknown> {
@@ -434,7 +432,6 @@ function settleMappedOutcomes(
   if (failures.length === 0 && schedulerFailure === undefined) {
     return outcomes.flatMap((outcome) => (outcome.ok ? [outcome.value] : []));
   }
-  const details = failures.map(({ error, key }) => `${key}: ${error.message}`).join("; ");
   const cancelled =
     failures.every(({ error }) => isPipelineCancellation(error, context)) &&
     (schedulerFailure === undefined || isPipelineCancellation(schedulerFailure, context));
@@ -448,8 +445,8 @@ function settleMappedOutcomes(
     stopped && notStarted > 0 ? ` (stopped; ${notStarted} item(s) not started)` : "";
   const message =
     failures.length > 0
-      ? `Mapped child pipeline ${pipelineId} failed for ${failures.length} item(s)${stoppedNote}: ${details}`
-      : `Mapped child pipeline ${pipelineId} failed: ${primaryError?.message ?? "aborted"}`;
+      ? `Mapped child pipeline ${pipelineId} failed for ${failures.length} item(s)${stoppedNote}: ${fanOutSummary(failures)}`
+      : `Mapped child pipeline ${pipelineId} failed: ${fanOutSummary([primaryError?.message ?? "aborted"])}`;
   throw new PipelineChildError(message, cancelled, primaryError, {
     failures: failures.map(({ error, key, index }) => ({
       error,
@@ -471,7 +468,7 @@ export function createMappedChildRunner<TParentOptions extends object>(
     const duplicateKeys = duplicateValues(keys);
     if (duplicateKeys.length > 0) {
       throw new PipelineChildError(
-        `Mapped child pipeline ${config.pipeline.id} received duplicate item keys: ${duplicateKeys.join(", ")}`
+        `Mapped child pipeline ${config.pipeline.id} received duplicate item keys: ${fanOutSummary(duplicateKeys)}`
       );
     }
     await bindExecutionJournal(context, ["fan-out", config.stepId], { items, keys });

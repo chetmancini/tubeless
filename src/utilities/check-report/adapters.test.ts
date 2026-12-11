@@ -16,6 +16,7 @@ import {
   pytestCheckReport,
   readCheckReport,
   tscCheckReport,
+  vitestCheckReport,
   type CheckReport,
   type CheckReportOptions,
 } from "tubeless/check-report";
@@ -49,6 +50,50 @@ function findTest(report: CheckReport, title: string) {
   if (!result) throw new Error(`No reported test named ${title}`);
   return result;
 }
+
+describe.each([
+  ["Jest", jestCheckReport, "30.5.2"],
+  ["Vitest", vitestCheckReport, "5.1.0"],
+] as const)("%s failure diagnostics", (_, adapt, toolVersion) => {
+  it.each([
+    [
+      false,
+      "failed",
+      "",
+      "passed",
+      [{ file: "a.js", message: "Test suite failed without a diagnostic." }],
+    ],
+    [false, "passed", "", "passed", [{ message: "Test run failed without a diagnostic." }]],
+    [false, "failed", "setup", "passed", [{ file: "a.js", message: "setup", stack: "setup" }]],
+    [false, "failed", "", "failed", []],
+    [true, "passed", "", "passed", []],
+  ] as const)(
+    "success %s, suite %s, message %j, assertion %s",
+    (success, status, message, assertion, failures) => {
+      const result = adapt(
+        JSON.stringify({
+          success,
+          numTotalTests: 1,
+          testResults: [
+            {
+              name: "/fixture/a.js",
+              status,
+              message,
+              assertionResults: [
+                { title: "example", ancestorTitles: [], status: assertion, failureMessages: [] },
+              ],
+            },
+          ],
+        }),
+        { ...options, toolVersion, process: { ...options.process, exitCode: 0 } }
+      );
+      expect(result).toMatchObject({
+        state: "available",
+        report: { failures, tests: [{ outcome: assertion }], process: { exitCode: 0 } },
+      });
+    }
+  );
+});
 
 describe("structured check adapters", () => {
   it.each(adapters)(

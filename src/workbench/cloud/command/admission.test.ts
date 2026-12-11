@@ -10,13 +10,11 @@ describe("Cloud admission recovery", () => {
       ...service({ lostAcknowledgement: true }),
       readStdin: async () => '{"hello":"world"}',
     };
+    const io = captureIo(root);
     expect(
-      await runCloud(
-        ["run", pipeline.name, "--input-file", "-", "--detach"],
-        captureIo(root),
-        dependencies
-      )
+      await runCloud(["run", pipeline.name, "--input-file", "-", "--detach"], io, dependencies)
     ).toBe(0);
+    expect(io.errors.join("")).not.toContain("Admission could not be confirmed");
     const admissions = dependencies.calls.filter((call) => call.method === "POST");
     expect(admissions).toHaveLength(2);
     expect(admissions[0].key).toBe(admissions[1].key);
@@ -106,6 +104,32 @@ describe("Cloud admission recovery", () => {
     expect(io.errors.join("").match(/Admission could not be confirmed/g)).toHaveLength(1);
     expect(io.errors.join("")).toContain(`idempotency key: ${admissions[0].key}`);
   });
+  it.each([
+    { status: 403, code: "forbidden", exit: 2 },
+    { status: 429, code: "rate_limited", exit: 6 },
+  ])(
+    "preserves the recovery key when a lost response is followed by $status",
+    async ({ status, code, exit }) => {
+      const dependencies = service({ lostAcknowledgement: true });
+      const original = dependencies.fetch;
+      dependencies.fetch = async (url: string | URL | Request, init?: RequestInit) => {
+        const response = await original(url, init);
+        return init?.method === "POST"
+          ? Response.json({ error: { code, message: "Rejected" } }, { status })
+          : response;
+      };
+      const io = captureIo(await fixture());
+      expect(await runCloud(["run", pipeline.name, "--json"], io, dependencies)).toBe(exit);
+      const admissions = dependencies.calls.filter((call) => call.method === "POST");
+      expect(admissions).toHaveLength(2);
+      expect(admissions[0].key).toBeTruthy();
+      expect(admissions[1].key).toBe(admissions[0].key);
+      expect(io.errors.join("").match(/Admission could not be confirmed/g)).toHaveLength(1);
+      expect(io.errors.join("")).toContain(`idempotency key: ${admissions[0].key}`);
+      expect(io.output.join("")).toBe("");
+    }
+  );
+
   it("definite 4xx rejection does not suggest an uncertain admission", async () => {
     const root = await fixture();
     const dependencies = service({ admissionError: "invalid_request", admissionStatus: 400 });

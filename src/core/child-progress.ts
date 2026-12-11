@@ -1,5 +1,10 @@
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
+import {
+  PIPELINE_FAN_OUT_TEXT_LIMIT,
+  PIPELINE_TRACE_STRING_LIMIT,
+} from "../tracing/tracing-constants.js";
 import type {
+  PipelineContext,
   PipelineHooks,
   PipelinePlan,
   PipelinePlanStep,
@@ -15,6 +20,13 @@ import {
 } from "./mapped-child-progress.js";
 
 const LIVE_FAN_OUT_GROUP_LIMIT = 32;
+
+export function hasProgressObserver(context: PipelineContext): boolean {
+  const hooks = Array.isArray(context.hooks) ? context.hooks : [context.hooks];
+  return (
+    Boolean(context.tracing) || hooks.some((hook) => hook?.onStepProgress || hook?.onStepStatus)
+  );
+}
 
 type ReportProgress = (progress: PipelineStepProgress) => void;
 
@@ -265,6 +277,21 @@ export function createSingleChildTraceProgress(plan: PipelinePlan, report: Repor
   };
 }
 
+// This text also appears in the error stack. Stop before assembling an unbounded trace event.
+export function fanOutSummary(
+  items: readonly string[] | readonly { key: string; error: Error }[]
+): string {
+  const limit = PIPELINE_TRACE_STRING_LIMIT;
+  let summary = "";
+  for (const [index, item] of items.entries()) {
+    if (index) summary += typeof item === "string" ? ", " : "; ";
+    if (typeof item === "string") summary += item.slice(0, limit + 1);
+    else summary += `${item.key.slice(0, limit)}: ${String(item.error.message).slice(0, limit)}`;
+    if (summary.length > limit) return summary.slice(0, limit - 1) + "…";
+  }
+  return summary;
+}
+
 /** Own fan-out counts, activity labels and bounded detail rendering. */
 export function createMappedChildProgress(
   keys: readonly string[],
@@ -371,7 +398,8 @@ export function createMappedChildProgress(
       itemRows.set(key, {
         id: key,
         status: cancelled ? "cancelled" : "failed",
-        label: error.message,
+        // Every later progress snapshot can repeat this label.
+        label: String(error.message).slice(0, PIPELINE_FAN_OUT_TEXT_LIMIT),
       });
       failedKeys.add(key);
       failedItems += 1;
