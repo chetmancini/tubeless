@@ -54,31 +54,37 @@ export type HostedChildPlacement = (
   flush: () => Promise<void>
 ) => ChildPlacement;
 
+interface HostedRunContext {
+  readonly job: RunJob;
+  readonly controller: AbortController;
+  readonly output: HostedOutput;
+  /** Target policy for optional application destinations; receives the actual execution deadline. */
+  readonly wrapExporter?: (
+    exporter: PipelineTraceExporter,
+    deadlineAtMs: number
+  ) => PipelineTraceExporter;
+  readonly tracing?: PipelineTraceExporterOptions<HostedRunTraceContext>;
+  readonly placeChild?: HostedChildPlacement;
+}
+
+interface HostedRunRecovery {
+  readonly journal: PipelineExecutionJournal;
+  readonly deadlineAtMs: number;
+}
+
 export type HostedJobOwnership =
   | { readonly ingest: () => StudioIngest; readonly recovery?: undefined }
   | {
       readonly ingest: () => Omit<StudioIngest, "admit">;
       /** The target has already admitted this attempt and owns the original deadline. */
-      readonly recovery: {
-        readonly journal: PipelineExecutionJournal;
-        readonly deadlineAtMs: number;
-      };
+      readonly recovery: HostedRunRecovery;
     };
 
 export async function runHostedJob(
-  options: HostedJobOwnership & {
-    readonly job: RunJob;
-    readonly commands: ReadonlyMap<string, HostedCommand>;
-    readonly controller: AbortController;
-    readonly output: HostedOutput;
-    /** Target policy for optional application destinations; receives the actual execution deadline. */
-    readonly wrapExporter?: (
-      exporter: PipelineTraceExporter,
-      deadlineAtMs: number
-    ) => PipelineTraceExporter;
-    readonly tracing?: PipelineTraceExporterOptions<HostedRunTraceContext>;
-    readonly placeChild?: HostedChildPlacement;
-  }
+  options: HostedJobOwnership &
+    HostedRunContext & {
+      readonly commands: ReadonlyMap<string, HostedCommand>;
+    }
 ): Promise<void | "unconfirmed"> {
   const { job, ingest, controller, wrapExporter } = options;
   const entry = options.commands.get(job.commandId);
@@ -153,21 +159,14 @@ export type HostedRunHistory =
   | { readonly status: "unconfirmed"; readonly error: unknown };
 
 /** Execute an already-admitted command. Targets own admission, transport and failure evidence. */
-export async function executeHostedRun(options: {
-  readonly job: RunJob;
-  readonly entry: HostedCommand;
-  readonly values: Record<string, unknown>;
-  readonly controller: AbortController;
-  readonly output: HostedOutput;
-  readonly exporter: PipelineTraceExporter & { flush(): Promise<void> };
-  readonly wrapExporter?: (
-    exporter: PipelineTraceExporter,
-    deadlineAtMs: number
-  ) => PipelineTraceExporter;
-  readonly tracing?: PipelineTraceExporterOptions<HostedRunTraceContext>;
-  readonly placeChild?: HostedChildPlacement;
-  readonly recovery?: { readonly journal: PipelineExecutionJournal; readonly deadlineAtMs: number };
-}): Promise<{ exitCode: number; history: HostedRunHistory }> {
+export async function executeHostedRun(
+  options: HostedRunContext & {
+    readonly entry: HostedCommand;
+    readonly values: Record<string, unknown>;
+    readonly exporter: PipelineTraceExporter & { flush(): Promise<void> };
+    readonly recovery?: HostedRunRecovery;
+  }
+): Promise<{ exitCode: number; history: HostedRunHistory }> {
   const { job, entry, controller, output, wrapExporter } = options;
   const deadlineAtMs = options.recovery?.deadlineAtMs ?? Date.now() + job.maxRunDurationMs;
   let rootRunId: string | undefined;

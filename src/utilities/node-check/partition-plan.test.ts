@@ -200,9 +200,15 @@ describe("file partition planning", () => {
       [1000, { kind: "fallback", reason: "unusable-observation" }],
       [1000, { kind: "fallback", reason: "unusable-observation" }],
     ]);
-    const unknown = await planNodeCheckPartitions(inventory, full, { partitions: 1, observations });
-    expect(unknown.partitions[0].files.every(({ estimate }) => estimate.kind === "fallback")).toBe(
-      true
+    const unknown = await planNodeCheckPartitions(inventory, full, {
+      partitions: 1,
+      observations: [...observations, observation("c.js", 9999, { sampleId: "run-2" })],
+    });
+    expect(unknown.partitions[0].files).toMatchObject(
+      inventory.files.map((path) => ({
+        path,
+        estimate: { kind: "fallback", reason: "incompatible-context" },
+      }))
     );
     const otherEnvironment = await digestNodeCheckPartitionTimingContext(inventory, {
       ...timingContext,

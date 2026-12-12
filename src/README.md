@@ -233,6 +233,7 @@ Only boundaries that are not obvious from names are listed.
   without loading execution.
   `cloudflare/runner/queue.ts` owns stage dispatch and settlement. Its claim
   handler manages Bun leases and journal operations in the Studio object.
+  `runner/batch.ts` checks terminal events and stage results before settlement.
   Studio delivers Worker stages from the same queue to a run object named for
   the stage. `cloudflare/stage/run.ts` fences replay using a durable start
   receipt and settles interrupted attempts. The Worker stage uses the identity
@@ -245,8 +246,11 @@ Only boundaries that are not obvious from names are listed.
 ### Workbench
 
 - `workbench-command-specs.ts` is the command inventory for dispatch, help,
-  completion and parsing. It owns static positional bounds and the application
+  completion and parsing. It collects Cloud and remote options from `cloud/spec.ts`
+  and `remote/spec.ts`. Specs own static positional bounds and the application
   argument separator. Handlers validate combinations that depend on the operation.
+  `cloud/command/action.ts` converts Cloud arguments to typed operations before
+  command execution.
 - Normalize project pipelines and direct files into workbench registrations at
   loading boundaries; commands and Studio use the lazy loaders rather than
   branching on source kind.
@@ -271,9 +275,9 @@ Only boundaries that are not obvious from names are listed.
 
 ### Reporter
 
-`interactive-reporter.ts` owns lifecycle and redraw; `live/ticker.ts` owns worker
-startup, fallback and shutdown; `live/frame.ts` is pure rendering through an
-injected writer. `reporter-format.ts` owns shared labels and duration formatting.
+`interactive-reporter.ts` owns lifecycle and redraw. `live/steps.ts` prepares step
+rows and `live/ticker.ts` owns worker startup, fallback and shutdown.
+`live/frame.ts` renders through an injected writer. `reporter-format.ts` owns shared labels and duration formatting.
 `live/protocol.ts` owns worker messages and the shared-memory output lock.
 Only a worker exit permits clearing an abandoned lock.
 

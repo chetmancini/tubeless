@@ -194,7 +194,7 @@ describe("workspace search and listing", () => {
   it("bounds concurrent file reads and retains traversal order after out-of-order completion", async () => {
     const context = await workspace();
     const paths = Array.from({ length: 9 }, (_, index) => join(context.cwd, `file-${index}`));
-    await Promise.all(paths.map((path) => fs.writeFile(path, "needle")));
+    await Promise.all(paths.map((path, index) => fs.writeFile(path, `needle ${index}`)));
     const firstWave = new Map(paths.slice(0, 4).map((path) => [path, defer()]));
     let active = 0;
     let peak = 0;
@@ -223,7 +223,9 @@ describe("workspace search and listing", () => {
       for (const gate of firstWave.values()) gate.resolve();
       result = await searching;
     }
-    expect(result.matches.map(({ path }) => path)).toEqual(paths);
+    expect(result.matches).toEqual(
+      paths.map((path, index) => ({ path, line: 1, text: `needle ${index}` }))
+    );
     expect(peak).toBe(4);
     expect(active).toBe(0);
   });

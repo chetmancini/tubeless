@@ -1,14 +1,8 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readWorkflow } from "../scripts/workflow.test-support.js";
 import { executeAction, type ActionHost } from "./action.js";
-import {
-  CLOUD_DISPATCH_UNAVAILABLE,
-  stickyMarker,
-  type ActionRequest,
-  type CommandResult,
-} from "./report.js";
+import { stickyMarker, type CommandResult } from "./report.js";
+import { readRequest, type ActionRequest } from "./request.js";
 
 function result(stdout: string, exitCode = 0): CommandResult {
   return { stdout, stderr: "", exitCode };
@@ -53,7 +47,7 @@ const planRequest: ActionRequest = {
   mode: "plan",
   comment: true,
   summary: true,
-  cloudToken: "",
+  hasCloudToken: false,
   pullRequest: 8,
 };
 
@@ -66,7 +60,7 @@ describe("action execution", () => {
       return result("import plan");
     });
 
-    const code = await executeAction(planRequest, harness.host);
+    const code = await executeAction({ ...planRequest, hasCloudToken: true }, harness.host);
 
     expect(code).toBe(0);
     expect(calls).toEqual([
@@ -111,6 +105,27 @@ describe("action execution", () => {
     expect(harness.comments).toEqual([]);
   });
 
+  it("runs locally with a blank token and preserves the first failure", async () => {
+    const calls: string[][] = [];
+    const harness = host((args) => {
+      calls.push([...args]);
+      return args[0] === "plan" ? result("bad plan", 3) : result("failed", 6);
+    });
+    const request = readRequest({
+      INPUT_PIPELINE: "orders",
+      INPUT_MODE: "run",
+      INPUT_CLOUD_TOKEN: "   ",
+    });
+    expect(await executeAction(request, harness.host)).toBe(3);
+    expect(calls).toEqual([
+      ["plan", "orders"],
+      ["graph", "orders"],
+      ["run", "orders"],
+    ]);
+    expect(harness.outputs).toEqual([{ plan: "bad plan", mermaid: "" }]);
+    expect(harness.summary[0]).toContain("### Run");
+  });
+
   it("does not run locally when cloud dispatch is still unavailable", async () => {
     const calls: string[][] = [];
     const harness = host((args) => {
@@ -118,12 +133,18 @@ describe("action execution", () => {
       return result(args[0] === "graph" ? "flowchart TD" : "plan");
     });
     const code = await executeAction(
-      { ...planRequest, mode: "run", cloudToken: "secret-token", comment: false },
+      readRequest({
+        INPUT_PIPELINE: "orders",
+        INPUT_MODE: "run",
+        INPUT_CLOUD_TOKEN: "secret-token",
+      }),
       harness.host
     );
     expect(code).toBe(1);
     expect(calls.map((args) => args[0])).toEqual(["plan", "graph"]);
-    expect(harness.summary[0]).toContain(CLOUD_DISPATCH_UNAVAILABLE);
+    expect(harness.summary[0]).toContain("Cloud dispatch is not available yet.");
+    expect(harness.summary[0]).not.toContain("### Run");
+    expect(harness.logs.join("")).not.toContain("secret-token");
     expect(harness.summary[0]).not.toContain("secret-token");
   });
 
@@ -135,10 +156,12 @@ describe("action execution", () => {
   });
 
   it("passes the calling workflow token into the comment step", () => {
-    const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../action.yml"),
-      "utf8"
+    const action = readWorkflow("action.yml") as { runs: { steps: unknown[] } };
+    expect(action.runs.steps).toContainEqual(
+      expect.objectContaining({
+        id: "report",
+        env: expect.objectContaining({ GITHUB_TOKEN: "${{ github.token }}" }),
+      })
     );
-    expect(source).toContain("GITHUB_TOKEN: ${{ github.token }}");
   });
 });

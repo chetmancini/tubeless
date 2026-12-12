@@ -7,7 +7,7 @@ import {
   parseStudioResourcePath,
   STUDIO_API_ACTION,
   STUDIO_API_PATH,
-  STUDIO_GUARD_HEADER,
+  STUDIO_MUTATION,
   STUDIO_GUARD_VALUE,
 } from "../shared/api-paths.js";
 import {
@@ -193,7 +193,10 @@ export function createStudioApiHandler(
           }
         }
       }
-      if (request.method === "POST" && runResource?.action === STUDIO_API_ACTION.cancel) {
+      if (
+        request.method === STUDIO_MUTATION.cancel.method &&
+        runResource?.action === STUDIO_API_ACTION.cancel
+      ) {
         if (!launcher?.cancel) {
           return errorResponse(
             405,
@@ -202,14 +205,7 @@ export function createStudioApiHandler(
             "Start the Studio with a launcher that provides cancel and liveRunIds."
           );
         }
-        if (request.headers.get(STUDIO_GUARD_HEADER.cancel) !== STUDIO_GUARD_VALUE) {
-          return errorResponse(
-            415,
-            "cancel_guard_required",
-            "A same-origin cancel request is required.",
-            `Send ${STUDIO_GUARD_HEADER.cancel}: ${STUDIO_GUARD_VALUE} from the Studio origin.`
-          );
-        }
+        requireMutationGuard(request, "cancel");
         const runId = decodePathSegment(runResource.encodedId);
         const result = await launcher.cancel(runId);
         if (!result.cancelled) {
@@ -222,7 +218,10 @@ export function createStudioApiHandler(
         }
         return jsonResponse({ cancelled: true, runId: result.runId }, 202);
       }
-      if (request.method === "DELETE" && url.pathname === STUDIO_API_PATH.history) {
+      if (
+        request.method === STUDIO_MUTATION.history.method &&
+        url.pathname === STUDIO_API_PATH.history
+      ) {
         if (!history) {
           return errorResponse(
             405,
@@ -231,14 +230,7 @@ export function createStudioApiHandler(
             "Start the Studio with a history maintenance adapter."
           );
         }
-        if (request.headers.get(STUDIO_GUARD_HEADER.clear) !== STUDIO_GUARD_VALUE) {
-          return errorResponse(
-            415,
-            "history_guard_required",
-            "A same-origin history request is required.",
-            `Send ${STUDIO_GUARD_HEADER.clear}: ${STUDIO_GUARD_VALUE} from the Studio origin.`
-          );
-        }
+        requireMutationGuard(request, "history");
         const cleared = await eventState.clear(history);
         return jsonResponse({ cleared: true, ...cleared });
       }
@@ -246,7 +238,10 @@ export function createStudioApiHandler(
         return jsonResponse({ ...options.catalogIdentity, commands });
       }
       const commandResource = parseStudioResourcePath(url.pathname, STUDIO_API_PATH.commands);
-      if (request.method === "POST" && commandResource?.action === STUDIO_API_ACTION.plan) {
+      if (
+        request.method === STUDIO_MUTATION.plan.method &&
+        commandResource?.action === STUDIO_API_ACTION.plan
+      ) {
         const commandId = decodePathSegment(commandResource.encodedId);
         if (!launcher?.plan || !commandById.get(commandId)?.canPlan) {
           return errorResponse(
@@ -256,17 +251,7 @@ export function createStudioApiHandler(
             "Choose a command with canPlan or start the Studio with a planning launcher."
           );
         }
-        if (
-          !request.headers.get("content-type")?.startsWith("application/json") ||
-          request.headers.get(STUDIO_GUARD_HEADER.plan) !== STUDIO_GUARD_VALUE
-        ) {
-          return errorResponse(
-            415,
-            "plan_guard_required",
-            "A same-origin JSON plan request is required.",
-            `Send application/json with ${STUDIO_GUARD_HEADER.plan}: ${STUDIO_GUARD_VALUE} from the Studio origin.`
-          );
-        }
+        requireMutationGuard(request, "plan");
         const input = parseStudioPlanInput(await readJsonBody(request));
         if (!input) {
           return errorResponse(
@@ -278,7 +263,10 @@ export function createStudioApiHandler(
         }
         return jsonResponse({ plan: await launcher.plan(commandId, input) });
       }
-      if (request.method === "POST" && commandResource?.action === STUDIO_API_ACTION.launch) {
+      if (
+        request.method === STUDIO_MUTATION.launch.method &&
+        commandResource?.action === STUDIO_API_ACTION.launch
+      ) {
         if (!launcher) {
           return errorResponse(
             405,
@@ -287,17 +275,7 @@ export function createStudioApiHandler(
             "Start the Studio with an execution launcher."
           );
         }
-        if (
-          !request.headers.get("content-type")?.startsWith("application/json") ||
-          request.headers.get(STUDIO_GUARD_HEADER.launch) !== STUDIO_GUARD_VALUE
-        ) {
-          return errorResponse(
-            415,
-            "launch_guard_required",
-            "A same-origin JSON launch request is required.",
-            `Send application/json with ${STUDIO_GUARD_HEADER.launch}: ${STUDIO_GUARD_VALUE} from the Studio origin.`
-          );
-        }
+        requireMutationGuard(request, "launch");
         const launch = parseStudioLaunchRequest(await readJsonBody(request));
         if (!launch) {
           return errorResponse(
@@ -360,6 +338,21 @@ export function createStudioApiHandler(
       return unexpectedStudioErrorResponse(error);
     }
   };
+}
+
+function requireMutationGuard(request: Request, operation: keyof typeof STUDIO_MUTATION): void {
+  const { guard, json } = STUDIO_MUTATION[operation];
+  if (
+    request.headers.get(guard) !== STUDIO_GUARD_VALUE ||
+    (json && !request.headers.get("content-type")?.startsWith("application/json"))
+  ) {
+    throw new StudioRequestError(
+      `${operation}_guard_required`,
+      `A same-origin ${json ? "JSON " : ""}${operation} request is required.`,
+      415,
+      `Send ${json ? "application/json with " : ""}${guard}: ${STUDIO_GUARD_VALUE} from the Studio origin.`
+    );
+  }
 }
 
 function runNotFound(): Response {

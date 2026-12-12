@@ -149,32 +149,48 @@ export type SingleChildStepConfig<TOptions extends object> = ChildPipelineStepDe
   ) => unknown;
 };
 
+function composedStepFields<TOptions extends object>(
+  config:
+    | SingleChildStepConfig<TOptions>
+    | MappedChildStepConfig<TOptions>
+    | RemoteStepConfig<TOptions>
+) {
+  const {
+    dependsOn,
+    optionalDependsOn,
+    skipAfterFailureOf,
+    name,
+    description,
+    metadata,
+    dryRun,
+    skip,
+  } = config;
+  return {
+    dependsOn,
+    optionalDependsOn,
+    skipAfterFailureOf,
+    name,
+    description,
+    metadata,
+    dryRun,
+    ...(skip === undefined ? {} : { skip }),
+  };
+}
+
 export function buildPipelineStep<TOptions extends object>(
   buildStep: BuildStep<TOptions>,
   id: string,
   config: SingleChildStepConfig<TOptions>
 ): AnyStep<TOptions> {
   if (typeof config.controls !== "function") rejectChildOutputRecovery(config.controls);
-  const definition: StepDefinitionBody<TOptions> = {
+  return buildStep(id, {
     [STEP_NESTED_PIPELINE]: {
-      mode: "single" as const,
+      mode: "single",
       ...childPipelineMetadata(config.pipeline),
     },
-    dependsOn: config.dependsOn,
-    optionalDependsOn: config.optionalDependsOn,
-    skipAfterFailureOf: config.skipAfterFailureOf,
-    name: config.name,
-    description: config.description,
-    metadata: config.metadata,
-    dryRun: config.dryRun,
+    ...composedStepFields(config),
     run: createSingleChildRunner({ ...config, stepId: id }),
-  };
-
-  const skip = config.skip;
-  if (skip !== undefined) {
-    definition.skip = skip;
-  }
-  return buildStep(id, definition);
+  });
 }
 
 export interface RemoteStepConfig<TOptions extends object> {
@@ -198,24 +214,13 @@ export function buildRemoteStep<TOptions extends object>(
 ): AnyStep<TOptions> {
   const remote: NonNullable<PipelinePlanStep["remote"]> = { engine: config.adapter.engine };
   if (config.adapter.target !== undefined) remote.target = config.adapter.target;
-  const definition: StepDefinitionBody<TOptions> = {
+  return buildStep(id, {
     [STEP_REMOTE]: remote,
-    dependsOn: config.dependsOn,
-    optionalDependsOn: config.optionalDependsOn,
-    skipAfterFailureOf: config.skipAfterFailureOf,
-    name: config.name,
-    description: config.description,
-    metadata: config.metadata,
-    dryRun: config.dryRun,
+    ...composedStepFields(config),
     outputSchema: config.outputSchema,
     run: (inputs: Record<string, unknown>, context: PipelineStepContext<TOptions>) =>
       config.adapter.invoke(config.mapInput(inputs, context), context),
-  };
-  const skip = config.skip;
-  if (skip !== undefined) {
-    definition.skip = skip;
-  }
-  return buildStep(id, definition);
+  });
 }
 
 export type MappedChildStepConfig<TOptions extends object> = MappedChildPipelineStepDefinition<
@@ -255,28 +260,16 @@ export function buildMappedPipelineStep<TOptions extends object>(
       `forEachPipeline onItemFailure must be one of fail, stop, collect, got ${String(config.onItemFailure)}`
     );
   }
-  const definition: StepDefinitionBody<TOptions> = {
+  return buildStep(id, {
     [STEP_NESTED_PIPELINE]: {
-      mode: "for-each" as const,
+      mode: "for-each",
       concurrency:
         typeof configuredConcurrency === "function" ? "dynamic" : (configuredConcurrency ?? 1),
       ...childPipelineMetadata(config.pipeline),
     },
-    dependsOn: config.dependsOn,
-    optionalDependsOn: config.optionalDependsOn,
-    skipAfterFailureOf: config.skipAfterFailureOf,
-    name: config.name,
-    description: config.description,
-    metadata: config.metadata,
-    dryRun: config.dryRun,
+    ...composedStepFields(config),
     run: createMappedChildRunner({ ...config, stepId: id }),
-  };
-
-  const skip = config.skip;
-  if (skip !== undefined) {
-    definition.skip = skip;
-  }
-  return buildStep(id, definition);
+  });
 }
 
 export type IterationStepConfig<TOptions extends object> = Omit<

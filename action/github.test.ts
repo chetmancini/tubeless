@@ -4,8 +4,9 @@ import {
   COMMENT_PAGE_SIZE,
   COMMENT_RESPONSE_LIMIT_BYTES,
   createGitHubCommentStore,
+  publishStickyComment,
 } from "./github.js";
-import { ACTION_COMMENT_AUTHOR, publishStickyComment, stickyMarker } from "./report.js";
+import { stickyMarker } from "./report.js";
 
 interface Recorded {
   url: string;
@@ -39,9 +40,14 @@ describe("GitHub sticky comments", () => {
       if (url.includes(`/comments?per_page=${COMMENT_PAGE_SIZE}&page=1`)) {
         return jsonResponse([
           {
+            id: 3,
+            body: `${stickyMarker("import")}\nquoted`,
+            user: { login: "chet" },
+          },
+          {
             id: 9,
             body: `${stickyMarker("import")}\nprevious`,
-            user: { login: ACTION_COMMENT_AUTHOR },
+            user: { login: "github-actions[bot]" },
           },
         ]);
       }

@@ -1,4 +1,35 @@
-import { isActionStickyComment, type CommentStore, type StickyComment } from "./report.js";
+export interface StickyComment {
+  readonly id: number;
+  readonly body: string;
+  readonly author: string;
+}
+
+/** Login GitHub assigns to comments created with the workflow's `github.token`. */
+const ACTION_COMMENT_AUTHOR = "github-actions[bot]";
+
+export interface CommentStore {
+  findSticky(marker: string): Promise<StickyComment | undefined>;
+  create(body: string): Promise<void>;
+  update(id: number, body: string): Promise<void>;
+}
+
+function isActionStickyComment(comment: StickyComment, marker: string): boolean {
+  return comment.author === ACTION_COMMENT_AUTHOR && comment.body.includes(marker);
+}
+
+export async function publishStickyComment(
+  store: CommentStore,
+  body: string,
+  marker: string
+): Promise<"created" | "updated"> {
+  const existing = await store.findSticky(marker);
+  if (existing) {
+    await store.update(existing.id, body);
+    return "updated";
+  }
+  await store.create(body);
+  return "created";
+}
 
 export const COMMENT_PAGE_SIZE = 100;
 export const COMMENT_PAGE_LIMIT = 50;

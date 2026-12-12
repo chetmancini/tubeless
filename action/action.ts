@@ -1,13 +1,9 @@
-import {
-  cloudRunBlocked,
-  displayArgs,
-  graphArgs,
-  planArgs,
-  renderReport,
-  runArgs,
-  type ActionRequest,
-  type CommandResult,
-} from "./report.js";
+import { renderReport, type CommandResult } from "./report.js";
+import type { ActionRequest } from "./request.js";
+
+function displayArgs(args: readonly string[]): string {
+  return args.map((arg) => (/[\s"]/u.test(arg) ? JSON.stringify(arg) : arg)).join(" ");
+}
 
 export interface ActionHost {
   run(args: readonly string[]): CommandResult;
@@ -20,13 +16,14 @@ export interface ActionHost {
 export async function executeAction(request: ActionRequest, host: ActionHost): Promise<number> {
   if (request.pipeline === "") throw new Error("pipeline is required.");
 
-  const planCommand = planArgs(request.pipeline, request.mode);
-  host.log(`tubeless ${displayArgs(planCommand)}`);
-  const plan = host.run(planCommand);
+  function run(...args: string[]): CommandResult {
+    host.log(`tubeless ${displayArgs(args)}`);
+    return host.run(args);
+  }
 
-  const graphCommand = graphArgs(request.pipeline);
-  host.log(`tubeless ${displayArgs(graphCommand)}`);
-  const graph = host.run(graphCommand);
+  const { pipeline, mode } = request;
+  const plan = mode === "dry-run" ? run("plan", "--dry-run", pipeline) : run("plan", pipeline);
+  const graph = run("graph", pipeline);
 
   // TODO(tubeless-cloud): When cloud-token is set and mode is run, POST the run
   // to the Tubeless Cloud HTTP API instead of invoking `tubeless run`.
@@ -34,24 +31,11 @@ export async function executeAction(request: ActionRequest, host: ActionHost): P
   // marks that HTTP transport as an internal CLI contract, and this repository
   // does not document a public request shape. Skip dispatch until it does, and
   // do not run the pipeline locally in its place.
-  const cloudBlocked = cloudRunBlocked(request.mode, request.cloudToken);
-  let execution: CommandResult | undefined;
-  if (!cloudBlocked) {
-    const executionCommand = runArgs(request.pipeline, request.mode);
-    if (executionCommand) {
-      host.log(`tubeless ${displayArgs(executionCommand)}`);
-      execution = host.run(executionCommand);
-    }
-  }
+  let execution: CommandResult | "cloud-blocked" | undefined;
+  if (mode === "dry-run") execution = run("run", pipeline, "--", "--dry-run");
+  if (mode === "run") execution = request.hasCloudToken ? "cloud-blocked" : run("run", pipeline);
 
-  const markdown = renderReport({
-    pipeline: request.pipeline,
-    mode: request.mode,
-    plan,
-    graph,
-    ...(execution ? { execution } : {}),
-    cloudBlocked,
-  });
+  const markdown = renderReport({ pipeline, mode, plan, graph, execution });
   host.writeOutputs({
     plan: plan.stdout,
     mermaid: graph.exitCode === 0 ? graph.stdout.trim() : "",
@@ -62,10 +46,7 @@ export async function executeAction(request: ActionRequest, host: ActionHost): P
     else await host.comment(markdown);
   }
 
-  const failed = [plan, graph, execution].find(
-    (result) => result !== undefined && result.exitCode !== 0
-  );
-  if (failed) return failed.exitCode;
-  if (cloudBlocked) return 1;
-  return 0;
+  if (plan.exitCode !== 0) return plan.exitCode;
+  if (graph.exitCode !== 0) return graph.exitCode;
+  return execution === "cloud-blocked" ? 1 : (execution?.exitCode ?? 0);
 }

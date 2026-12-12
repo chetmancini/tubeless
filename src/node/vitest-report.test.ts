@@ -104,9 +104,10 @@ describe("optional Vitest structured adapter", () => {
       });
       expect(failed.failures[0]?.message).toContain("expected 4 to be 5");
       expect(failed.durationMs).toBeGreaterThanOrEqual(0);
-      expect(
-        result.report.tests.filter((t) => t.title === "duplicate").every((t) => t.ambiguous)
-      ).toBe(true);
+      expect(result.report.tests.filter((test) => test.title === "duplicate")).toMatchObject([
+        { ambiguous: true },
+        { ambiguous: true },
+      ]);
       expect(new Set(result.report.tests.map((t) => t.id)).size).toBe(9);
       expect(result.report.tests.find((t) => t.title === "retried")?.outcome).toBe("passed");
       expect(readCheckReport(JSON.stringify(result.report))).toEqual(result);
@@ -223,8 +224,7 @@ describe("optional Vitest structured adapter", () => {
         state: "available",
         report: { process: { status }, tests: [{ outcome: "passed" }] },
       });
-      if (result.state === "available")
-        expect(result.report.tests[0]).not.toHaveProperty("durationMs");
+      expect(result).not.toHaveProperty("report.tests.0.durationMs");
     }
   });
 });

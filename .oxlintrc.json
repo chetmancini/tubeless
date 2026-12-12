@@ -147,14 +147,10 @@
       "error",
       {
         "allow": {
-          "scripts/eval-agent.mjs": 668,
           "src/core/child-execution.ts": 574,
           "src/core/pipeline-steps.ts": 571,
           "src/core/pipeline-types.ts": 700,
-          "src/reporter/interactive-reporter.ts": 624,
-          "src/studio/browser/app.tsx": 628,
-          "src/tracing/tracing-schema.ts": 817,
-          "src/workbench/workbench-command-specs.ts": 675
+          "src/tracing/tracing-schema.ts": 817
         }
       }
     ],
@@ -178,7 +174,7 @@
       {
         "allow": {
           "scripts/check-release-commit.test.ts": 2,
-          "scripts/eval-agent.test.ts": 12,
+          "scripts/eval-agent.test.ts": 3,
           "scripts/run-pipeline-command.test.ts": 2,
           "src/agent/agent.test.ts": 2,
           "src/agent/anthropic.test.ts": 5,
@@ -195,7 +191,6 @@
           "src/agent/provider-workers.test.ts": 5,
           "src/agent/subagents.test.ts": 2,
           "src/agent/transcript.test.ts": 3,
-          "src/cli/cli.test.ts": 1,
           "src/cloudflare/cloudflare-app.test.ts": 4,
           "src/core/child-progress-external.test.ts": 3,
           "src/core/child-progress.test.ts": 12,
@@ -209,8 +204,6 @@
           "src/core/pipeline-public-policy.test.ts": 1,
           "src/core/pipeline-supplied-outputs.test.ts": 1,
           "src/hosting/collector/client.test.ts": 1,
-          "src/node/vitest-report.test.ts": 1,
-          "src/reporter/interactive-reporter.test.ts": 6,
           "src/reporter/live/ticker.test.ts": 2,
           "src/run-store/agents/history.test.ts": 1,
           "src/run-store/agents/transcript/ndjson.test.ts": 4,

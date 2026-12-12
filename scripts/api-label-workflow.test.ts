@@ -1,10 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const workflowPath = join(root, ".github/workflows/api-label.yml");
+import { readWorkflow } from "./workflow.test-support.js";
 
 interface WorkflowStep {
   uses?: string;
@@ -22,17 +18,7 @@ interface Workflow {
   jobs: Record<string, WorkflowJob>;
 }
 
-const workflow = JSON.parse(
-  execFileSync(
-    "bun",
-    [
-      "-e",
-      "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(Bun.argv.at(-1)).text())))",
-      workflowPath,
-    ],
-    { encoding: "utf8" }
-  )
-) as Workflow;
+const workflow = readWorkflow(".github/workflows/api-label.yml") as Workflow;
 
 // Bun's YAML parser may read the key `on` as the boolean `true`.
 const trigger = workflow.on ?? workflow.true ?? {};

@@ -7,7 +7,7 @@ import {
   type RunnerStageRequest,
 } from "../../hosting/runner-protocol.js";
 import type { CloudflareRunnerClaims } from "../runner/claims.js";
-import { digestRunnerLease, readRunnerLease } from "../runner/lease.js";
+import { digestRunnerLease, readRunnerLease, type RunnerLease } from "../runner/lease.js";
 import type { DurableStorageLike } from "../cloudflare-storage.js";
 import type { WorkerStageIdentity } from "./run.js";
 
@@ -48,10 +48,7 @@ export class WorkerStageDispatch {
         : request,
     ]);
     return this.deps.storage.transaction(async () => {
-      const root = readRunnerLease(
-        this.deps.claims.lease(id, digest, deploymentId),
-        this.deps.now()
-      );
+      const root = this.deps.claims.lease(id, digest, deploymentId);
       if (root.kind !== "active" || root.job.kind !== "root" || !root.job.workerChildren)
         return { accepted: false };
       const status = this.deps.store.executions.status(id);
@@ -124,8 +121,8 @@ export class WorkerStageDispatch {
   }
 
   /** Private RPCs identify the stage by its durable object name and admitted deployment. */
-  lookup(job: WorkerStageIdentity) {
-    return this.#sql
+  lease(job: WorkerStageIdentity): RunnerLease {
+    const row = this.#sql
       .exec(
         `SELECT * FROM tubeless_runner_queue
        WHERE target = 'cloudflare' AND id = ? AND launch_id = ? AND deployment_id = ?`,
@@ -134,10 +131,11 @@ export class WorkerStageDispatch {
         job.deploymentId
       )
       .toArray()[0];
+    return readRunnerLease(row, this.deps.now());
   }
 
   status(job: WorkerStageIdentity) {
-    const row = readRunnerLease(this.lookup(job), this.deps.now());
+    const row = this.lease(job);
     return {
       active:
         row.kind === "active" &&

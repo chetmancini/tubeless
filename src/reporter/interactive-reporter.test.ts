@@ -2,7 +2,7 @@ import { closeSync, openSync, readFileSync, unlinkSync, writeSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { v8StepCacheCodec } from "../utilities/cache-storage.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createPipelineTestRuntime, overrideStep } from "../testing/testing.js";
 import { createPipelineReporter, type ReporterOutput } from "./interactive-reporter.js";
 import { renderTerminal } from "./live/ticker.test-support.js";
@@ -211,64 +211,65 @@ describe("createPipelineReporter", () => {
     }
   });
 
-  it.each([
-    { columns: 140, tracing: false },
-    { columns: 140, tracing: true },
-    { columns: 100, tracing: true },
-  ])(
-    "attributes nested logs to the root step and keeps failed pane output for %j",
-    async ({ columns, tracing }) => {
-      const output = { ...captureOutput(true, columns), rows: 12 };
-      const reporter = createPipelineReporter({
-        color: "never",
-        log: captureLog(),
-        mode: "interactive",
-        output,
-        symbols: "ascii",
-      });
-      const { step, fromPipeline } = createSteps();
-      const inner = definePipeline({
-        id: "inner",
-        steps: [
-          step("probe", {
-            run: (_inputs, context) => {
-              context.log.log("nested detail");
-              throw new Error("probe failed");
-            },
-          }),
-        ],
-      });
-      const pipeline = definePipeline({
-        id: "attributed",
-        steps: [
-          step("quiet", { name: "Quiet", run: (_inputs, context) => context.log.log("all good") }),
-          fromPipeline("check", { pipeline: inner, mapOptions: () => ({}) }),
-        ],
-      });
-      const result = await pipeline.run({}, undefined, {
-        cwd: "/tmp",
-        hooks: reporter.hooks,
-        log: reporter.log,
-        tracing: tracing ? { exporter: { export: () => undefined } } : undefined,
-      });
-      reporter.dispose();
+  async function renderNestedFailure(columns: number, tracing: boolean) {
+    const output = { ...captureOutput(true, columns), rows: 12 };
+    const reporter = createPipelineReporter({
+      color: "never",
+      log: captureLog(),
+      mode: "interactive",
+      output,
+      symbols: "ascii",
+    });
+    const { step, fromPipeline } = createSteps();
+    const inner = definePipeline({
+      id: "inner",
+      steps: [
+        step("probe", {
+          run: (_inputs, context) => {
+            context.log.log("nested detail");
+            throw new Error("probe failed");
+          },
+        }),
+      ],
+    });
+    const pipeline = definePipeline({
+      id: "attributed",
+      steps: [
+        step("quiet", { name: "Quiet", run: (_inputs, context) => context.log.log("all good") }),
+        fromPipeline("check", { pipeline: inner, mapOptions: () => ({}) }),
+      ],
+    });
+    const result = await pipeline.run({}, undefined, {
+      cwd: "/tmp",
+      hooks: reporter.hooks,
+      log: reporter.log,
+      tracing: tracing ? { exporter: { export: () => undefined } } : undefined,
+    });
+    reporter.dispose();
 
-      expect(result.status).toBe("failed");
-      const screen = renderTerminal(output.chunks.join(""), columns);
+    expect(result.status).toBe("failed");
+    return renderTerminal(output.chunks.join(""), columns);
+  }
+
+  it("attributes nested logs to the root step on narrow terminals", async () => {
+    const screen = await renderNestedFailure(100, true);
+    expect(screen).toContain("[Quiet] all good");
+    expect(screen).toContain("[check] nested detail");
+    expect(screen).not.toContain("fail check output:");
+  });
+
+  it.each([false, true])(
+    "retains pane output only for the failed step with tracing=%s",
+    async (tracing) => {
+      const screen = await renderNestedFailure(140, tracing);
       const failedOutput = screen.indexOf("fail check output:");
-      if (columns < 120) {
-        expect(screen).toContain("[Quiet] all good");
-        expect(screen).toContain("[check] nested detail");
-        expect(failedOutput).toBe(-1);
-      } else {
-        expect(screen.join("\n")).not.toContain("all good");
-        expect(screen.slice(failedOutput)).toEqual(["fail check output:", "    nested detail"]);
-        expect(screen.slice(0, failedOutput)).toContainEqual(
-          expect.stringMatching(
-            /^ {2}fail check \(\d+ms\): Child pipeline inner failed at probe: probe failed$/
-          )
-        );
-      }
+      expect(screen.join("\n")).not.toContain("all good");
+      expect(screen.slice(failedOutput)).toEqual(["fail check output:", "    nested detail"]);
+      expect(screen.slice(0, failedOutput)).toContainEqual(
+        expect.stringMatching(
+          /^ {2}fail check \(\d+ms\): Child pipeline inner failed at probe: probe failed$/
+        )
+      );
     }
   );
 
@@ -837,23 +838,19 @@ describe("createPipelineReporter", () => {
     });
     const { step } = createSteps();
     const load = step("load", {
-      run: async (_inputs, context) => {
+      run: (_inputs, context) => {
         context.reportProgress({
           completed: 1,
           total: 2,
           details: [{ id: "shard-b", label: "write", status: "running" }],
         });
-        await new Promise((resolve) => setTimeout(resolve, 20));
         return "done";
       },
     });
     const pipeline = definePipeline({
       id: "no-color-shimmer",
       steps: [load],
-      finalize: async (outputs) => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        return outputs.load;
-      },
+      finalize: (outputs) => outputs.load,
     });
 
     await pipeline.run({}, undefined, { cwd: "/tmp", hooks: reporter.hooks, log: reporter.log });
@@ -881,7 +878,7 @@ describe("createPipelineReporter", () => {
     const { step } = createSteps();
     const load = step("load", {
       name: "Load Data",
-      run: async (_inputs, context) => {
+      run: (_inputs, context) => {
         context.reportProgress({
           completed: 1,
           total: 2,
@@ -891,7 +888,6 @@ describe("createPipelineReporter", () => {
             { id: "shard-a", label: "parse", status: "completed" },
           ],
         });
-        await new Promise((resolve) => setTimeout(resolve, 30));
         return "done";
       },
     });
@@ -902,10 +898,7 @@ describe("createPipelineReporter", () => {
     const pipeline = definePipeline({
       id: "shimmer-test",
       steps: [load, write],
-      finalize: async (outputs) => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        return outputs.write;
-      },
+      finalize: (outputs) => outputs.write,
     });
 
     await pipeline.run({}, undefined, { cwd: "/tmp", hooks: reporter.hooks, log: reporter.log });
@@ -922,35 +915,28 @@ describe("createPipelineReporter", () => {
     });
     const completed = frames.at(-1) ?? "";
 
-    expect(runningLoad).toBeDefined();
-    expect(runningLoad).toMatch(/\u001B\[0;[12];36m/);
-    expect(strip(runningLoad ?? "")).toMatch(/Load Data/);
-    expect(strip(runningLoad ?? "")).toMatch(/shard-b write/);
-    expect(strip(runningLoad ?? "")).toContain("shard-a");
+    assert.isDefined(runningLoad);
+    expect(strip(runningLoad)).toContain("shard-b write");
     expect(runningLoad).not.toContain("\u0004");
 
-    const loadLine = (runningLoad ?? "")
-      .split("\n")
-      .find((line) => strip(line).includes("Load Data"));
-    const runningDetail = (runningLoad ?? "")
-      .split("\n")
-      .find((line) => strip(line).includes("shard-b"));
-    const completedDetail = (runningLoad ?? "")
-      .split("\n")
-      .find((line) => strip(line).includes("shard-a"));
-    const waitingWrite = (runningLoad ?? "")
-      .split("\n")
-      .find((line) => strip(line).includes("write") && strip(line).includes("waiting"));
+    const lines = runningLoad.split("\n");
+    const loadLine = lines.find((line) => strip(line).includes("Load Data"));
+    const runningDetail = lines.find((line) => strip(line).includes("shard-b"));
+    const completedDetail = lines.find((line) => strip(line).includes("shard-a"));
+    const waitingWrite = lines.find(
+      (line) => strip(line).includes("write") && strip(line).includes("waiting")
+    );
 
     expect(loadLine).toMatch(/\u001B\[0m\u001B\[0;[12];36m/);
     expect(runningDetail).toMatch(/\u001B\[0;[12];36m/);
     expect(runningDetail).not.toContain("\u001B[2m");
     expect(completedDetail).toContain("\u001B[2m");
     expect(completedDetail).not.toMatch(/\u001B\[0;[12];36m/);
+    assert.isDefined(waitingWrite);
     expect(waitingWrite).not.toMatch(/\u001B\[0;[12];36m/);
 
-    expect(runningFinalize).toBeDefined();
-    const finalizeLine = (runningFinalize ?? "")
+    assert.isDefined(runningFinalize);
+    const finalizeLine = runningFinalize
       .split("\n")
       .find((line) => strip(line).includes("finalize") && !strip(line).includes("ok finalize"));
     expect(finalizeLine).toMatch(/\u001B\[0;[12];36m/);
@@ -960,9 +946,9 @@ describe("createPipelineReporter", () => {
     );
   });
 
-  it("flushes a coalesced progress burst after the refresh interval", async () => {
+  const refreshIntervalMs = 80;
+  function progressBurst() {
     vi.useFakeTimers();
-    const refreshIntervalMs = 80;
     const output = captureOutput();
     const reporter = createPipelineReporter({
       color: "never",
@@ -976,172 +962,69 @@ describe("createPipelineReporter", () => {
     });
     const plan = progressivePipeline().plan();
     const load = plan.steps.find((step) => step.id === "load");
-    expect(load).toBeDefined();
-    if (!load) return;
-
+    assert.isDefined(load);
+    onTestFinished(reporter.dispose);
     reporter.hooks.onPipelineStart?.(plan);
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 4, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    expect(output.chunks.join("")).toContain("4/10 records");
+    const report = (completed: number) =>
+      reporter.hooks.onStepStatus?.({
+        attemptId: "attempt-1",
+        pipelineId: plan.pipelineId,
+        progress: { completed, total: 10, message: "records" },
+        status: "running",
+        step: load,
+      });
+    const complete = () =>
+      reporter.hooks.onStepStatus?.({
+        attemptId: "attempt-1",
+        finishedAtMs: Date.now(),
+        id: load.id,
+        pipelineId: plan.pipelineId,
+        startedAtMs: Date.now(),
+        status: "completed",
+        step: load,
+      });
+    return { output, reporter, report, complete };
+  }
 
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 8, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
+  it.each([0, refreshIntervalMs - 1])(
+    "flushes an update sent %dms into the interval at the original deadline",
+    async (delay) => {
+      const { output, report } = progressBurst();
+      report(4);
+      expect(output.chunks.join("")).toContain("4/10 records");
+
+      await vi.advanceTimersByTimeAsync(delay);
+      report(8);
+      await vi.advanceTimersByTimeAsync(refreshIntervalMs - delay - 1);
+      expect(output.chunks.join("")).not.toContain("8/10 records");
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(output.chunks.join("")).toContain("8/10 records");
+    }
+  );
+
+  it("flushes pending progress before completion without repainting later", async () => {
+    const { output, report, complete } = progressBurst();
+    report(4);
+    report(8);
     expect(output.chunks.join("")).not.toContain("8/10 records");
 
+    complete();
+    const completed = output.chunks.join("");
+    expect(completed).toMatch(/8\/10 records[\s\S]*✓ load \(\d+ms\)/);
     await vi.advanceTimersByTimeAsync(refreshIntervalMs);
-    expect(output.chunks.join("")).toContain("8/10 records");
-    reporter.dispose();
-  });
-
-  it("flushes a late-window coalesced update at the cadence deadline", async () => {
-    vi.useFakeTimers();
-    const refreshIntervalMs = 80;
-    const output = captureOutput();
-    const reporter = createPipelineReporter({
-      color: "never",
-      log: captureLog(),
-      mode: "interactive",
-      output,
-      progressBarWidth: 10,
-      refreshIntervalMs,
-      symbols: "unicode",
-      terminal: { color: false, isTTY: true, unicode: true },
-    });
-    const plan = progressivePipeline().plan();
-    const load = plan.steps.find((step) => step.id === "load");
-    expect(load).toBeDefined();
-    if (!load) return;
-
-    reporter.hooks.onPipelineStart?.(plan);
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 4, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    expect(output.chunks.join("")).toContain("4/10 records");
-
-    await vi.advanceTimersByTimeAsync(refreshIntervalMs - 1);
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 8, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    expect(output.chunks.join("")).not.toContain("8/10 records");
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(output.chunks.join("")).toContain("8/10 records");
-    reporter.dispose();
-  });
-
-  it("cancels the trailing flush when a status event already painted", async () => {
-    vi.useFakeTimers();
-    const refreshIntervalMs = 80;
-    const output = captureOutput();
-    const reporter = createPipelineReporter({
-      color: "never",
-      log: captureLog(),
-      mode: "interactive",
-      output,
-      progressBarWidth: 10,
-      refreshIntervalMs,
-      symbols: "unicode",
-      terminal: { color: false, isTTY: true, unicode: true },
-    });
-    const plan = progressivePipeline().plan();
-    const load = plan.steps.find((step) => step.id === "load");
-    expect(load).toBeDefined();
-    if (!load) return;
-
-    reporter.hooks.onPipelineStart?.(plan);
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 4, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 8, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    expect(output.chunks.join("")).not.toContain("8/10 records");
-
-    const writesBeforeStatus = output.chunks.length;
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      finishedAtMs: Date.now(),
-      id: load.id,
-      pipelineId: plan.pipelineId,
-      startedAtMs: Date.now(),
-      status: "completed",
-      step: load,
-    });
-    const writesAfterStatus = output.chunks.length;
-    expect(writesAfterStatus).toBeGreaterThan(writesBeforeStatus);
-    expect(output.chunks.join("")).toMatch(/✓ load \(\d+ms\)/);
-
-    await vi.advanceTimersByTimeAsync(refreshIntervalMs);
-    expect(output.chunks.length).toBe(writesAfterStatus);
-    reporter.dispose();
+    expect(output.chunks.join("")).toBe(completed);
   });
 
   it("does not write after dispose with a pending trailing flush", async () => {
-    vi.useFakeTimers();
-    const refreshIntervalMs = 80;
-    const output = captureOutput();
-    const reporter = createPipelineReporter({
-      color: "never",
-      log: captureLog(),
-      mode: "interactive",
-      output,
-      progressBarWidth: 10,
-      refreshIntervalMs,
-      symbols: "unicode",
-      terminal: { color: false, isTTY: true, unicode: true },
-    });
-    const plan = progressivePipeline().plan();
-    const load = plan.steps.find((step) => step.id === "load");
-    expect(load).toBeDefined();
-    if (!load) return;
-
-    reporter.hooks.onPipelineStart?.(plan);
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 4, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-    reporter.hooks.onStepStatus?.({
-      attemptId: "attempt-1",
-      pipelineId: plan.pipelineId,
-      progress: { completed: 8, total: 10, message: "records" },
-      status: "running",
-      step: load,
-    });
-
-    expect(() => reporter.dispose()).not.toThrow();
-    const writesAfterDispose = output.chunks.length;
+    const { output, reporter, report } = progressBurst();
+    report(4);
+    report(8);
+    reporter.dispose();
+    const afterDispose = output.chunks.join("");
     await vi.advanceTimersByTimeAsync(refreshIntervalMs);
-    expect(output.chunks.length).toBe(writesAfterDispose);
-    expect(output.chunks.join("")).not.toContain("8/10 records");
+    expect(output.chunks.join("")).toBe(afterDispose);
+    expect(afterDispose).not.toContain("8/10 records");
   });
 });
 

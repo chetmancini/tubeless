@@ -19,6 +19,14 @@ function studioError(code: string, message: string, hint: string) {
   return { code, hint, message };
 }
 
+async function expectGuardRequired(response: Response, code: string, header: string) {
+  expect(response.status).toBe(415);
+  await expect(response.json()).resolves.toMatchObject({
+    code,
+    hint: expect.stringContaining(header + ": 1"),
+  });
+}
+
 const untrustedHostError = studioError(
   "untrusted_host",
   "The request host is not trusted.",
@@ -323,20 +331,28 @@ describe("local pipeline run studio", () => {
       headers: { "content-type": "application/json" },
       method: "POST",
     });
-    expect(crossOriginShape.status).toBe(415);
+    await expectGuardRequired(
+      crossOriginShape,
+      "launch_guard_required",
+      "x-tubeless-studio-launch"
+    );
 
     const missingPlanHeader = await fetch(`${server.url}/api/commands/fixture/plan`, {
       body: JSON.stringify({ dryRun: true }),
       headers: { "content-type": "application/json" },
       method: "POST",
     });
-    expect(missingPlanHeader.status).toBe(415);
+    await expectGuardRequired(missingPlanHeader, "plan_guard_required", "x-tubeless-studio-plan");
     const missingLaunchType = await fetch(`${server.url}/api/commands/fixture/runs`, {
       body: JSON.stringify({ values: { message: "hello" } }),
       headers: { "x-tubeless-studio-launch": "1" },
       method: "POST",
     });
-    expect(missingLaunchType.status).toBe(415);
+    await expectGuardRequired(
+      missingLaunchType,
+      "launch_guard_required",
+      "x-tubeless-studio-launch"
+    );
     const forgedHost = await requestWithHost(`${server.url}/api/commands/fixture/runs`, {
       body: JSON.stringify({ values: { message: "hello" } }),
       headers: { "content-type": "application/json", "x-tubeless-studio-launch": "1" },
@@ -422,7 +438,7 @@ describe("local pipeline run studio", () => {
       fetch(`${server.url}/api/snapshot`).then((response) => response.json())
     ).resolves.toMatchObject({ liveRunIds: ["live-run"] });
     const missingHeader = await fetch(`${server.url}/api/runs/live-run/cancel`, { method: "POST" });
-    expect(missingHeader.status).toBe(415);
+    await expectGuardRequired(missingHeader, "cancel_guard_required", "x-tubeless-studio-cancel");
     const forgedHost = await requestWithHost(`${server.url}/api/runs/live-run/cancel`, {
       headers: { "x-tubeless-studio-cancel": "1" },
       host: `evil.example:${new URL(server.url).port}`,
@@ -1226,7 +1242,11 @@ describe("local pipeline run studio", () => {
       fetch(`${server.url}/api/capabilities`).then((response) => response.json())
     ).resolves.toEqual({ canCancel: false, canClearHistory: true });
     const missingHeader = await fetch(`${server.url}/api/history`, { method: "DELETE" });
-    expect(missingHeader.status).toBe(415);
+    await expectGuardRequired(
+      missingHeader,
+      "history_guard_required",
+      "x-tubeless-studio-clear-history"
+    );
     const forgedHost = await requestWithHost(`${server.url}/api/history`, {
       headers: { "x-tubeless-studio-clear-history": "1" },
       host: `evil.example:${new URL(server.url).port}`,

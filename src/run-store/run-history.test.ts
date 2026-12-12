@@ -56,28 +56,6 @@ function instrumentedRuns(count: number, kind: "flat" | "chain") {
   };
 }
 
-function renderLike(
-  index: ReturnType<typeof createRunHistoryIndex<StoredPipelineRun>>,
-  query = ""
-) {
-  const matched = query ? index.matchingRootIds(query) : null;
-  const roots = index.roots
-    .filter((item) => !matched || matched.has(item.runId))
-    .sort(
-      (left, right) =>
-        Number(index.subtreeIsRunning(right.runId)) - Number(index.subtreeIsRunning(left.runId)) ||
-        right.startedAtMs - left.startedAtMs
-    );
-  const active: StoredPipelineRun[] = [];
-  const historical: StoredPipelineRun[] = [];
-  for (const root of roots) {
-    index.descendantCount(root.runId);
-    if (index.subtreeIsRunning(root.runId)) active.push(root);
-    else historical.push(root);
-  }
-  return { active, historical, roots };
-}
-
 describe("createRunHistoryIndex", () => {
   it("returns empty lookups for empty history", () => {
     const index = createRunHistoryIndex([]);
@@ -97,7 +75,6 @@ describe("createRunHistoryIndex", () => {
     expect(index.roots).toEqual([older, newer]);
     expect(index.childrenOf("a")).toEqual([]);
     expect(index.descendantCount("a")).toBe(0);
-    expect(renderLike(index).roots.map((item) => item.runId)).toEqual(["b", "a"]);
   });
 
   it("sorts siblings by start time and keeps snapshot order on ties", () => {
@@ -139,9 +116,6 @@ describe("createRunHistoryIndex", () => {
     expect(index.descendantCount("child")).toBe(1);
     expect(index.subtreeIsRunning("root")).toBe(true);
     expect(index.subtreeIsRunning("idle")).toBe(false);
-    const rendered = renderLike(index);
-    expect(rendered.active.map((item) => item.runId)).toEqual(["root"]);
-    expect(rendered.historical.map((item) => item.runId)).toEqual(["idle"]);
   });
 
   it("treats missing parents as roots and keeps the orphan under that parent id", () => {
@@ -172,7 +146,6 @@ describe("createRunHistoryIndex", () => {
     expect(index.matchingRootIds("beta")).toEqual(new Set(["root-1"]));
     expect(index.matchingRootIds("ROOT-1")).toEqual(new Set(["root-1"]));
     expect(index.matchingRootIds("missing")).toEqual(new Set());
-    expect(renderLike(index, "beta").roots.map((item) => item.runId)).toEqual(["root-1"]);
   });
 
   it("matches reusable correlation identifiers", () => {
@@ -256,9 +229,12 @@ describe("createRunHistoryIndex", () => {
         const index = createRunHistoryIndex(fixture.runs);
         const afterBuild = fixture.parentReads();
         expect(afterBuild, `${kind} ${count} reads during build`).toBeLessThanOrEqual(2 * count);
-        renderLike(index);
-        renderLike(index, "pipe-");
-        renderLike(index, "run-0");
+        for (const root of index.roots) {
+          index.descendantCount(root.runId);
+          index.subtreeIsRunning(root.runId);
+          index.subtreeEventCount(root.runId);
+        }
+        index.matchingRootIds("run-0");
         index.matchingRootIds("pipe-");
         index.rootRunId(`run-${count - 1}`);
         index.ancestorsOf(`run-${count - 1}`);
@@ -307,6 +283,23 @@ describe("createRunHistoryIndex", () => {
       }
     }
     expect(originalRuns).toEqual(original);
+  });
+
+  it("counts a new branch when its grandchild arrives before its parent", () => {
+    const root = run({ runId: "root" });
+    const parent = run({ runId: "parent", parentRunId: "root", eventCount: 2 });
+    const leaf = run({ runId: "leaf", parentRunId: "parent", eventCount: 3, status: "running" });
+    const index = createRunHistoryIndex([root]);
+
+    expect(index.update([leaf, parent, root])).toEqual(new Set(["leaf", "parent", "root"]));
+    expect(index.rootRunId("leaf")).toBe("root");
+    expect(index.descendantCount("root")).toBe(2);
+    expect(index.descendantCount("parent")).toBe(1);
+    expect(index.descendantCount("leaf")).toBe(0);
+    expect(index.subtreeEventCount("root")).toBe(6);
+    expect(index.subtreeEventCount("parent")).toBe(5);
+    expect(index.subtreeEventCount("leaf")).toBe(3);
+    expect(index.subtreeIsRunning("root")).toBe(true);
   });
 
   it("rejects structural updates before replacing any records", () => {

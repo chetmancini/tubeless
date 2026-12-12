@@ -25,6 +25,13 @@ describe("Studio routes", () => {
     expect(parseStudioRoute(base + "?pipeline=&run=")).toEqual({});
   });
 
+  it("builds stable run links without list scope, step, or tab", () => {
+    const original = "http://127.0.0.1:4317/?view=runs&pipeline=p&run=old&step=s&tab=graph#details";
+    const linked = studioRouteUrl(original, { runId: "child/with spaces" });
+    expect(linked).toBe("http://127.0.0.1:4317/?view=runs&run=child%2Fwith+spaces#details");
+    expect(parseStudioRoute(linked)).toEqual({ runId: "child/with spaces" });
+  });
+
   it("writes only route parameters and keeps the mount and unrelated parameters", () => {
     const href = studioRouteUrl(base + "?run=old&step=x&keep=1", {
       pipelineId: "a b",

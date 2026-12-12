@@ -77,6 +77,60 @@ export function requireCheckSuccess(
   if (evidenceError) throw new Error(evidenceError);
 }
 
+function bindCommand(
+  command: NodeCheckCommand,
+  run: CommandRunner,
+  fileCheck: FileCheckRunner | undefined,
+  { commands, reports }: Pick<NodeCheckExecution, "commands" | "reports">
+): (ctx: PipelineStepContext<object>) => Promise<CheckProcessOutcome | undefined> {
+  const vitest = command.kind === "vitest" ? command : undefined;
+  const files =
+    vitest && fileCheck?.stepId === vitest.id
+      ? {
+          mode: fileCheck.mode,
+          run: (ctx: PipelineStepContext<object>) => fileCheck.run(vitest, ctx),
+        }
+      : undefined;
+  if (files?.mode === "partitions") {
+    return async (ctx) => {
+      await files.run(ctx);
+      return undefined;
+    };
+  }
+  const report: NodeCheckExecution["reports"][number] | undefined =
+    vitest && files?.mode !== "inventory"
+      ? { stepId: vitest.id, path: vitest.report.path, result: { state: "missing" } }
+      : undefined;
+  if (report) reports.push(report);
+
+  return async (ctx) => {
+    if (report) await prepareCheckReport(ctx.cwd, report.path);
+    const observation = files ? await files.run(ctx) : undefined;
+    const outcome = observation?.process ?? (await run(command, ctx));
+    commands.push({ id: command.id, process: outcome });
+    if (report && vitest) {
+      report.result = await collectVitestReport(vitest, ctx, outcome);
+    }
+    ctx.signal?.throwIfAborted();
+    requireCheckSuccess(`Native command ${command.id}`, outcome, observation?.evidenceError);
+    if (report && !observation) requireCompleteReport(report);
+    return outcome;
+  };
+}
+
+function requireCompleteReport({ stepId, result }: NodeCheckExecution["reports"][number]): void {
+  if (
+    result.state !== "available" ||
+    result.report.completeness !== "complete" ||
+    result.report.tests.some((test) => test.outcome === "failed") ||
+    result.report.failures.length
+  ) {
+    throw new Error(
+      `Expected complete Vitest report for ${stepId}; collection cannot establish a complete gate.`
+    );
+  }
+}
+
 /** Schedule an already verified plan, with process admission owned by the caller. */
 export async function executeNodeCheckPlan(
   plan: NodeCheckPlan,
@@ -93,13 +147,7 @@ export async function executeNodeCheckPlan(
   const sample =
     writeResourceSample && !dryRun ? createCgroupSampler(writeResourceSample) : undefined;
   for (const command of plan.commands) {
-    const files =
-      command.kind === "vitest" && fileCheck?.stepId === command.id ? fileCheck : undefined;
-    const report: NodeCheckExecution["reports"][number] | undefined =
-      command.kind === "vitest" && (!files || files.mode === "files")
-        ? { stepId: command.id, path: command.report.path, result: { state: "missing" } }
-        : undefined;
-    if (report) reports.push(report);
+    const execute = bindCommand(command, run, fileCheck, { commands, reports });
     const dependsOn = command.dependsOn.map((id) => {
       const dependency = steps.get(id);
       if (!dependency) throw new Error(`Check dependency ${id} must precede ${command.id}.`);
@@ -117,35 +165,7 @@ export async function executeNodeCheckPlan(
             stepId: command.id,
             attemptId: ctx.attemptId,
           });
-          if (files?.mode === "partitions" && command.kind === "vitest") {
-            await files.run(command, ctx);
-            return;
-          }
-          if (report) await prepareCheckReport(ctx.cwd, report.path);
-          const observation =
-            files && files.mode !== "partitions" && command.kind === "vitest"
-              ? await files.run(command, ctx)
-              : undefined;
-          const outcome = observation?.process ?? (await run(command, ctx));
-          commands.push({ id: command.id, process: outcome });
-          if (report && command.kind === "vitest") {
-            report.result = await collectVitestReport(command, ctx, outcome);
-          }
-          ctx.signal?.throwIfAborted();
-          requireCheckSuccess(`Native command ${command.id}`, outcome, observation?.evidenceError);
-          const collected = report?.result;
-          if (
-            !observation &&
-            collected &&
-            (collected.state !== "available" ||
-              collected.report.completeness !== "complete" ||
-              collected.report.tests.some((test) => test.outcome === "failed") ||
-              collected.report.failures.length)
-          )
-            throw new Error(
-              `Expected complete Vitest report for ${command.id}; collection cannot establish a complete gate.`
-            );
-          return outcome;
+          return await execute(ctx);
         },
       })
     );

@@ -9,6 +9,55 @@ export const CLOUD_HOST_OPTION = {
   completion: "text",
 } as const;
 
+const LOG_FILTER_OPTIONS = {
+  query: {
+    type: "string",
+    description: "Search retained log messages for a case-sensitive substring",
+    valueName: "text",
+    commands: ["logs"],
+  },
+  regex: {
+    type: "boolean",
+    description: "Interpret --query as a RE2 regular expression",
+    commands: ["logs"],
+  },
+  command: {
+    type: "string",
+    description: "Match the exact repository command ID",
+    valueName: "id",
+    commands: ["logs"],
+  },
+  step: {
+    type: "string",
+    description:
+      "Match a pipeline step ID, check script name, or command ID for lines without a script",
+    valueName: "id",
+    commands: ["logs"],
+  },
+  channel: {
+    type: "string",
+    description: "Match stdout or stderr",
+    valueName: "channel",
+    commands: ["logs"],
+  },
+  level: {
+    type: "string",
+    description: "Match info, warn or error",
+    valueName: "level",
+    commands: ["logs"],
+  },
+  context: {
+    type: "string",
+    description: "Show 0 to 10 lines before and after each match",
+    valueName: "lines",
+    commands: ["logs"],
+  },
+} as const;
+
+export const LOG_FILTER_KEYS = Object.keys(
+  LOG_FILTER_OPTIONS
+) as (keyof typeof LOG_FILTER_OPTIONS)[];
+
 export const CLOUD_SPEC = {
   name: "cloud",
   description: "Run and inspect Cloud pipelines, download retained files, or reproduce a check",
@@ -128,48 +177,7 @@ Use --image to name a registry repository when the digest is absent from the loc
       description: "Watch the run until it finishes",
       commands: ["logs"],
     },
-    query: {
-      type: "string",
-      description: "Search retained log messages for a case-sensitive substring",
-      valueName: "text",
-      commands: ["logs"],
-    },
-    regex: {
-      type: "boolean",
-      description: "Interpret --query as a RE2 regular expression",
-      commands: ["logs"],
-    },
-    command: {
-      type: "string",
-      description: "Match the exact repository command ID",
-      valueName: "id",
-      commands: ["logs"],
-    },
-    step: {
-      type: "string",
-      description:
-        "Match a pipeline step ID, check script name, or command ID for lines without a script",
-      valueName: "id",
-      commands: ["logs"],
-    },
-    channel: {
-      type: "string",
-      description: "Match stdout or stderr",
-      valueName: "channel",
-      commands: ["logs"],
-    },
-    level: {
-      type: "string",
-      description: "Match info, warn or error",
-      valueName: "level",
-      commands: ["logs"],
-    },
-    context: {
-      type: "string",
-      description: "Show 0 to 10 lines before and after each match",
-      valueName: "lines",
-      commands: ["logs"],
-    },
+    ...LOG_FILTER_OPTIONS,
     after: {
       type: "string",
       description: "Begin a log query after this source position",

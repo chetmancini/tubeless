@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
-import { describe, expect, it, vi } from "vitest";
-import { onFirstProcessSignal } from "../cli/cli-signal.js";
+import { describe, expect, it } from "vitest";
+import { captureSignalListeners } from "../cli/cli-signal.test-support.js";
 import { TUBELESS_WORKBENCH_EXIT_CODE, runWorkbenchCli } from "./workbench.js";
 import {
   captureIo,
@@ -81,110 +81,34 @@ describe("workbench CLI lifecycle", () => {
     expect(misplacedFlagIo.errors.join("")).toContain("Pass application flags after --");
   });
 
-  it("turns SIGINT into cancellation and removes its temporary listener", async () => {
-    const { directory, filePath } = await writeActualPipelineCommandModule();
-    const io = captureIo(directory);
-    const onSpy = vi.spyOn(process, "on");
-    const removeListenerSpy = vi.spyOn(process, "removeListener");
-
-    try {
-      const runPromise = runWorkbenchCli(
-        ["run", "pipeline.mjs", "--", "--message", "hello", "--mode", "wait"],
+  it.each([
+    ["SIGINT", "wait", TUBELESS_WORKBENCH_EXIT_CODE.cancellation, /TUBELESS_RUN_CANCELLED/],
+    ["SIGTERM", "wait", TUBELESS_WORKBENCH_EXIT_CODE.cancellation, /TUBELESS_RUN_CANCELLED/],
+    [
+      "SIGINT",
+      "fail-after-abort",
+      TUBELESS_WORKBENCH_EXIT_CODE.execution,
+      /TUBELESS_STEP_FAILED[\s\S]*intentional failure after abort/,
+    ],
+  ] as const)(
+    "handles %s during %s and restores both listeners",
+    async (signal, mode, exit, diagnostic) => {
+      const { directory, filePath } = await writeActualPipelineCommandModule();
+      const io = captureIo(directory);
+      const signals = captureSignalListeners();
+      const running = runWorkbenchCli(
+        ["run", "pipeline.mjs", "--", "--message", "hello", "--mode", mode],
         io
       );
       const fixture = (await import(pathToFileURL(filePath).href)) as { started: Promise<void> };
       await fixture.started;
-      const registration = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
+      signals.listener(signal)();
 
-      expect(await runPromise).toBe(TUBELESS_WORKBENCH_EXIT_CODE.cancellation);
-      expect(io.errors.join("")).toContain("SIGINT received; cancelling pipeline work.");
-      expect(removeListenerSpy.mock.calls).toContainEqual(["SIGINT", registration?.[1]]);
-    } finally {
-      onSpy.mockRestore();
-      removeListenerSpy.mockRestore();
+      expect(await running).toBe(exit);
+      const errors = io.errors.join("");
+      expect(errors.split(`${signal} received; cancelling pipeline work.`)).toHaveLength(2);
+      expect(errors).toMatch(diagnostic);
+      signals.assertRestored();
     }
-  });
-
-  it("turns SIGTERM into cancellation and removes its temporary listeners", async () => {
-    const { directory, filePath } = await writeActualPipelineCommandModule();
-    const io = captureIo(directory);
-    const onSpy = vi.spyOn(process, "on");
-    const removeListenerSpy = vi.spyOn(process, "removeListener");
-
-    try {
-      const runPromise = runWorkbenchCli(
-        ["run", "pipeline.mjs", "--", "--message", "hello", "--mode", "wait"],
-        io
-      );
-      const fixture = (await import(pathToFileURL(filePath).href)) as { started: Promise<void> };
-      await fixture.started;
-      const sigint = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      const sigterm = onSpy.mock.calls.find(([event]) => event === "SIGTERM");
-      expect(sigint).toBeDefined();
-      expect(sigterm).toBeDefined();
-      (sigterm![1] as () => void)();
-
-      expect(await runPromise).toBe(TUBELESS_WORKBENCH_EXIT_CODE.cancellation);
-      expect(io.errors.join("")).toContain("SIGTERM received; cancelling pipeline work.");
-      expect(removeListenerSpy.mock.calls).toContainEqual(["SIGINT", sigint?.[1]]);
-      expect(removeListenerSpy.mock.calls).toContainEqual(["SIGTERM", sigterm?.[1]]);
-    } finally {
-      onSpy.mockRestore();
-      removeListenerSpy.mockRestore();
-    }
-  });
-
-  it("preserves a structured execution failure that races with SIGINT", async () => {
-    const { directory, filePath } = await writeActualPipelineCommandModule();
-    const io = captureIo(directory);
-    const onSpy = vi.spyOn(process, "on");
-
-    try {
-      const runPromise = runWorkbenchCli(
-        ["run", "pipeline.mjs", "--", "--message", "hello", "--mode", "fail-after-abort"],
-        io
-      );
-      const fixture = (await import(pathToFileURL(filePath).href)) as { started: Promise<void> };
-      await fixture.started;
-      const registration = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
-
-      expect(await runPromise).toBe(TUBELESS_WORKBENCH_EXIT_CODE.execution);
-      expect(io.errors.join("")).toContain("TUBELESS_STEP_FAILED");
-      expect(io.errors.join("")).toContain("intentional failure after abort");
-      expect(io.errors.join("").match(/SIGINT received/g)).toHaveLength(1);
-    } finally {
-      onSpy.mockRestore();
-    }
-  });
-
-  it("handles only the first termination signal and restores default handling", () => {
-    const events: string[] = [];
-    const onSpy = vi.spyOn(process, "on");
-    const removeListenerSpy = vi.spyOn(process, "removeListener");
-
-    try {
-      const dispose = onFirstProcessSignal(["SIGINT", "SIGTERM"], (signal) => {
-        events.push(signal);
-      });
-      const sigintRegistration = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      const sigtermRegistration = onSpy.mock.calls.find(([event]) => event === "SIGTERM");
-      expect(sigintRegistration).toBeDefined();
-      expect(sigtermRegistration).toBeDefined();
-
-      (sigintRegistration![1] as () => void)();
-      (sigtermRegistration![1] as () => void)();
-      expect(events).toEqual(["SIGINT"]);
-      expect(removeListenerSpy.mock.calls).toContainEqual(["SIGINT", sigintRegistration?.[1]]);
-      expect(removeListenerSpy.mock.calls).toContainEqual(["SIGTERM", sigtermRegistration?.[1]]);
-
-      dispose();
-    } finally {
-      removeListenerSpy.mockRestore();
-      onSpy.mockRestore();
-    }
-  });
+  );
 });

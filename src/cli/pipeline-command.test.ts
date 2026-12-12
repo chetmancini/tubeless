@@ -1,9 +1,12 @@
+import { once } from "node:events";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { openCheckpoint, type CheckpointStore } from "../node/checkpoint.js";
-import { definePipelineCommand, type CliContext, type CliParamsSchema } from "./cli.js";
+import { definePipelineCommand, type CliParamsSchema } from "./cli.js";
+import { captureSignalListeners } from "./cli-signal.test-support.js";
+import { testLog } from "./cli.test-support.js";
 import type { ReporterOutput } from "../reporter/interactive-reporter.js";
 import { createSteps, definePipeline } from "../core/pipeline.js";
 import { defer } from "../core/child-pipeline.test-support.js";
@@ -12,16 +15,6 @@ import { renderPipelinePlan } from "../render/render.js";
 
 interface MiniOptions {
   limit?: number;
-}
-
-function testLog(): CliContext["log"] & { lines: { level: string; message: string }[] } {
-  const lines: { level: string; message: string }[] = [];
-  return {
-    lines,
-    log: (message) => lines.push({ level: "log", message: String(message) }),
-    warn: (message) => lines.push({ level: "warn", message: String(message) }),
-    error: (message) => lines.push({ level: "error", message: String(message) }),
-  };
 }
 
 function makeMiniPipeline(onRun: (options: MiniOptions, dryRun: boolean) => void = () => {}) {
@@ -486,192 +479,63 @@ describe("definePipelineCommand", () => {
     expect(seenSignal).toBe(controller.signal);
   });
 
-  it("creates and cleans up SIGINT and SIGTERM signals for main entrypoints", async () => {
-    let seenSignal: AbortSignal | undefined;
-    const { step } = createSteps();
-    const work = step("work", {
-      run: (_inputs, context) => {
-        seenSignal = context.signal;
-        return "done";
-      },
+  it("removes both temporary signal listeners after main succeeds", async () => {
+    const signals = captureSignalListeners();
+    const ran = vi.fn();
+    const command = definePipelineCommand(makeMiniPipeline(ran), {
+      mapOptions: () => ({}),
+      reporter: false,
     });
-    const pipeline = definePipeline({
-      id: "main-signal",
-      steps: [work],
-      finalize: (outputs) => outputs.work,
-    });
-    const command = definePipelineCommand(pipeline, { mapOptions: () => ({}), reporter: false });
-    const log = testLog();
-    const onSpy = vi.spyOn(process, "on");
-    const removeListenerSpy = vi.spyOn(process, "removeListener");
-
+    const previousExitCode = process.exitCode;
     try {
-      await command.main([], { log });
+      await command.main([], { log: testLog() });
+      expect(ran).toHaveBeenCalled();
+      expect(process.exitCode).toBe(previousExitCode);
+      signals.assertRestored();
     } finally {
-      const onCalls = onSpy.mock.calls.slice();
-      const removeListenerCalls = removeListenerSpy.mock.calls.slice();
-      onSpy.mockRestore();
-      removeListenerSpy.mockRestore();
-
-      const sigintRegistration = onCalls.find(([event]) => event === "SIGINT");
-      const sigtermRegistration = onCalls.find(([event]) => event === "SIGTERM");
-      expect(sigintRegistration).toBeDefined();
-      expect(sigtermRegistration).toBeDefined();
-      expect(seenSignal).toBeInstanceOf(AbortSignal);
-      expect(removeListenerCalls).toContainEqual(["SIGINT", sigintRegistration?.[1]]);
-      expect(removeListenerCalls).toContainEqual(["SIGTERM", sigtermRegistration?.[1]]);
+      process.exitCode = previousExitCode;
     }
   });
 
-  it("aborts a main pipeline when its SIGINT handler fires", async () => {
-    let resolveStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    let seenSignal: AbortSignal | undefined;
-    let ranAfterCancellation = false;
+  it.each([
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ] as const)("aborts the main pipeline on %s and exits with %i", async (signal, code) => {
+    const started = defer();
     const { step } = createSteps();
+    let seenSignal: AbortSignal | undefined;
     const wait = step("wait", {
       run: async (_inputs, context) => {
-        if (!context.signal) throw new Error("expected a managed CLI signal");
         seenSignal = context.signal;
-        resolveStarted?.();
-        await new Promise<void>((resolve) => {
-          context.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
+        started.resolve();
+        if (!seenSignal) throw new Error("expected a managed CLI signal");
+        await once(seenSignal, "abort");
         return "done";
       },
     });
-    const after = step("after", {
-      dependsOn: [wait],
-      run: () => {
-        ranAfterCancellation = true;
-        return "after";
-      },
-    });
-    const pipeline = definePipeline({
-      id: "main-signal-abort",
-      steps: [wait, after],
-      finalize: (outputs) => outputs.after ?? outputs.wait,
-    });
+    const runAfter = vi.fn(() => "after");
+    const after = step("after", { dependsOn: [wait], run: runAfter });
+    const pipeline = definePipeline({ id: "main-signal-abort", steps: [wait, after] });
     const command = definePipelineCommand(pipeline, { mapOptions: () => ({}), reporter: false });
     const log = testLog();
     const previousExitCode = process.exitCode;
-    const onSpy = vi.spyOn(process, "on");
+    const signals = captureSignalListeners();
 
     try {
-      const runPromise = command.main([], { log });
-      await started;
-      const registration = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
-      await runPromise;
-    } finally {
-      const observedExitCode = process.exitCode;
-      process.exitCode = previousExitCode;
-      onSpy.mockRestore();
-
-      expect(observedExitCode).toBe(130);
-    }
-
-    expect(seenSignal?.aborted).toBe(true);
-    expect(ranAfterCancellation).toBe(false);
-    expect(log.lines.some(({ message }) => message.includes("SIGINT received"))).toBe(true);
-  });
-
-  it("aborts a main pipeline when its SIGTERM handler fires", async () => {
-    let resolveStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    let seenSignal: AbortSignal | undefined;
-    let ranAfterCancellation = false;
-    const { step } = createSteps();
-    const wait = step("wait", {
-      run: async (_inputs, context) => {
-        if (!context.signal) throw new Error("expected a managed CLI signal");
-        seenSignal = context.signal;
-        resolveStarted?.();
-        await new Promise<void>((resolve) => {
-          context.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
-        return "done";
-      },
-    });
-    const after = step("after", {
-      dependsOn: [wait],
-      run: () => {
-        ranAfterCancellation = true;
-        return "after";
-      },
-    });
-    const pipeline = definePipeline({
-      id: "main-sigterm-abort",
-      steps: [wait, after],
-      finalize: (outputs) => outputs.after ?? outputs.wait,
-    });
-    const command = definePipelineCommand(pipeline, { mapOptions: () => ({}), reporter: false });
-    const log = testLog();
-    const previousExitCode = process.exitCode;
-    const onSpy = vi.spyOn(process, "on");
-
-    try {
-      const runPromise = command.main([], { log });
-      await started;
-      const registration = onSpy.mock.calls.find(([event]) => event === "SIGTERM");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
-      await runPromise;
-    } finally {
-      const observedExitCode = process.exitCode;
-      process.exitCode = previousExitCode;
-      onSpy.mockRestore();
-
-      expect(observedExitCode).toBe(143);
-    }
-
-    expect(seenSignal?.aborted).toBe(true);
-    expect(ranAfterCancellation).toBe(false);
-    expect(log.lines.some(({ message }) => message.includes("SIGTERM received"))).toBe(true);
-  });
-
-  it("keeps the SIGINT exit code when pipeline cleanup returns normally", async () => {
-    let resolveStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    const { step } = createSteps();
-    const cleanup = step("cleanup", {
-      run: async (_inputs, context) => {
-        if (!context.signal) throw new Error("expected a managed CLI signal");
-        resolveStarted?.();
-        await new Promise<void>((resolve) => {
-          context.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
-        return "cleaned up";
-      },
-    });
-    const pipeline = definePipeline({
-      id: "normal-sigint-cleanup",
-      steps: [cleanup],
-      finalize: (outputs) => outputs.cleanup,
-    });
-    const command = definePipelineCommand(pipeline, { mapOptions: () => ({}), reporter: false });
-    const log = testLog();
-    const previousExitCode = process.exitCode;
-    const onSpy = vi.spyOn(process, "on");
-
-    try {
-      const runPromise = command.main([], { log });
-      await started;
-      const registration = onSpy.mock.calls.find(([event]) => event === "SIGINT");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
-      await runPromise;
-      expect(process.exitCode).toBe(130);
+      const running = command.main([], { log });
+      await started.promise;
+      signals.listener(signal)();
+      await running;
+      expect(process.exitCode).toBe(code);
+      expect(seenSignal?.aborted).toBe(true);
+      expect(runAfter).not.toHaveBeenCalled();
+      expect(log.lines).toContainEqual({
+        level: "warn",
+        message: expect.stringContaining(`${signal} received`),
+      });
+      signals.assertRestored();
     } finally {
       process.exitCode = previousExitCode;
-      onSpy.mockRestore();
     }
   });
 

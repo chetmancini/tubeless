@@ -4,23 +4,16 @@ import type {
   PipelineHooks,
   PipelineLogger,
   PipelinePlan,
-  PipelinePlanStep,
   PipelineRun,
-  PipelineStepProgress,
-  PipelineStepStatus,
 } from "../core/pipeline.js";
 import { hasVisibleStepProgress } from "../core/progress.js";
 import { PIPELINE_FINALIZE_STEP_ID } from "../core/pipeline-step-metadata.js";
 import { STEP_LOG_SCOPE, type StepScopedLogger } from "../core/step-log-scope.js";
 import { elapsedToken, shimmerToken, SPINNER_TOKEN, MIN_LOG_PANE_COLUMNS } from "./live/frame.js";
+import { appendStepLines, stepLabel, type StepState } from "./live/steps.js";
 import { createLiveTicker, type LiveTicker } from "./live/ticker.js";
-import {
-  createReporterTheme,
-  createRunReporter,
-  type ReporterTheme,
-  type RunReporterConfig,
-} from "./reporter.js";
-import { formatDurationMs, outputSourceSuffix, stepDisplayName } from "./reporter-format.js";
+import { createReporterTheme, createRunReporter, type RunReporterConfig } from "./reporter.js";
+import { formatDurationMs } from "./reporter-format.js";
 import { safeTerminalLog, safeTerminalText } from "./terminal-text.js";
 
 const PANE_ONLY_LOG_LIMIT = 50;
@@ -70,12 +63,6 @@ export interface PipelineReporterController<TResult = unknown> {
   dispose(): void;
 }
 
-type StepState = PipelineStepStatus & {
-  /** Wall-clock ms from Date.now() when the step entered the running state. */
-  startedAtMs?: number;
-  details?: PipelineStepProgress["details"];
-};
-
 type FinalizeState =
   | { status: "idle" }
   | { status: "running" }
@@ -96,148 +83,6 @@ function resolveMode(
   if (config.mode === "interactive") return "interactive";
   if (config.mode === "plain") return "plain";
   return autoInteractiveAllowed(output, config) ? "interactive" : "plain";
-}
-
-function safeNumber(value: number): number {
-  return Number.isFinite(value) ? value : 0;
-}
-
-function formatCount(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
-
-function renderProgress(progress: PipelineStepProgress, width: number, unicode: boolean): string {
-  const message = progress.message ? ` ${safeTerminalText(progress.message)}` : "";
-  if (progress.total === undefined || safeNumber(progress.total) <= 0) {
-    return `${formatCount(safeNumber(progress.completed))}${message}`;
-  }
-  const completed = safeNumber(progress.completed);
-  const total = safeNumber(progress.total);
-  const ratio = Math.max(0, Math.min(1, completed / total));
-  const filled = Math.round(ratio * width);
-  const bar = `${unicode ? "█".repeat(filled) : "=".repeat(filled)}${
-    unicode ? "░".repeat(width - filled) : "-".repeat(width - filled)
-  }`;
-  return `[${bar}] ${Math.round(ratio * 100)}% ${formatCount(completed)}/${formatCount(total)}${message}`;
-}
-
-function renderProgressDetail(
-  detail: NonNullable<PipelineStepProgress["details"]>[number],
-  theme: ReporterTheme,
-  spinner: string,
-  progressBarWidth: number,
-  parentStatus: PipelineStepStatus["status"]
-): string {
-  const status =
-    (detail.status ?? "running") === "running" && parentStatus !== "running"
-      ? parentStatus
-      : (detail.status ?? "running");
-  const symbol =
-    status === "completed"
-      ? theme.styled.complete(theme.symbols.complete)
-      : status === "failed"
-        ? theme.styled.fail(theme.symbols.fail)
-        : status === "skipped" || status === "cancelled"
-          ? theme.styled.skip(theme.symbols.skip)
-          : status === "pending"
-            ? theme.styled.description(theme.symbols.pending)
-            : theme.styled.start(spinner);
-  const id = safeTerminalText(detail.name ?? detail.id);
-  const label =
-    (detail.label ? safeTerminalText(detail.label) : "") + outputSourceSuffix(detail.outputSource);
-  const labelText = status === "cancelled" ? `cancelled${label ? `: ${label}` : ""}` : label;
-  const running = status === "running";
-  const body = labelText ? `${id} ${labelText}` : id;
-  const paintedBody =
-    running && theme.colorEnabled
-      ? shimmerToken(body)
-      : `${id}${labelText ? ` ${theme.styled.description(labelText)}` : ""}`;
-  const depth = Math.max(0, Math.min(32, Math.floor(safeNumber(detail.depth ?? 0))));
-  const progress =
-    detail.completed === undefined
-      ? ""
-      : ` ${renderProgress(
-          { completed: detail.completed, total: detail.total },
-          progressBarWidth,
-          theme.unicodeEnabled
-        )}`;
-  return `${"  ".repeat(depth + 2)}${symbol} ${paintedBody}${progress}`;
-}
-
-interface StepLookup {
-  label(stepId: string): string;
-  status(stepId: string): StepState["status"] | undefined;
-}
-
-const WAITING_NAME_LIMIT = 3;
-
-function skipDetail(state: Extract<StepState, { status: "skipped" }>, lookup: StepLookup): string {
-  if (state.dependencyId === undefined) return safeTerminalText(state.message ?? state.reason);
-  const dependency = lookup.label(state.dependencyId);
-  const outcome = lookup.status(state.dependencyId);
-  return outcome === "failed" || outcome === "cancelled" || outcome === "skipped"
-    ? `not run: ${dependency} ${outcome}`
-    : `${state.reason}: ${dependency}`;
-}
-
-function waitingDetail(step: PipelinePlanStep, lookup: StepLookup): string {
-  const pending = [...new Set([...step.dependencies, ...step.optionalDependencies])].filter(
-    (id) => {
-      const status = lookup.status(id);
-      return status === "planned" || status === "running";
-    }
-  );
-  if (pending.length === 0) return "waiting";
-  const shown = pending.slice(0, WAITING_NAME_LIMIT).map((id) => lookup.label(id));
-  const more = pending.length - shown.length;
-  return `waiting on ${shown.join(", ")}${more > 0 ? ` +${more} more` : ""}`;
-}
-
-function renderStep(
-  state: StepState,
-  theme: ReporterTheme,
-  spinner: string,
-  progressBarWidth: number,
-  lookup: StepLookup
-): string {
-  const { step } = state;
-  const displayName = stepDisplayName(
-    step,
-    state.status === "planned" ? undefined : state.outputSource
-  );
-  switch (state.status) {
-    case "running": {
-      const progress =
-        state.progress && hasVisibleStepProgress(state.progress)
-          ? ` ${renderProgress(state.progress, progressBarWidth, theme.unicodeEnabled)}`
-          : "";
-      const elapsed =
-        state.startedAtMs !== undefined
-          ? ` ${theme.styled.duration(elapsedToken(state.startedAtMs))}`
-          : "";
-      return `  ${theme.styled.start(spinner)} ${shimmerToken(displayName)}${progress}${elapsed}`;
-    }
-    case "completed":
-      return `  ${theme.styled.complete(theme.symbols.complete)} ${displayName} ${theme.styled.duration(
-        `(${formatDurationMs(state.finishedAtMs - state.startedAtMs)})`
-      )}`;
-    case "failed":
-      return `  ${theme.styled.fail(theme.symbols.fail)} ${displayName} ${theme.styled.duration(
-        `(${formatDurationMs(state.finishedAtMs - state.startedAtMs)})`
-      )}: ${safeTerminalText(state.error.message)}`;
-    case "cancelled":
-      return `  ${theme.styled.skip(theme.symbols.skip)} ${displayName}: cancelled: ${safeTerminalText(
-        state.error.message
-      )}`;
-    case "skipped":
-      return `  ${theme.styled.skip(theme.symbols.skip)} ${displayName} ${theme.styled.duration(
-        `(${skipDetail(state, lookup)})`
-      )}`;
-    case "planned":
-      return `  ${theme.styled.description(theme.symbols.pending)} ${displayName} ${theme.styled.description(
-        waitingDetail(step, lookup)
-      )}`;
-  }
 }
 
 function reporterOutputFd(output: ReporterOutput): number | undefined {
@@ -272,11 +117,6 @@ function createInteractiveReporter<TResult>(
   let pipelineStartedAtMs = 0;
 
   const separator = theme.unicodeEnabled ? " · " : " - ";
-  const lookup: StepLookup = {
-    label: (stepId) => stepLabel(stepId),
-    status: (stepId) => steps.get(stepId)?.status,
-  };
-
   const liveHeader = (current: PipelinePlan): string => {
     let done = 0;
     for (const state of steps.values()) {
@@ -325,14 +165,7 @@ function createInteractiveReporter<TResult>(
             : theme.styled.pipeline(header)
       );
     }
-    for (const state of steps.values()) {
-      lines.push(renderStep(state, theme, SPINNER_TOKEN, progressBarWidth, lookup));
-      for (const detail of state.details ?? []) {
-        lines.push(
-          renderProgressDetail(detail, theme, SPINNER_TOKEN, progressBarWidth, state.status)
-        );
-      }
-    }
+    appendStepLines(lines, steps, theme, progressBarWidth);
     if (finalize.status === "running") {
       lines.push(`  ${theme.styled.start(SPINNER_TOKEN)} ${shimmerToken("finalize")}`);
     } else if (finalize.status === "completed") {
@@ -448,12 +281,6 @@ function createInteractiveReporter<TResult>(
     resizeOutput = undefined;
   };
 
-  const stepLabel = (stepId: string): string => {
-    const step = steps.get(stepId)?.step;
-    if (step) return stepDisplayName(step);
-    return stepId === PIPELINE_FINALIZE_STEP_ID ? "finalize" : safeTerminalText(stepId);
-  };
-
   const retainPaneOnlyLines = (stepId: string, lines: readonly string[]): void => {
     const retained = paneOnlyLogs.get(stepId) ?? { dropped: 0, lines: [] };
     retained.lines.push(...lines);
@@ -479,7 +306,7 @@ function createInteractiveReporter<TResult>(
           : "";
     const bodyLines = `${prefix}${safeRendered}`.split("\n");
     const source =
-      stepId === undefined ? "" : `${theme.styled.description(`[${stepLabel(stepId)}]`)} `;
+      stepId === undefined ? "" : `${theme.styled.description(`[${stepLabel(steps, stepId)}]`)} `;
     const lines = bodyLines.map((line) => `${source}${line}`);
     const text = `${lines.join("\n")}\n`;
     if (disposed) {
@@ -520,7 +347,7 @@ function createInteractiveReporter<TResult>(
       const retained = paneOnlyLogs.get(stepId);
       if (!retained) continue;
       const lines = [
-        `${theme.styled.fail(theme.symbols.fail)} ${stepLabel(stepId)} output:`,
+        `${theme.styled.fail(theme.symbols.fail)} ${stepLabel(steps, stepId)} output:`,
         ...(retained.dropped > 0
           ? [`    ${theme.styled.description(`${ellipsis} ${retained.dropped} earlier lines`)}`]
           : []),

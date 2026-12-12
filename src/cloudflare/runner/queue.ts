@@ -2,14 +2,14 @@ import type { WorkerStageIdentity } from "../stage/run.js";
 import { initializeRunnerQueue } from "./queue-schema.js";
 import { WorkerStageDispatch } from "../stage/dispatch.js";
 import { CloudflareRunnerClaims } from "./claims.js";
-import { digestRunnerLease, readRunnerLease } from "./lease.js";
+import { digestRunnerLease } from "./lease.js";
+import { prepareRunnerBatch } from "./batch.js";
 import type { RunnerStageObservation } from "../../hosting/runner/child-placement.js";
 import { HostedAttemptConflict } from "../../hosting/attempt/store.js";
 import { decodeRunnerBatch } from "../../hosting/attempt/batch.js";
 import type { SqliteHostedLaunchStore } from "../../hosting/launch-store-sqlite.js";
 import {
   boundedRunnerJson,
-  decodeRunnerReport,
   decodeStageResult,
   RUNNER_INTERRUPTED,
   type RunnerJob,
@@ -17,7 +17,6 @@ import {
 } from "../../hosting/runner-protocol.js";
 import type { HostedExecutionReason } from "../../hosting/execution-status.js";
 import type { StudioIngest } from "../../hosting/run-contract.js";
-import type { PipelineTraceEvent } from "../../tracing/tracing.js";
 import type { DurableStorageLike } from "../cloudflare-storage.js";
 import type { DurableRunStore } from "../cloudflare-run-store.js";
 
@@ -116,7 +115,7 @@ export class CloudflareRunnerQueue {
 
   settleWorkerStage(job: WorkerStageIdentity, message?: string): Promise<void> {
     return this.deps.storage.transaction(async () => {
-      const row = readRunnerLease(this.workerStages.lookup(job), this.deps.now());
+      const row = this.workerStages.lease(job);
       if (row.kind !== "active") return;
       this.#failStage(
         job.launchId,
@@ -143,10 +142,9 @@ export class CloudflareRunnerQueue {
     return this.deps.storage.transaction(async () => {
       const local = "digest" in owner;
       if (!local && batch.attemptId !== owner.id) return { accepted: false };
-      const lease = local
+      const row = local
         ? this.claims.leaseForAttempt(batch.attemptId, owner.digest, owner.deploymentId)
-        : this.workerStages.lookup(owner);
-      const row = readRunnerLease(lease, this.deps.now());
+        : this.workerStages.lease(owner);
       if (row.kind === "inactive") return { accepted: false };
       // A sealed receipt proves an already committed batch, even after the parent consumes the result.
       const ledger = this.deps.store.attemptLedger;
@@ -167,18 +165,20 @@ export class CloudflareRunnerQueue {
         },
         status.runId
       );
-      const firstBatch = status.runId === undefined;
-      const events = firstBatch
-        ? this.#withRunnerLog(batch.events, batch.attemptId, root, local ? "local" : "Cloudflare")
-        : [...batch.events];
+      const prepared = prepareRunnerBatch(
+        batch,
+        job,
+        root,
+        status.runId === undefined,
+        local ? "local" : "Cloudflare"
+      );
 
-      if (!stage) {
-        if (batch.report !== undefined)
-          throw new TypeError("A root attempt does not carry a stage report.");
+      const { events } = prepared;
+      if (prepared.kind === "root") {
         // Rejected writes roll back their new run bindings.
         if (!(await this.deps.ingest.appendEvents(job.launchId, batch.sequence, events)).accepted)
           throw new HostedAttemptConflict("events");
-        if (events.some((event) => event.name === "pipeline.completed" && event.runId === root)) {
+        if (prepared.completed) {
           if (row.recoveryAttemptId) {
             this.#close(job.id, undefined, true);
             this.claims.clearJournal(job.launchId);
@@ -186,74 +186,24 @@ export class CloudflareRunnerQueue {
           this.clearFinishedLaunch(job.launchId);
           await this.deps.schedule();
         }
-      } else if (batch.report === undefined) {
-        if (
-          batch.events.some((event) => event.name === "pipeline.completed" && event.runId === root)
-        )
-          throw new TypeError("Remote stage completion requires its result.");
+      } else if (prepared.kind === "stage-progress") {
         this.deps.events.append(events);
       } else {
-        // Progress and nested histories arrive first. The terminal batch holds one event.
-        const completion = batch.events[0];
-        if (
-          firstBatch ||
-          batch.events.length !== 1 ||
-          completion.name !== "pipeline.completed" ||
-          completion.runId !== root
-        )
-          throw new TypeError("Remote stage result requires its terminal event.");
-        const report = decodeRunnerReport(batch.report);
-        if (
-          report.runId !== root ||
-          report.pipelineId !== job.pipelineId ||
-          report.parentRunId !== stage.parentRunId ||
-          report.dryRun !== ("controls" in stage ? stage.controls.dryRun === true : stage.dryRun) ||
-          report.definitionIdentity?.definitionId !== job.definitionId ||
-          report.correlationId !== stage.correlationId ||
-          completion.payload.status !== report.status ||
-          completion.payload.finalized !== report.finalized ||
-          completion.payload.dryRun !== report.dryRun
-        )
-          throw new TypeError("Remote stage result does not match its completion.");
+        const { report } = prepared;
         if (row.cancelled && report.status !== "cancelled")
           this.#interruptStage(job.id, cancelled.error);
         else this.deps.events.append(events);
         this.#close(job.id, row.cancelled ? cancelled : { report }, true);
+        await this.deps.schedule();
       }
-      if (batch.report !== undefined) await this.deps.schedule();
       return { accepted: true };
     });
-  }
-
-  #withRunnerLog(
-    events: readonly PipelineTraceEvent[],
-    attemptId: string,
-    root: string,
-    runner: "local" | "Cloudflare"
-  ): PipelineTraceEvent[] {
-    const index = events.findIndex(
-      (event) => event.runId === root && event.name === "pipeline.started"
-    );
-    const started = events[index];
-    const { payload: _payload, ...identity } = started;
-    const log: PipelineTraceEvent = {
-      ...identity,
-      name: "pipeline.log",
-      payload: {
-        level: "log",
-        message: `Runner ${runner} · attempt ${attemptId}`,
-      },
-    };
-    return [...events.slice(0, index + 1), log, ...events.slice(index + 1)];
   }
 
   async finish(id: string, token: string, deploymentId: string, result: unknown) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transaction(async () => {
-      const row = readRunnerLease(
-        this.claims.lease(id, leaseDigest, deploymentId),
-        this.deps.now()
-      );
+      const row = this.claims.lease(id, leaseDigest, deploymentId);
       if (row.kind !== "active") return { accepted: false };
       const { job } = row;
       if (job.kind === "root") {
