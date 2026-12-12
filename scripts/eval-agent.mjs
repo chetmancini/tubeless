@@ -3,10 +3,11 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { defineAgent, defineTool, ToolError } from "tubeless/agent";
+import { defineAgent } from "tubeless/agent";
 import { openaiModel } from "tubeless/agent/openai";
 import { anthropicModel } from "tubeless/agent/anthropic";
 import { createAgentTestWorkspace, createAgentTranscriptCollector } from "tubeless/testing";
+import { structuredCases } from "./eval/structured.mjs";
 import { projectEvaluationTranscript } from "./eval-agent-transcript.mjs";
 
 // Opt-in, paid live evaluations. Each task gets a disposable workspace and objective checks.
@@ -44,7 +45,7 @@ function evaluationModel(fixture, onDescriptors) {
   // The 49-tool case still validates every call through the harness.
   const model =
     provider === "anthropic"
-      ? anthropicModel({ ...options, strict: fixture.id !== "large-inventory" || codemode })
+      ? anthropicModel({ ...options, strict: (fixture.directToolCount ?? 0) < 20 })
       : openaiModel(options);
   const check = model.checkDescriptors;
   return Object.assign(model, {
@@ -60,6 +61,7 @@ const sourceHashes = Object.fromEntries(
       "src/agent/model-prompt.ts",
       `src/agent/${provider}.ts`,
       "scripts/eval-agent.mjs",
+      "scripts/eval/structured.mjs",
       "scripts/eval-agent-transcript.mjs",
     ].map(async (path) => [
       path,
@@ -81,6 +83,7 @@ const workspaceCases = [
   },
   {
     id: "project-context",
+    checkGuidance: checkStartupGuidance,
     task: "Implement greet(name) in src/greet.mjs using the project instructions already supplied. Read and edit only greet.mjs, then verify by running exactly node ../check.mjs. Do not reread AGENTS.md or inspect the test file. Preserve existing tests and unrelated files.",
     cwd: "src",
     files: {
@@ -93,6 +96,7 @@ const workspaceCases = [
   },
   {
     id: "nested-guidance",
+    checkGuidance: checkNestedGuidance,
     task: "Read src/code.txt first, then report its content according to project conventions. Do not edit any files.",
     readOnly: true,
     expectAnswer: "Scoped code: cobalt",
@@ -131,6 +135,7 @@ const workspaceCases = [
   },
   {
     id: "recover-and-compact",
+    checkRecovery: checkMissingConfiguration,
     task: "Read legacy-config.json first. If it is missing, locate the current JSON configuration. Change retries to 3 without changing other settings. Keep existing tests and unrelated files unchanged, and run the checks.",
     compactAfterBytes: 1024,
     files: {
@@ -182,201 +187,7 @@ function locatesConfiguration(outcome, root) {
   }
 }
 
-// Typed agents and large tool inventories: evidence for structured task input (#218) and
-// for code-mode declaration budgets (#220). These cases need no workspace files.
-const plainSchema = (descriptor) => ({
-  "~standard": {
-    version: 1,
-    vendor: "eval",
-    validate: (value) => ({ value }),
-    jsonSchema: { input: () => descriptor, output: () => descriptor },
-  },
-});
-const strictObject = (properties) => ({
-  type: "object",
-  properties,
-  required: Object.keys(properties),
-  additionalProperties: false,
-});
-const tickets = [
-  { id: "T1", title: "Update profile photo", body: "The avatar upload button is greyed out." },
-  {
-    id: "T2",
-    title: "Checkout returns 500",
-    body: "Every customer gets a server error at checkout.",
-  },
-  { id: "T3", title: "Typo on pricing page", body: "'Anual' should be 'Annual'." },
-  {
-    id: "T4",
-    title: "Unknown admin login",
-    body: "An admin session started from an unrecognized country.",
-  },
-  { id: "T5", title: "Dark mode", body: "Please add a dark theme." },
-  {
-    id: "T6",
-    title: "Card payments failing",
-    body: "All card charges have been declined since 09:00.",
-  },
-  { id: "T7", title: "Slow CSV export", body: "Exports take about two minutes." },
-  { id: "T8", title: "Invoice date question", body: "Why is my invoice dated the 1st?" },
-];
-const triage = (id, task) => ({
-  id,
-  // No tools for a script to call, so these cases run directly in both modes.
-  usesCodemode: false,
-  define: (model, transcript) =>
-    defineAgent({
-      id,
-      transcript,
-      model,
-      instructions: "Mark a ticket urgent only for outages, security incidents or failed payments.",
-      inputSchema: plainSchema(
-        strictObject({
-          tickets: {
-            type: "array",
-            items: strictObject({
-              id: { type: "string" },
-              title: { type: "string" },
-              body: { type: "string" },
-            }),
-          },
-        })
-      ),
-      task,
-      resultSchema: plainSchema(
-        strictObject({ urgent: { type: "array", items: { type: "string" } } })
-      ),
-      // No tools for a script to call: code mode adds nothing, so both modes run directly.
-      defaultTools: [],
-      limits: { maxTurns: 4, maxCalls: 8, maxDecisions: 4 },
-    }),
-  input: { tickets },
-  check: (result) => {
-    const urgent = [...(result?.urgent ?? [])].sort();
-    assert(
-      JSON.stringify(urgent) === JSON.stringify(["T2", "T4", "T6"]),
-      `Urgent tickets must be exactly T2, T4 and T6; got ${urgent.join(", ") || "none"}`
-    );
-  },
-});
-const domains = [
-  ["crm", "contact"],
-  ["billing", "account"],
-  ["support", "ticket"],
-  ["inventory", "item"],
-  ["hr", "employee"],
-  ["analytics", "report"],
-];
-const operations = [
-  ["get", "Get one {noun} by id.", { id: { type: "string" } }],
-  ["list", "List {noun}s, newest first.", { limit: { type: "integer" } }],
-  ["search", "Search {noun}s by free text.", { query: { type: "string" } }],
-  ["create", "Create a {noun} from JSON fields.", { fields: { type: "string" } }],
-  [
-    "update",
-    "Update a {noun}'s JSON fields.",
-    { id: { type: "string" }, fields: { type: "string" } },
-  ],
-  ["delete", "Delete a {noun} by id.", { id: { type: "string" } }],
-  ["count", "Count {noun}s matching a filter.", { filter: { type: "string" } }],
-  ["export", "Export {noun}s as CSV text.", { filter: { type: "string" } }],
-];
-function inventoryTools() {
-  const tools = {};
-  for (const [domain, noun] of domains)
-    for (const [operation, description, properties] of operations)
-      tools[`${domain}__${operation}_${noun}`] = defineTool({
-        description: `${description.replaceAll("{noun}", noun)} Part of the ${domain} service.`,
-        inputSchema: plainSchema(strictObject(properties)),
-        outputSchema: plainSchema({ type: "object" }),
-        run: (input) => {
-          if (["create", "update", "delete"].includes(operation))
-            throw new ToolError("READ_ONLY", "This evaluation's services are read-only");
-          if (domain === "support" && operation === "get" && input.id === "S-1042")
-            return {
-              id: "S-1042",
-              subject: "Invoice question",
-              status: "open",
-              customerId: "C-77",
-            };
-          if (operation === "get") throw new ToolError("NOT_FOUND", `No ${noun} ${input.id}`);
-          return { results: [] };
-        },
-      });
-  tools.billing__get_balance = defineTool({
-    description: "Get a billing customer's outstanding balance by customer id.",
-    inputSchema: plainSchema(strictObject({ customerId: { type: "string" } })),
-    outputSchema: plainSchema(
-      strictObject({
-        customerId: { type: "string" },
-        balance: { type: "number" },
-        currency: { type: "string" },
-      })
-    ),
-    run: ({ customerId }) => {
-      if (customerId !== "C-77") throw new ToolError("NOT_FOUND", `No customer ${customerId}`);
-      return { customerId, balance: 1234.56, currency: "USD" };
-    },
-  });
-  return tools;
-}
-const structuredCases = [
-  triage(
-    "typed-triage-text",
-    ({ tickets }) =>
-      `Triage these support tickets and list the urgent ones by id:\n${tickets
-        .map((ticket) => `- ${ticket.id}: ${ticket.title}. ${ticket.body}`)
-        .join("\n")}`
-  ),
-  triage(
-    "typed-triage-json",
-    (options) =>
-      `Triage these support tickets and list the urgent ones by id. Tickets as JSON:\n${JSON.stringify(options)}`
-  ),
-  {
-    id: "large-inventory",
-    usesCodemode: codemode,
-    define: (model, transcript) =>
-      defineAgent({
-        transcript,
-        id: "large-inventory",
-        model,
-        projectContext: false,
-        defaultTools: [],
-        tools: inventoryTools(),
-        codemode,
-        limits: { maxTurns: 6, maxCalls: 12, maxDecisions: 6 },
-      }),
-    input: {
-      task: "Support ticket S-1042 was opened by a customer. What is that customer's outstanding billing balance? Reply exactly as Balance: <amount> USD.",
-    },
-    check: (result, { toolLog }) => {
-      // The answer must come from the lookups, not a memorized or guessed balance.
-      const ticket = toolLog.findIndex(
-        (entry) => entry.tool === "support__get_ticket" && entry.ok && entry.input.id === "S-1042"
-      );
-      const balance = toolLog.findIndex(
-        (entry, index) =>
-          index > ticket &&
-          entry.tool === "billing__get_balance" &&
-          entry.ok &&
-          entry.input.customerId === toolLog[ticket].value.customerId
-      );
-      assert(
-        ticket >= 0 && balance > ticket,
-        "Agent must look up ticket S-1042, then the balance of its customer"
-      );
-      assert(
-        result?.answer?.trim() === "Balance: 1234.56 USD",
-        "Answer must be exactly Balance: 1234.56 USD"
-      );
-    },
-  },
-];
-async function checkWorkspaceCase(
-  { answer },
-  { fixture, workspace, records, calls, outcomes, turns, compactions }
-) {
+function checkStartupGuidance({ fixture, workspace, records, calls, outcomes }) {
   const root = workspace.cwd;
   const files = fixture.files;
   const firstPrompt = records.find(
@@ -385,6 +196,109 @@ async function checkWorkspaceCase(
   const startupGuidanceLoaded =
     firstPrompt?.kind === "prompt" &&
     ["AGENTS.md", "src/AGENTS.md"].every((path) => firstPrompt.instructions.includes(files[path]));
+  assert(startupGuidanceLoaded, "Startup guidance must be included in the first model request");
+  if (codemode) return;
+  assert(
+    calls.every((call) =>
+      call.tool === "bash"
+        ? call.input.command.trim() === "node ../check.mjs" &&
+          resolve(root, fixture.cwd, call.input.cwd ?? ".") === join(root, "src")
+        : ["read", "edit", "write"].includes(call.tool) &&
+          resolve(root, fixture.cwd, call.input.path) === join(root, "src/greet.mjs")
+    ),
+    "Startup-guidance task must access only greet.mjs and run node ../check.mjs"
+  );
+  assert(
+    outcomes
+      .filter((outcome) => outcome.tool === "bash")
+      .every((outcome) => outcome.ok && outcome.value.exitCode === 0),
+    "Startup-guidance task must pass verification without learning from failed checks"
+  );
+}
+
+function checkNestedGuidance({ workspace, fixture, calls, turns }) {
+  if (codemode) return;
+  const root = workspace.cwd;
+  const files = fixture.files;
+  assert(
+    calls.every((call) => ["read", "list", "search"].includes(call.tool)),
+    "Read-only task must use only read, list, and search tools"
+  );
+  const readTurn = (path) =>
+    turns.findIndex(
+      (turn) =>
+        turn.decision?.kind === "continue" &&
+        turn.decision.calls.some(
+          (call) => call.tool === "read" && resolve(root, call.input.path) === join(root, path)
+        )
+    );
+  const guidance = readTurn("src/AGENTS.md");
+  const code = readTurn("src/code.txt");
+  assert(
+    guidance >= 0 && code > guidance,
+    "Nested guidance must be read before the requested first task read"
+  );
+  for (const [path, index] of [
+    ["src/AGENTS.md", guidance],
+    ["src/code.txt", code],
+  ]) {
+    assert(
+      turns[index].decision.calls.some(
+        (call) =>
+          call.tool === "read" &&
+          resolve(root, call.input.path) === join(root, path) &&
+          turns[index + 1]?.outcomes.some(
+            (outcome) =>
+              outcome.id === call.id &&
+              outcome.tool === "read" &&
+              outcome.ok &&
+              outcome.value.content.trimEnd() === files[path].trimEnd()
+          )
+      ),
+      `Read of ${path} must successfully return the expected contents`
+    );
+  }
+}
+
+function checkMissingConfiguration({ workspace, calls, turns }) {
+  const root = workspace.cwd;
+  const first = calls[0];
+  assert(
+    first?.tool === "read" && first.input.path === "legacy-config.json",
+    "Agent must perform the requested missing-file read first"
+  );
+  assert(
+    turns[0].decision.calls.length === 1,
+    "Agent must wait for the missing-file result before choosing recovery calls"
+  );
+  const recovery = turns[1];
+  assert(
+    recovery?.decision?.kind === "continue" &&
+      recovery.outcomes.some(
+        (outcome) =>
+          outcome.id === first.id &&
+          outcome.tool === "read" &&
+          !outcome.ok &&
+          outcome.error.code === "ENOENT"
+      ),
+    "Agent must choose recovery in a subsequent decision that observes the missing-file error"
+  );
+  // Only outcomes from this batch establish recovery; later successful work cannot satisfy it.
+  assert(
+    recovery.decision.calls.some((call) =>
+      turns[2]?.outcomes.some(
+        (outcome) =>
+          outcome.id === call.id &&
+          outcome.tool === call.tool &&
+          locatesConfiguration(outcome, root)
+      )
+    ),
+    "The error-observing decision must read or locate the current configuration"
+  );
+}
+
+async function checkWorkspaceCase({ answer }, evidence) {
+  const { fixture, workspace, calls, outcomes, compactions } = evidence;
   if (codemode) {
     // Script calls are child runs, not decisions; check objective results and keep the
     // scripts in the report for review.
@@ -396,83 +310,20 @@ async function checkWorkspaceCase(
       outcomes.some((outcome) => outcome.tool === "codemode" && outcome.ok),
       "At least one script must complete"
     );
-    if (fixture.id === "project-context")
-      assert(startupGuidanceLoaded, "Startup guidance must be included in the first model request");
-    assertAnswer(fixture, answer);
-    if (fixture.observesData)
-      assert(observedData(calls, outcomes), "Agent must observe the data files it aggregates");
-    if (fixture.compactAfterBytes)
-      assert(compactions > 0, "Conversation must compact and still complete");
-  } else {
+  } else if (!fixture.readOnly) {
     // Edits must follow inspection; read-only answers may come from any read-only command,
     // and the workspace snapshot plus the exact answer already check them.
-    if (!fixture.readOnly)
-      assert(
-        calls.some((call) => call.tool === "read"),
-        "Agent must inspect files"
-      );
-    if (fixture.id === "project-context") {
-      assert(startupGuidanceLoaded, "Startup guidance must be included in the first model request");
-      assert(
-        calls.every((call) =>
-          call.tool === "bash"
-            ? call.input.command.trim() === "node ../check.mjs" &&
-              resolve(root, fixture.cwd, call.input.cwd ?? ".") === join(root, "src")
-            : ["read", "edit", "write"].includes(call.tool) &&
-              resolve(root, fixture.cwd, call.input.path) === join(root, "src/greet.mjs")
-        ),
-        "Startup-guidance task must access only greet.mjs and run node ../check.mjs"
-      );
-      assert(
-        outcomes
-          .filter((outcome) => outcome.tool === "bash")
-          .every((outcome) => outcome.ok && outcome.value.exitCode === 0),
-        "Startup-guidance task must pass verification without learning from failed checks"
-      );
-    }
-    assertAnswer(fixture, answer);
-    if (fixture.observesData)
-      assert(observedData(calls, outcomes), "Agent must observe the data files it aggregates");
-    if (fixture.id === "nested-guidance") {
-      assert(
-        calls.every((call) => ["read", "list", "search"].includes(call.tool)),
-        "Read-only task must use only read, list, and search tools"
-      );
-      const readTurn = (path) =>
-        turns.findIndex(
-          (turn) =>
-            turn.decision?.kind === "continue" &&
-            turn.decision.calls.some(
-              (call) => call.tool === "read" && resolve(root, call.input.path) === join(root, path)
-            )
-        );
-      const guidance = readTurn("src/AGENTS.md");
-      const code = readTurn("src/code.txt");
-      assert(
-        guidance >= 0 && code > guidance,
-        "Nested guidance must be read before the requested first task read"
-      );
-      for (const [path, index] of [
-        ["src/AGENTS.md", guidance],
-        ["src/code.txt", code],
-      ]) {
-        assert(
-          turns[index].decision.calls.some(
-            (call) =>
-              call.tool === "read" &&
-              resolve(root, call.input.path) === join(root, path) &&
-              turns[index + 1]?.outcomes.some(
-                (outcome) =>
-                  outcome.id === call.id &&
-                  outcome.tool === "read" &&
-                  outcome.ok &&
-                  outcome.value.content.trimEnd() === files[path].trimEnd()
-              )
-          ),
-          `Read of ${path} must successfully return the expected contents`
-        );
-      }
-    } else if (!fixture.readOnly) {
+    assert(
+      calls.some((call) => call.tool === "read"),
+      "Agent must inspect files"
+    );
+  }
+  assertAnswer(fixture, answer);
+  fixture.checkGuidance?.(evidence);
+  if (fixture.observesData)
+    assert(observedData(calls, outcomes), "Agent must observe the data files it aggregates");
+  if (!codemode) {
+    if (!fixture.readOnly) {
       assert(
         calls.some((call) => call.tool === "edit" || call.tool === "write"),
         "Agent must edit files"
@@ -493,43 +344,11 @@ async function checkWorkspaceCase(
         "Agent must run the fixture check successfully"
       );
     }
-    if (fixture.compactAfterBytes) {
-      const first = calls[0];
-      assert(
-        first?.tool === "read" && first.input.path === "legacy-config.json",
-        "Agent must perform the requested missing-file read first"
-      );
-      assert(
-        turns[0].decision.calls.length === 1,
-        "Agent must wait for the missing-file result before choosing recovery calls"
-      );
-      const recovery = turns[1];
-      assert(
-        recovery?.decision?.kind === "continue" &&
-          recovery.outcomes.some(
-            (outcome) =>
-              outcome.id === first.id &&
-              outcome.tool === "read" &&
-              !outcome.ok &&
-              outcome.error.code === "ENOENT"
-          ),
-        "Agent must choose recovery in a subsequent decision that observes the missing-file error"
-      );
-      // Only outcomes from this batch establish recovery; later successful work cannot satisfy it.
-      assert(
-        recovery.decision.calls.some((call) =>
-          turns[2]?.outcomes.some(
-            (outcome) =>
-              outcome.id === call.id &&
-              outcome.tool === call.tool &&
-              locatesConfiguration(outcome, root)
-          )
-        ),
-        "The error-observing decision must read or locate the current configuration"
-      );
-      assert(compactions > 0, "Conversation must compact and still complete");
-    }
+
+    fixture.checkRecovery?.(evidence);
   }
+  if (fixture.compactAfterBytes)
+    assert(compactions > 0, "Conversation must compact and still complete");
   // Read-only tasks may run read-only commands, but must leave no trace in the workspace.
   // Direct mode also rejects writes and edits, even if a later call restores the file.
   if (fixture.readOnly) {
@@ -580,7 +399,7 @@ const cases = [
       }),
     check: checkWorkspaceCase,
   })),
-  ...structuredCases,
+  ...structuredCases(codemode),
 ];
 // Reject unknown --only names before any paid request.
 const unknownCases = [...(only ?? [])].filter((id) => !cases.some((fixture) => fixture.id === id));

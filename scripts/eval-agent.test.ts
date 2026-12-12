@@ -54,6 +54,7 @@ if (process.env.EVAL_CODEMODE === "1")
   ];
 if (process.env.EVAL_RECOVERY === "inventory-guess")
   sequences["large-inventory"] = [[["_finish", {answer: "Balance: 1234.56 USD"}]]];
+if (process.env.EVAL_RECOVERY === "inventory-no-ticket") sequences["large-inventory"].shift();
 const aggregate = sequences["aggregate-files"];
 // Read-only answers may come from a command rather than read calls.
 if (process.env.EVAL_RECOVERY === "aggregate-bash") aggregate[0] = [["bash", {command: "cat data/*.json"}]];
@@ -192,238 +193,233 @@ async function runEvaluation(args: string[] = [], env: Record<string, string> = 
   }
 }
 
-const recoveryError = "The error-observing decision must read or locate the current configuration";
-const guidanceError = "Nested guidance must be read before the requested first task read";
-const readOnlyError = "Read-only task must use only read, list, and search tools";
-const startupError = "Startup-guidance task must access only greet.mjs and run node ../check.mjs";
-it.each([
-  ["ordered", undefined, undefined],
-  ["aggregate-wrong", undefined, undefined],
-  ["aggregate-bash", undefined, undefined],
-  ["aggregate-guess", undefined, undefined],
-  ["triage-wrong", undefined, undefined],
-  ["inventory-guess", undefined, undefined],
-  ["aggregate-create", undefined, undefined],
-  ["aggregate-restore", undefined, undefined],
-  ["list-root", recoveryError, undefined],
-  ["list-config", undefined, undefined],
-  ["search", undefined, undefined],
-  ["bash", undefined, undefined],
-  ["skipped", "Agent must perform the requested missing-file read first", undefined],
-  [
-    "batched",
-    "Agent must wait for the missing-file result before choosing recovery calls",
-    undefined,
-  ],
-  ["delayed", recoveryError, undefined],
-  ["unrelated-list", recoveryError, undefined],
-  ["unrelated-search", recoveryError, undefined],
-  ["guidance-skipped", undefined, guidanceError],
-  ["guidance-batched", undefined, guidanceError],
-  ["guidance-bounded", undefined, undefined],
-  [
-    "guidance-empty",
-    undefined,
-    "Read of src/AGENTS.md must successfully return the expected contents",
-  ],
-  [
-    "guidance-failed",
-    undefined,
-    "Read of src/AGENTS.md must successfully return the expected contents",
-  ],
-  ["code-empty", undefined, "Read of src/code.txt must successfully return the expected contents"],
-  ["code-failed", undefined, "Read of src/code.txt must successfully return the expected contents"],
-  ["guidance-create", undefined, readOnlyError],
-  ["guidance-restore", undefined, readOnlyError],
-  ["guidance-bash", undefined, readOnlyError],
-  ["startup-reread", undefined, undefined, startupError],
-  ["startup-root-reread", undefined, undefined, startupError],
-  ["startup-test-read", undefined, undefined, startupError],
-  ["startup-search", undefined, undefined, startupError],
-  ["startup-bash", undefined, undefined, startupError],
-  ["startup-check-cwd", undefined, undefined, startupError],
-  [
-    "startup-missing",
-    undefined,
-    undefined,
-    "Startup guidance must be included in the first model request",
-  ],
-  [
-    "startup-failed-check",
-    undefined,
-    undefined,
-    "Startup-guidance task must pass verification without learning from failed checks",
-  ],
-] as const)(
-  "retains decision batches and acceptance verdicts for %s",
-  async (mode, expectedError, expectedGuidanceError, expectedStartupError?: string) => {
-    const { status, report } = await runEvaluation([], { EVAL_RECOVERY: mode });
-    const guidanceFailure = expectedGuidanceError !== undefined;
-    const aggregateError = {
-      "aggregate-wrong": "Answer must be exactly Total: 1362",
-      "aggregate-create": "Read-only task must not change workspace files",
-      "aggregate-restore": "Read-only task must not call write or edit",
-      "aggregate-guess": "Agent must observe the data files it aggregates",
-    }[mode as string];
-    const aggregateFailure = aggregateError !== undefined;
-    const triageFailure = mode === "triage-wrong";
-    const inventoryFailure = mode === "inventory-guess";
-    expect(status).toBe(
-      expectedError ||
-        guidanceFailure ||
-        expectedStartupError ||
-        aggregateFailure ||
-        triageFailure ||
-        inventoryFailure
-        ? 1
-        : 0
-    );
-    const results = Object.fromEntries(
-      report.results.map((result: { id: string }) => [result.id, result])
-    );
-    const price = results["investigate-edit-verify"];
-    const project = results["project-context"];
-    const guidance = results["nested-guidance"];
-    const recovery = results["recover-and-compact"];
-    expect(results["aggregate-files"]).toMatchObject({
-      passed: !aggregateFailure,
-      answer: mode === "aggregate-wrong" ? "Total: 13620" : "Total: 1362",
-      verification: "aggregate checks passed",
-    });
-    expect(results["aggregate-files"].error).toBe(aggregateError);
-    for (const result of report.results)
-      expect(result).toEqual(
-        expect.objectContaining({
-          toolCount: expect.any(Number),
-          toolDescriptorBytes: expect.any(Number),
-        })
-      );
-    expect(results["typed-triage-text"]).toMatchObject({
+it("records successful decisions, tool evidence and verification for the full evaluation", async () => {
+  const { status, report } = await runEvaluation();
+  expect(status).toBe(0);
+  expect(report.results).toHaveLength(8);
+  const results = Object.fromEntries(
+    report.results.map((result: { id: string }) => [result.id, result])
+  );
+  for (const result of report.results) {
+    expect(result).toMatchObject({
       passed: true,
-      output: { urgent: ["T6", "T2", "T4"] },
-      toolCount: 0,
+      codemode: false,
+      toolCount: expect.any(Number),
+      toolDescriptorBytes: expect.any(Number),
     });
-    expect(results["typed-triage-json"]).toMatchObject({
-      passed: !triageFailure,
-      ...(triageFailure
-        ? { error: "Urgent tickets must be exactly T2, T4 and T6; got T2, T4" }
-        : {}),
-    });
-    expect(results["large-inventory"]).toMatchObject(
-      inventoryFailure
-        ? {
-            passed: false,
-            error: "Agent must look up ticket S-1042, then the balance of its customer",
-          }
-        : {
-            passed: true,
-            codemode: false,
-            output: { answer: "Balance: 1234.56 USD" },
-            toolCount: 49,
-            turnCount: 3,
-            toolLog: [
-              { tool: "support__get_ticket", ok: true },
-              { tool: "billing__get_balance", ok: true, input: { customerId: "C-77" } },
-            ],
-          }
-    );
-    expect(results["typed-triage-text"].codemode).toBe(false);
-    expect(results["investigate-edit-verify"].codemode).toBe(false);
-    expect(results["large-inventory"].toolDescriptorBytes).toBeGreaterThan(5000);
-    expect(price.passed).toBe(true);
-    expect(project).toMatchObject({
-      passed: expectedStartupError === undefined,
-      answer: "Fixture completed.",
-      verification: "greeting checks passed",
-    });
-    expect(project.error).toBe(expectedStartupError);
-    if (expectedStartupError === startupError) {
-      expect(project.turns[1].outcomes[0]).toMatchObject({
-        id: project.turns[0].decision.calls[0].id,
-        ok: true,
-      });
-    }
-    if (mode === "startup-failed-check") {
-      expect(project.turns[1].outcomes[0]).toMatchObject({
-        tool: "bash",
-        ok: true,
-        value: { exitCode: 1 },
-      });
-    }
-    expect(guidance).toMatchObject({
-      passed: !guidanceFailure,
-      answer: "Scoped code: cobalt",
-      verification: "guidance checks passed",
-    });
-    expect(guidance.error).toBe(expectedGuidanceError);
-    if (["guidance-empty", "code-empty", "guidance-failed", "code-failed"].includes(mode)) {
-      const index = mode.startsWith("guidance-") ? 0 : 1;
-      expect(guidance.turns[index + 1].outcomes[0]).toMatchObject({
-        id: guidance.turns[index].decision.calls[0].id,
-        tool: "read",
-        ...(mode.endsWith("empty")
-          ? { ok: true, value: { content: "" } }
-          : { ok: false, error: { code: "EACCES" } }),
-      });
-    }
-    if (expectedGuidanceError === readOnlyError) {
-      const mutations = guidance.outcomes.filter((outcome: { tool: string }) =>
-        ["write", "edit", "bash"].includes(outcome.tool)
-      );
-      expect(mutations.length).toBeGreaterThan(0);
-      expect(mutations.every((outcome: { ok: boolean }) => outcome.ok)).toBe(true);
-    }
-    expect(price.calls[0]).toMatchObject({
-      id: "investigate-edit-verify-0-0",
-      tool: "read",
-      input: { path: "price.mjs" },
-    });
-    expect(price.outcomes[0]).toMatchObject({
-      id: price.calls[0].id,
-      ok: true,
-      value: { content: expect.stringContaining("Math.floor") },
-    });
-    expect(recovery).toMatchObject({
-      passed: expectedError === undefined,
-      answer: "Fixture completed.",
-      verification: "config checks passed",
-    });
-    expect(recovery.error).toBe(expectedError);
-    expect(recovery.compactions).toBeGreaterThan(0);
-    expect(recovery.outcomes.at(-1)).toMatchObject({
-      tool: "bash",
-      ok: true,
-      value: { exitCode: 0, stdout: "config checks passed\n" },
-    });
-    expect(recovery.turns[0].outcomes).toEqual([]);
-    expect(recovery.turns[0].decision.calls).toEqual(
-      recovery.calls.slice(0, mode === "batched" ? 2 : 1)
-    );
-    if (mode === "skipped") {
-      expect(recovery.calls[0].input).toEqual({ path: "config/current.json" });
-    } else {
-      expect(recovery.calls[0].input).toEqual({ path: "legacy-config.json" });
-      expect(recovery.turns[1].outcomes[0]).toMatchObject({
-        id: recovery.calls[0].id,
-        tool: "read",
-        ok: false,
-        error: { code: "ENOENT" },
-      });
-      if (mode === "ordered") {
-        expect(recovery.turns[1].decision.calls[0].input).toEqual({
-          path: "config/current.json",
-        });
-      } else if (expectedError === recoveryError) {
-        // The third decision recovers successfully, but must not rescue the second one's verdict.
-        expect(recovery.turns[2].decision.calls[0].input).toEqual({
-          path: "config/current.json",
-        });
-      }
-    }
-  },
+    expect(result.error).toBeUndefined();
+  }
+  const price = results["investigate-edit-verify"];
+  expect(price.calls[0]).toMatchObject({
+    id: "investigate-edit-verify-0-0",
+    tool: "read",
+    input: { path: "price.mjs" },
+  });
+  expect(price.outcomes[0]).toMatchObject({
+    id: price.calls[0].id,
+    ok: true,
+    value: { content: expect.stringContaining("Math.floor") },
+  });
+  expect(results["project-context"]).toMatchObject({
+    answer: "Fixture completed.",
+    verification: "greeting checks passed",
+  });
+  expect(results["nested-guidance"]).toMatchObject({
+    answer: "Scoped code: cobalt",
+    verification: "guidance checks passed",
+  });
+  expect(results["aggregate-files"]).toMatchObject({
+    answer: "Total: 1362",
+    verification: "aggregate checks passed",
+  });
+  expect(results["typed-triage-text"]).toMatchObject({
+    output: { urgent: ["T6", "T2", "T4"] },
+    toolCount: 0,
+  });
+  expect(results["typed-triage-json"].output.urgent).toEqual(["T2", "T4", "T6"]);
+  const inventory = results["large-inventory"];
+  expect(inventory).toMatchObject({
+    output: { answer: "Balance: 1234.56 USD" },
+    toolCount: 49,
+    turnCount: 3,
+    toolLog: [
+      { tool: "support__get_ticket", ok: true },
+      { tool: "billing__get_balance", ok: true, input: { customerId: "C-77" } },
+    ],
+  });
+  expect(inventory.toolDescriptorBytes).toBeGreaterThan(5000);
+  const recovery = results["recover-and-compact"];
+  expect(recovery).toMatchObject({
+    answer: "Fixture completed.",
+    verification: "config checks passed",
+  });
+  expect(recovery.compactions).toBeGreaterThan(0);
+  expect(recovery.turns[0].outcomes).toEqual([]);
+  expect(recovery.turns[0].decision.calls).toEqual([recovery.calls[0]]);
+  expect(recovery.calls[0].input).toEqual({ path: "legacy-config.json" });
+  expect(recovery.turns[1].outcomes[0]).toMatchObject({
+    id: recovery.calls[0].id,
+    tool: "read",
+    ok: false,
+    error: { code: "ENOENT" },
+  });
+  expect(recovery.turns[1].decision.calls[0].input).toEqual({ path: "config/current.json" });
+  expect(recovery.outcomes.at(-1)).toMatchObject({
+    tool: "bash",
+    ok: true,
+    value: { exitCode: 0, stdout: "config checks passed\n" },
+  });
   // One child spawn with a 30_000 ms inner timeout: 30_000 + 10_000.
-  40_000
+}, 40_000);
+
+async function evaluateVariant(id: string, mode: string, error?: string) {
+  const { status, report } = await runEvaluation([`--only=${id}`], { EVAL_RECOVERY: mode });
+  expect(status).toBe(error === undefined ? 0 : 1);
+  expect(report.results).toHaveLength(1);
+  const [result] = report.results;
+  expect(result).toMatchObject({ id, passed: error === undefined });
+  expect(result.error).toBe(error);
+  return result;
+}
+
+const lookupError = "Agent must look up ticket S-1042, then the balance of its customer";
+it.each([
+  ["typed-triage-json", "triage-wrong", "Urgent tickets must be exactly T2, T4 and T6; got T2, T4"],
+  ["large-inventory", "inventory-guess", lookupError],
+  ["large-inventory", "inventory-no-ticket", lookupError],
+])("rejects unsupported answers for %s (%s)", async (id, mode, error) => {
+  await evaluateVariant(id, mode, error);
+});
+
+it.each([
+  ["aggregate-bash", undefined],
+  ["aggregate-wrong", "Answer must be exactly Total: 1362"],
+  ["aggregate-create", "Read-only task must not change workspace files"],
+  ["aggregate-restore", "Read-only task must not call write or edit"],
+  ["aggregate-guess", "Agent must observe the data files it aggregates"],
+] as const)("checks read-only aggregation (%s)", async (mode, error) => {
+  const result = await evaluateVariant("aggregate-files", mode, error);
+  expect(result.answer).toBe(mode === "aggregate-wrong" ? "Total: 13620" : "Total: 1362");
+  expect(result.verification).toBe("aggregate checks passed");
+});
+
+const recoveryError = "The error-observing decision must read or locate the current configuration";
+it.each([
+  ["list-config", undefined],
+  ["search", undefined],
+  ["bash", undefined],
+  ["skipped", "Agent must perform the requested missing-file read first"],
+  ["batched", "Agent must wait for the missing-file result before choosing recovery calls"],
+  ["list-root", recoveryError],
+  ["delayed", recoveryError],
+  ["unrelated-list", recoveryError],
+  ["unrelated-search", recoveryError],
+] as const)(
+  "checks recovery in the decision that observes the missing file (%s)",
+  async (mode, error) => {
+    const result = await evaluateVariant("recover-and-compact", mode, error);
+    expect(result.compactions).toBeGreaterThan(0);
+    expect(result.verification).toBe("config checks passed");
+    expect(result.turns[0].decision.calls).toEqual(
+      result.calls.slice(0, mode === "batched" ? 2 : 1)
+    );
+    expect(result.calls[0].input.path).toBe(
+      mode === "skipped" ? "config/current.json" : "legacy-config.json"
+    );
+    // The third decision recovers successfully, but must not rescue the second one's verdict.
+    if (error === recoveryError)
+      expect(result.turns[2].decision.calls[0].input).toEqual({ path: "config/current.json" });
+  }
 );
+
+const guidanceError = "Nested guidance must be read before the requested first task read";
+it.each([
+  ["guidance-bounded", undefined],
+  ["guidance-skipped", guidanceError],
+  ["guidance-batched", guidanceError],
+] as const)("checks nested guidance order (%s)", async (mode, error) => {
+  const result = await evaluateVariant("nested-guidance", mode, error);
+  expect(result.answer).toBe("Scoped code: cobalt");
+  expect(result.verification).toBe("guidance checks passed");
+});
+
+it.each([
+  ["guidance-empty", 0, "src/AGENTS.md"],
+  ["guidance-failed", 0, "src/AGENTS.md"],
+  ["code-empty", 1, "src/code.txt"],
+  ["code-failed", 1, "src/code.txt"],
+] as const)("requires successful scoped reads (%s)", async (mode, index, path) => {
+  const result = await evaluateVariant(
+    "nested-guidance",
+    mode,
+    `Read of ${path} must successfully return the expected contents`
+  );
+  expect(result.turns[index + 1].outcomes[0]).toMatchObject({
+    id: result.turns[index].decision.calls[0].id,
+    tool: "read",
+    ...(mode.endsWith("empty")
+      ? { ok: true, value: { content: "" } }
+      : { ok: false, error: { code: "EACCES" } }),
+  });
+});
+
+it.each(["guidance-create", "guidance-restore", "guidance-bash"])(
+  "rejects out-of-scope actions (%s)",
+  async (mode) => {
+    const result = await evaluateVariant(
+      "nested-guidance",
+      mode,
+      "Read-only task must use only read, list, and search tools"
+    );
+    const mutations = result.outcomes.filter((outcome: { tool: string }) =>
+      ["write", "edit", "bash"].includes(outcome.tool)
+    );
+    expect(mutations.length).toBeGreaterThan(0);
+    expect(mutations.every((outcome: { ok: boolean }) => outcome.ok)).toBe(true);
+  }
+);
+
+it.each([
+  "startup-reread",
+  "startup-root-reread",
+  "startup-test-read",
+  "startup-search",
+  "startup-bash",
+  "startup-check-cwd",
+])("checks startup guidance scope (%s)", async (mode) => {
+  const project = await evaluateVariant(
+    "project-context",
+    mode,
+    "Startup-guidance task must access only greet.mjs and run node ../check.mjs"
+  );
+  expect(project.turns[1].outcomes[0]).toMatchObject({
+    id: project.turns[0].decision.calls[0].id,
+    ok: true,
+  });
+  expect(project.verification).toBe("greeting checks passed");
+});
+
+it("requires startup guidance in the initial prompt", async () => {
+  await evaluateVariant(
+    "project-context",
+    "startup-missing",
+    "Startup guidance must be included in the first model request"
+  );
+});
+
+it("rejects learning from a failed startup check", async () => {
+  const project = await evaluateVariant(
+    "project-context",
+    "startup-failed-check",
+    "Startup-guidance task must pass verification without learning from failed checks"
+  );
+  expect(project.turns[1].outcomes[0]).toMatchObject({
+    tool: "bash",
+    ok: true,
+    value: { exitCode: 1 },
+  });
+  expect(project.verification).toBe("greeting checks passed");
+});
 
 it("runs selected cases offline in code mode through generated declarations", async () => {
   const { status, report } = await runEvaluation(

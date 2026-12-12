@@ -19,7 +19,7 @@ import {
   isPipelineExecutionError,
   toExitCode,
 } from "./cli-exit.js";
-import { manageCliSignal } from "./cli-signal.js";
+import { manageMainSignal } from "./cli-signal.js";
 
 function resolveContext(overrides?: Partial<CliContext>): CliContext {
   return {
@@ -30,37 +30,6 @@ function resolveContext(overrides?: Partial<CliContext>): CliContext {
     pipelineContext: overrides?.pipelineContext,
     signal: overrides?.signal,
     checkpoint: overrides?.checkpoint,
-  };
-}
-
-interface ManagedMainSignal {
-  context: CliContext;
-  /** Conventional exit code for the signal that interrupted the run, if any. */
-  exitCode(): number | undefined;
-  wasInterrupted(): boolean;
-  cleanup(): void;
-}
-
-/** Conventional 128 + signal number exit codes. */
-const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
-
-/**
- * Give real CLI entrypoints graceful cancellation without making `run()` or
- * `parse()` mutate process-global signal handlers. Embedded callers can pass
- * their own signal through the context instead.
- */
-function manageMainSignal(context: CliContext): ManagedMainSignal {
-  let interruptedBy: keyof typeof SIGNAL_EXIT_CODES | undefined;
-  const { signal, cleanup } = manageCliSignal(context.signal, (signal) => {
-    interruptedBy = signal;
-    context.log.warn(`${signal} received; cancelling pipeline work.`);
-  });
-
-  return {
-    context: { ...context, signal },
-    exitCode: () => (interruptedBy ? SIGNAL_EXIT_CODES[interruptedBy] : undefined),
-    wasInterrupted: () => interruptedBy !== undefined,
-    cleanup,
   };
 }
 
@@ -227,6 +196,13 @@ export function createCommand<const TSchema extends CliParamsSchema, TResult = v
     return executeValues(result.values, context);
   }
 
+  function reportMainFailure(error: unknown, context: CliContext): number {
+    context.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    return mainExits || isCliValidationError(error) || isPipelineExecutionError(error)
+      ? toExitCode(error)
+      : 1;
+  }
+
   async function main(
     argv: readonly string[] = process.argv.slice(2),
     contextOverrides?: Partial<CliContext>
@@ -236,11 +212,7 @@ export function createCommand<const TSchema extends CliParamsSchema, TResult = v
     try {
       result = parseWithContext(argv, context);
     } catch (error) {
-      context.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
-      process.exitCode =
-        mainExits || isCliValidationError(error) || isPipelineExecutionError(error)
-          ? toExitCode(error)
-          : 1;
+      process.exitCode = reportMainFailure(error, context);
       return;
     }
     if (result.kind === "help") {
@@ -256,20 +228,13 @@ export function createCommand<const TSchema extends CliParamsSchema, TResult = v
       return;
     }
     const managedSignal = manageMainSignal(context);
+    let failureCode: number | undefined;
     try {
       await executeValues(result.values, managedSignal.context);
     } catch (error) {
-      context.log.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
-      process.exitCode = managedSignal.wasInterrupted()
-        ? managedSignal.exitCode()
-        : mainExits || isCliValidationError(error) || isPipelineExecutionError(error)
-          ? toExitCode(error)
-          : 1;
+      failureCode = reportMainFailure(error, context);
     } finally {
-      if (managedSignal.wasInterrupted()) {
-        process.exitCode = managedSignal.exitCode();
-      }
-      managedSignal.cleanup();
+      managedSignal.finish(failureCode);
     }
   }
 

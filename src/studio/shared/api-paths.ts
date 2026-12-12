@@ -18,14 +18,21 @@ export const STUDIO_API_ACTION = {
   transcript: "transcript",
 } as const;
 
-export const STUDIO_GUARD_HEADER = {
-  cancel: "x-tubeless-studio-cancel",
-  clear: "x-tubeless-studio-clear-history",
-  launch: "x-tubeless-studio-launch",
-  plan: "x-tubeless-studio-plan",
+export const STUDIO_MUTATION = {
+  cancel: { method: "POST", guard: "x-tubeless-studio-cancel", json: false },
+  history: { method: "DELETE", guard: "x-tubeless-studio-clear-history", json: false },
+  launch: { method: "POST", guard: "x-tubeless-studio-launch", json: true },
+  plan: { method: "POST", guard: "x-tubeless-studio-plan", json: true },
 } as const;
 
 export const STUDIO_GUARD_VALUE = "1";
+
+export function studioMutationRequest(operation: keyof typeof STUDIO_MUTATION) {
+  const { method, guard, json } = STUDIO_MUTATION[operation];
+  const headers: Record<string, string> = { [guard]: STUDIO_GUARD_VALUE };
+  if (json) headers["content-type"] = "application/json";
+  return { method, headers };
+}
 
 type CollectionPath = (typeof STUDIO_API_PATH)["commands" | "runs"];
 type Action = (typeof STUDIO_API_ACTION)[keyof typeof STUDIO_API_ACTION];

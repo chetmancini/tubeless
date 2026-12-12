@@ -225,17 +225,26 @@ export function createPipelineTraceEmitter(
     log.warn(`Pipeline trace onExporterError failed: ${formatExporterError(callbackError)}`);
   };
 
-  const captureExporterError = (error: unknown, message: string, terminal: boolean): void => {
-    if (terminal) stopExporting = true;
-    if (!sawExporterError) {
-      sawExporterError = true;
-      log.warn(message);
-      if (!options.onExporterError) return;
-      try {
-        void Promise.resolve(options.onExporterError(error)).catch(warnCallbackError);
-      } catch (callbackError) {
-        warnCallbackError(callbackError);
-      }
+  const captureExporterError = (error: unknown, phase: "export" | "flush"): void => {
+    const partial = partialExporterFailure(error);
+    if (!partial) stopExporting = true;
+    if (sawExporterError) return;
+    sawExporterError = true;
+    const cause = partial ? partial.exporterError : error;
+    const message =
+      phase === "flush"
+        ? partial
+          ? "flush failed for a retired destination"
+          : "flush failed"
+        : partial
+          ? "failed; the destination was retired while healthy exporters continue"
+          : "failed; further trace events for this run will be dropped";
+    log.warn(`Pipeline trace exporter ${message}: ${formatExporterError(cause)}`);
+    if (!options.onExporterError) return;
+    try {
+      void Promise.resolve(options.onExporterError(cause)).catch(warnCallbackError);
+    } catch (callbackError) {
+      warnCallbackError(callbackError);
     }
   };
 
@@ -257,17 +266,7 @@ export function createPipelineTraceEmitter(
         if (stopExporting) return;
         return options.exporter.export(event);
       })
-      .catch((error: unknown) => {
-        const partial = partialExporterFailure(error);
-        const exporterError = partial ? partial.exporterError : error;
-        captureExporterError(
-          exporterError,
-          partial
-            ? `Pipeline trace exporter failed; the destination was retired while healthy exporters continue: ${formatExporterError(exporterError)}`
-            : `Pipeline trace exporter failed; further trace events for this run will be dropped: ${formatExporterError(exporterError)}`,
-          !partial
-        );
-      });
+      .catch((error: unknown) => captureExporterError(error, "export"));
   };
 
   return {
@@ -372,70 +371,48 @@ export function createPipelineTraceEmitter(
         });
         return;
       }
+      const terminal = {
+        durationMs: elapsedMs(event),
+        pipelineId,
+        stepId: event.id,
+        ...(event.attemptId ? { attemptId: event.attemptId } : {}),
+      };
+      const source = event.outputSource ? { outputSource: event.outputSource } : {};
       if (event.status === "completed") {
-        const fields: Extract<PipelineTraceEmission, { name: "step.complete" }> = {
-          name: "step.complete",
-          payload: {
-            status: event.status,
-            ...(event.outputSource ? { outputSource: event.outputSource } : {}),
-          },
-          durationMs: elapsedMs(event),
-          pipelineId,
-          stepId: event.id,
-        };
-        if (event.attemptId) fields.attemptId = event.attemptId;
-        emit(fields);
+        emit({ name: "step.complete", payload: { status: event.status, ...source }, ...terminal });
         return;
       }
       if (event.status === "skipped") {
-        const fields: Extract<PipelineTraceEmission, { name: "step.skipped" }> = {
+        emit({
           name: "step.skipped",
           payload: {
             dependencyId: event.dependencyId,
             message: event.message,
             reason: event.reason,
-            ...(event.outputSource ? { outputSource: event.outputSource } : {}),
+            ...source,
             status: event.status,
           },
-          durationMs: elapsedMs(event),
-          pipelineId,
-          stepId: event.id,
-        };
-        if (event.attemptId) fields.attemptId = event.attemptId;
-        emit(fields);
+          ...terminal,
+        });
         return;
       }
       const error = toTraceError(event.error);
       if (!error) throw new Error("A failed or cancelled step trace requires an error.");
       if (event.status === "cancelled") {
-        const fields: Extract<PipelineTraceEmission, { name: "step.cancelled" }> = {
+        emit({
           name: "step.cancelled",
-          payload: {
-            status: "cancelled",
-            ...(event.outputSource ? { outputSource: event.outputSource } : {}),
-          },
-          durationMs: elapsedMs(event),
+          payload: { status: event.status, ...source },
           error,
-          pipelineId,
-          stepId: event.id,
-        };
-        if (event.attemptId) fields.attemptId = event.attemptId;
-        emit(fields);
-        return;
+          ...terminal,
+        });
+      } else {
+        emit({
+          name: "step.failed",
+          payload: { status: event.status, ...source },
+          error,
+          ...terminal,
+        });
       }
-      const fields: Extract<PipelineTraceEmission, { name: "step.failed" }> = {
-        name: "step.failed",
-        payload: {
-          status: "failed",
-          ...(event.outputSource ? { outputSource: event.outputSource } : {}),
-        },
-        durationMs: elapsedMs(event),
-        error,
-        pipelineId,
-        stepId: event.id,
-      };
-      if (event.attemptId) fields.attemptId = event.attemptId;
-      emit(fields);
     },
     reportAttempt: (stepId, attempt, attributes, attemptId) => {
       if (!Number.isFinite(attempt)) return;
@@ -469,15 +446,7 @@ export function createPipelineTraceEmitter(
       try {
         await options.exporter.flush?.();
       } catch (error) {
-        const partial = partialExporterFailure(error);
-        const exporterError = partial ? partial.exporterError : error;
-        captureExporterError(
-          exporterError,
-          partial
-            ? `Pipeline trace exporter flush failed for a retired destination: ${formatExporterError(exporterError)}`
-            : `Pipeline trace exporter flush failed: ${formatExporterError(exporterError)}`,
-          !partial
-        );
+        captureExporterError(error, "flush");
       }
     },
   };

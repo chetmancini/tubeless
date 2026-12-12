@@ -5,6 +5,7 @@ import type { CompiledPipeline } from "./pipeline-compiler.js";
 import type { StepIds, TargetIds } from "./pipeline-definition.js";
 import { decideStepDisposition, type DependencyState } from "./pipeline-disposition.js";
 import { pipelineDiagnostic } from "./pipeline-errors.js";
+import { invalidOutputRecovery } from "./run-controls.js";
 import { targetClosure, type CompiledStep } from "./pipeline-graph.js";
 import type { AnyStep } from "./pipeline-steps.js";
 import { STEP_NESTED_PIPELINE, STEP_REMOTE, STEP_AGENT } from "./pipeline-step-metadata.js";
@@ -144,14 +145,7 @@ export function buildPipelinePlan<
   const requestedTargets = controls.targets ?? [];
   for (const stepId of controls.suppliedOutputs?.keys() ?? []) {
     if (!knownSteps.has(stepId))
-      errors.push(
-        pipelineDiagnostic(
-          "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-          "planning",
-          "validation",
-          "suppliedOutputs contains an unknown step ID"
-        )
-      );
+      errors.push(invalidOutputRecovery("suppliedOutputs contains an unknown step ID"));
   }
   if (controls.cache !== undefined && !isStepCachePolicy(controls.cache)) {
     errors.push(
@@ -312,14 +306,7 @@ export function buildPipelinePlan<
   }
   for (const stepId of controls.suppliedOutputs?.keys() ?? []) {
     if (!selectionReasonsByStepId.get(stepId)?.some(selectsStep))
-      errors.push(
-        pipelineDiagnostic(
-          "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-          "planning",
-          "validation",
-          "suppliedOutputs contains an unselected step ID"
-        )
-      );
+      errors.push(invalidOutputRecovery("suppliedOutputs contains an unselected step ID"));
   }
   if (errors.length > 0) return invalidPlan;
   const planSteps: PipelinePlanStep[] = [];

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { studioSnapshot } from "../../server/listener.test-support.js";
 import { STUDIO_PIPELINE_RECENT_RUNS } from "../../shared/limits.js";
 import { run, step } from "../graph/graph.test-support.js";
-import { ActivityPage } from "./activity-overview.js";
+import { ActivityPage, activitySuccessRate } from "./activity-overview.js";
 import { railPipelines } from "./rail.js";
 
 const records = [
@@ -67,4 +67,10 @@ it("keeps a separate searchable history even when the current filter matches no 
   expect(markup).toContain("No matching runs");
   expect(markup).not.toContain("Fetch records");
   expect(markup).not.toContain('id="studio-board-heading"');
+});
+
+it("reports a success rate only when runs have completed or failed", () => {
+  expect(activitySuccessRate({ completedRunCount: 0, failedRunCount: 0 })).toBeUndefined();
+  expect(activitySuccessRate({ completedRunCount: 0, failedRunCount: 4 })).toBe(0);
+  expect(activitySuccessRate({ completedRunCount: 9, failedRunCount: 4 })).toBe(69);
 });

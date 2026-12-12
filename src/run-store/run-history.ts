@@ -146,6 +146,26 @@ function newestFirst(left: RunHistoryItem, right: RunHistoryItem): number {
   return right.startedAtMs - left.startedAtMs;
 }
 
+interface SubtreeTotals {
+  runs: number;
+  running: number;
+  events: number;
+}
+
+function runDelta(next: RunHistoryItem, previous?: RunHistoryItem): SubtreeTotals {
+  return {
+    runs: previous ? 0 : 1,
+    running: Number(next.status === "running") - Number(previous?.status === "running"),
+    events: next.eventCount - (previous?.eventCount ?? 0),
+  };
+}
+
+function addTotals(total: SubtreeTotals, delta: SubtreeTotals): void {
+  total.runs += delta.runs;
+  total.running += delta.running;
+  total.events += delta.events;
+}
+
 export interface RunHistoryIndex<T extends RunHistoryItem> {
   readonly roots: readonly T[];
   /** Refresh existing and added runs; return affected summary IDs, or undefined to rebuild. */
@@ -246,35 +266,25 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     for (const id of path) rootIdByRunId.set(id, resolved);
   }
 
-  const descendantCountById = new Map<string, number>();
-  const subtreeRunningById = new Map<string, number>();
-  const subtreeEventsById = new Map<string, number>();
+  const totalsById = new Map<string, SubtreeTotals>();
   for (const run of runs) {
-    if (descendantCountById.has(run.runId)) continue;
+    if (totalsById.has(run.runId)) continue;
     const stack: { exiting: boolean; id: string }[] = [{ exiting: false, id: run.runId }];
     while (stack.length > 0) {
-      const frame = stack.pop();
-      if (!frame) break;
+      const frame = stack.pop()!;
+      if (totalsById.has(frame.id)) continue;
       if (frame.exiting) {
-        let count = 0;
-        let running = Number(runsById.get(frame.id)?.status === "running");
-        let events = runsById.get(frame.id)?.eventCount ?? 0;
-        for (const child of childrenByParentId.get(frame.id) ?? EMPTY_RUNS) {
-          const childCount = descendantCountById.get(child.runId);
-          if (childCount === undefined) continue;
-          count += 1 + childCount;
-          running += subtreeRunningById.get(child.runId) ?? 0;
-          events += subtreeEventsById.get(child.runId) ?? 0;
+        const total = runDelta(runsById.get(frame.id)!);
+        for (const child of childrenOf(frame.id)) {
+          const childTotals = totalsById.get(child.runId);
+          if (childTotals) addTotals(total, childTotals);
         }
-        descendantCountById.set(frame.id, count);
-        subtreeRunningById.set(frame.id, running);
-        subtreeEventsById.set(frame.id, events);
+        totalsById.set(frame.id, total);
         continue;
       }
-      if (descendantCountById.has(frame.id)) continue;
       stack.push({ exiting: true, id: frame.id });
-      for (const child of childrenByParentId.get(frame.id) ?? EMPTY_RUNS) {
-        if (!descendantCountById.has(child.runId)) {
+      for (const child of childrenOf(frame.id)) {
+        if (!totalsById.has(child.runId)) {
           stack.push({ exiting: false, id: child.runId });
         }
       }
@@ -297,10 +307,10 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     while (current) {
       const parent = parentOf(current.runId);
       if (!parent) break;
-      ancestors.unshift(parent);
+      ancestors.push(parent);
       current = parent;
     }
-    return ancestors;
+    return ancestors.reverse();
   }
   function matchingRootIds(query: string): ReadonlySet<string> {
     const needle = query.toLowerCase();
@@ -390,17 +400,14 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     for (const id of added.keys()) if (!canWalk(id)) return undefined;
 
     function applyDelta(next: T, previous?: T): void {
-      const eventDelta = next.eventCount - (previous?.eventCount ?? 0);
-      const runningDelta =
-        Number(next.status === "running") - Number(previous?.status === "running");
+      const delta = runDelta(next, previous);
       let id: string | undefined = next.runId;
       let rootId = next.runId;
       while (id && runsById.has(id)) {
         affected.add(id);
-        subtreeEventsById.set(id, (subtreeEventsById.get(id) ?? 0) + eventDelta);
-        subtreeRunningById.set(id, (subtreeRunningById.get(id) ?? 0) + runningDelta);
-        if (!previous && id !== next.runId)
-          descendantCountById.set(id, (descendantCountById.get(id) ?? 0) + 1);
+        const total = totalsById.get(id);
+        if (total) addTotals(total, delta);
+        else totalsById.set(id, { ...delta });
         rootId = id;
         id = parentIdByRunId.get(id);
       }
@@ -437,7 +444,8 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     childrenOf,
     parentOf,
     descendantCount(runId: string) {
-      return descendantCountById.get(runId) ?? 0;
+      const total = totalsById.get(runId);
+      return total ? total.runs - 1 : 0;
     },
     matchingRootIds,
     rootRunId(runId: string | null | undefined) {
@@ -445,10 +453,10 @@ export function createRunHistoryIndex<T extends RunHistoryItem>(
     },
     runById,
     subtreeIsRunning(runId: string) {
-      return (subtreeRunningById.get(runId) ?? 0) > 0;
+      return (totalsById.get(runId)?.running ?? 0) > 0;
     },
     subtreeEventCount(runId: string) {
-      return subtreeEventsById.get(runId) ?? 0;
+      return totalsById.get(runId)?.events ?? 0;
     },
   };
 }

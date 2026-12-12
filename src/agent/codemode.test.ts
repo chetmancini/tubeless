@@ -620,17 +620,20 @@ describe("code-mode Node executor", () => {
     }
   });
 
-  it("propagates cancellation after terminating the worker", async () => {
+  it("propagates the cancellation reason while a worker is running", async () => {
     const controller = new AbortController();
+    const reason = new Error("stop");
     const running = runCodemodeScript({
       ...base,
-      code: `while (true) {}`,
+      code: `tools.echo({}); while (true) {}`,
       timeoutMs: 10_000,
       signal: controller.signal,
-      call: () => Promise.resolve({ ok: true, value: null }),
+      call: () => {
+        controller.abort(reason);
+        return Promise.resolve({ ok: true, value: null });
+      },
     });
-    setTimeout(() => controller.abort(new Error("stop")), 50);
-    await expect(running).rejects.toThrow("stop");
+    await expect(running).rejects.toBe(reason);
   });
 
   it("drains calls a script did not await, and fails fatally when one rejects", async () => {

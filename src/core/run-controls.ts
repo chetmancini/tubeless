@@ -6,9 +6,22 @@ type RunControlFields<TStepId extends string, TTargetId extends string> = Pick<
   keyof PipelineRunControls
 >;
 
+export function invalidOutputRecovery(message: string): PipelineError {
+  return pipelineDiagnostic(
+    "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
+    "planning",
+    "validation",
+    message
+  );
+}
+
+export function hasOutputRecovery(controls: PipelineRunControls | undefined): boolean {
+  return controls?.outputObserver !== undefined || controls?.suppliedOutputs !== undefined;
+}
+
 /** Output recovery belongs to a direct invocation, not authored child policy. */
 export function rejectChildOutputRecovery(controls: PipelineRunControls | undefined): void {
-  if (controls?.outputObserver !== undefined || controls?.suppliedOutputs !== undefined)
+  if (hasOutputRecovery(controls))
     throw new TypeError("Output recovery belongs on a direct pipeline run, not child controls");
 }
 
@@ -36,12 +49,7 @@ export function prepareRunControls<TStepId extends string, TTargetId extends str
       snapshot.suppliedOutputs = entries;
     } catch {
       errors.push(
-        pipelineDiagnostic(
-          "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-          "planning",
-          "validation",
-          "suppliedOutputs must be a readable map of resolved values"
-        )
+        invalidOutputRecovery("suppliedOutputs must be a readable map of resolved values")
       );
     }
   }
@@ -60,14 +68,7 @@ export function prepareRunControls<TStepId extends string, TTargetId extends str
         write: observer.write.bind(observer),
       });
     } else {
-      errors.push(
-        pipelineDiagnostic(
-          "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-          "planning",
-          "validation",
-          "outputObserver requires encode and write callbacks"
-        )
-      );
+      errors.push(invalidOutputRecovery("outputObserver requires encode and write callbacks"));
     }
   }
   return { controls: snapshot, errors };

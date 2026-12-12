@@ -15,12 +15,12 @@ import type {
   StepsOptionsSchema,
   TargetIds,
 } from "./pipeline-definition.js";
-import { PipelineDefinitionError, pipelineDiagnostic } from "./pipeline-errors.js";
+import { PipelineDefinitionError } from "./pipeline-errors.js";
 import { requireOutputs } from "./pipeline-finalizer.js";
 import { registerCompiledPipeline, type CompiledRunInvocation } from "./pipeline-identity.js";
 import { renderPipelineMermaid } from "./pipeline-mermaid.js";
 import { buildPipelinePlan } from "./pipeline-plan.js";
-import { prepareRunControls } from "./run-controls.js";
+import { hasOutputRecovery, invalidOutputRecovery, prepareRunControls } from "./run-controls.js";
 import type { AnyStep } from "./pipeline-steps.js";
 import type {
   InferSchemaOutput,
@@ -263,13 +263,9 @@ export function definePipeline<
         resolved.set(compiledStep, value);
       }
       const errors =
-        overrides.size > 0 &&
-        (controls.outputObserver !== undefined || controls.suppliedOutputs !== undefined)
+        overrides.size > 0 && hasOutputRecovery(controls)
           ? [
-              pipelineDiagnostic(
-                "TUBELESS_RUN_OUTPUT_RECOVERY_INVALID",
-                "planning",
-                "validation",
+              invalidOutputRecovery(
                 "Test overrides cannot be combined with output recovery controls"
               ),
             ]

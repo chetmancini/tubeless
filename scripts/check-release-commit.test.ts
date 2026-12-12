@@ -5,9 +5,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readWorkflow } from "./workflow.test-support.js";
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const guard = join(root, "scripts/check-release-commit.sh");
-const workflowPath = join(root, ".github/workflows/publish.yml");
 const directories: string[] = [];
 
 interface WorkflowStep {
@@ -25,17 +26,9 @@ interface WorkflowJob {
   outputs?: Record<string, string>;
   steps: WorkflowStep[];
 }
-const workflow = JSON.parse(
-  execFileSync(
-    "bun",
-    [
-      "-e",
-      "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(Bun.argv.at(-1)).text())))",
-      workflowPath,
-    ],
-    { encoding: "utf8" }
-  )
-) as { jobs: Record<string, WorkflowJob> };
+const workflow = readWorkflow(".github/workflows/publish.yml") as {
+  jobs: Record<string, WorkflowJob>;
+};
 
 function step(job: string, name: string): WorkflowStep {
   const found = workflow.jobs[job].steps.find((candidate) => candidate.name === name);

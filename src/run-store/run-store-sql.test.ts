@@ -1,5 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { runEventPageLimit } from "./run-store-query.js";
 import {
   RUN_EVENT_INSERT_SQL,
   RUN_EVENT_TABLE_STATEMENTS,
@@ -22,6 +23,7 @@ const started: PipelineTraceEvent = {
 
 function database() {
   const db = new DatabaseSync(":memory:");
+  onTestFinished(() => db.close());
   for (const statement of [...RUN_EVENT_TABLE_STATEMENTS, ...RUN_EVENT_TRIGGER_STATEMENTS])
     db.exec(statement);
   return db;
@@ -30,18 +32,14 @@ function database() {
 describe("shared run-store SQL", () => {
   it.each(["", "ordinary", undefined])("round-trips optional item key %j", (itemKey) => {
     const db = database();
-    try {
-      const event = { ...started, ...(itemKey === undefined ? {} : { itemKey }) };
-      db.prepare(RUN_EVENT_INSERT_SQL).run(...runEventRow(event));
-      const rows = db
-        .prepare("SELECT * FROM pipeline_run_events")
-        .all() as unknown as RunEventRecord[];
-      const decoded = storedRunEvent(rows[0]);
-      expect(decoded.itemKey).toBe(itemKey);
-      expect(Object.hasOwn(decoded, "itemKey")).toBe(itemKey !== undefined);
-    } finally {
-      db.close();
-    }
+    const event = { ...started, ...(itemKey === undefined ? {} : { itemKey }) };
+    db.prepare(RUN_EVENT_INSERT_SQL).run(...runEventRow(event));
+    const rows = db
+      .prepare("SELECT * FROM pipeline_run_events")
+      .all() as unknown as RunEventRecord[];
+    const decoded = storedRunEvent(rows[0]);
+    expect(decoded.itemKey).toBe(itemKey);
+    expect(Object.hasOwn(decoded, "itemKey")).toBe(itemKey !== undefined);
   });
 
   it("round-trips an event through each statement individually", () => {
@@ -49,7 +47,7 @@ describe("shared run-store SQL", () => {
     db.prepare(RUN_EVENT_INSERT_SQL).run(...runEventRow(started));
     const { sql, params } = runEventListQuery({ runId: "run-1" });
     // SAFETY: SELECT * over the owned table returns RunEventRecord rows.
-    const rows = db.prepare(sql).all(...(params as never[])) as unknown as RunEventRecord[];
+    const rows = db.prepare(sql).all(...(params as SQLInputValue[])) as unknown as RunEventRecord[];
     expect(rows.map(storedRunEvent)).toEqual([{ ...started, id: 1 }]);
   });
 
@@ -59,11 +57,32 @@ describe("shared run-store SQL", () => {
     expect(() => db.exec("DELETE FROM pipeline_run_events")).toThrow(/append-only/);
   });
 
-  it("builds subtree, cursor, pipeline and limit predicates with bound values", () => {
-    const query = runEventListQuery({ rootRunId: "r", afterId: 4, pipelineId: "p", limit: 0 });
-    expect(query.sql).toContain("WITH RECURSIVE run_tree");
-    expect(query.params).toEqual(["r", 4, "p", 1]);
-    expect(runEventListQuery({ limit: 1e9 }).params).toEqual([100_000]);
-    expect(runEventListQuery({}).params).toEqual([20_000]);
+  it("pages within the subtree after filtering by cursor and pipeline", () => {
+    const db = database();
+    const insert = db.prepare(RUN_EVENT_INSERT_SQL);
+    const rootRunId = "customer's root";
+    for (const event of [
+      { ...started, runId: rootRunId },
+      { ...started, runId: "child", parentRunId: rootRunId, pipelineId: "other" },
+      { ...started, runId: "unrelated" },
+      { ...started, runId: "grandchild", parentRunId: "child" },
+      { ...started, runId: "sibling", parentRunId: rootRunId },
+    ])
+      insert.run(...runEventRow(event));
+
+    const { sql, params } = runEventListQuery({
+      rootRunId,
+      afterId: 1,
+      pipelineId: "demo",
+      limit: 0,
+    });
+    const rows = db.prepare(sql).all(...(params as SQLInputValue[]));
+    expect(rows.map((row) => row.run_id)).toEqual(["grandchild"]);
+  });
+
+  it("bounds the event page size and supplies a default", () => {
+    expect(runEventPageLimit(1e9)).toBe(100_000);
+    expect(runEventPageLimit(undefined)).toBe(20_000);
+    expect(runEventPageLimit(0)).toBe(1);
   });
 });

@@ -165,6 +165,19 @@ function scanWords(
   return { flagValues, positionals, pendingFlag, optionsEnded };
 }
 
+async function completionRegistration(scanned: ScannedWords, io: WorkbenchCliIo) {
+  const target = scanned.positionals[0];
+  if (target === undefined || !projectCompletionAllowed()) return;
+  const registration = await resolveWorkbenchRegistration(
+    target,
+    scanned.flagValues.get("export"),
+    scanned.flagValues.get("project"),
+    io,
+    ""
+  );
+  return "exitCode" in registration ? undefined : registration;
+}
+
 async function flagValueCompletion(
   flag: CompletionFlag,
   scanned: ScannedWords,
@@ -175,17 +188,8 @@ async function flagValueCompletion(
   if (value === "file") return FILE_COMPLETION;
   if (value === "text") return NO_COMPLETION;
   if (value === "remote") return valuesOf(await remoteNames(remoteDirectory(process.env)));
-  if (!projectCompletionAllowed()) return NO_COMPLETION;
-  const target = scanned.positionals[0];
-  if (target === undefined) return NO_COMPLETION;
-  const registration = await resolveWorkbenchRegistration(
-    target,
-    scanned.flagValues.get("export"),
-    scanned.flagValues.get("project"),
-    io,
-    ""
-  );
-  if ("exitCode" in registration) return NO_COMPLETION;
+  const registration = await completionRegistration(scanned, io);
+  if (!registration) return NO_COMPLETION;
   const plan = await registration.loadPlan(io);
   if ("exitCode" in plan) return NO_COMPLETION;
   return valuesOf(value === "target" ? plan.view.targetIds : plan.view.stepIds);
@@ -196,17 +200,8 @@ async function commandArgumentCompletion(
   current: string,
   io: WorkbenchCliIo
 ): Promise<Completion> {
-  if (!projectCompletionAllowed()) return NO_COMPLETION;
-  const target = scanned.positionals[0];
-  if (target === undefined) return NO_COMPLETION;
-  const registration = await resolveWorkbenchRegistration(
-    target,
-    scanned.flagValues.get("export"),
-    scanned.flagValues.get("project"),
-    io,
-    ""
-  );
-  if ("exitCode" in registration) return NO_COMPLETION;
+  const registration = await completionRegistration(scanned, io);
+  if (!registration) return NO_COMPLETION;
   const loaded = await registration.loadCommand(io);
   if ("exitCode" in loaded) return NO_COMPLETION;
   const { parameters } = loaded.command.descriptor;

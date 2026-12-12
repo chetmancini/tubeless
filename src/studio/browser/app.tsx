@@ -1,7 +1,7 @@
 import { shortId } from "./format.js";
 import { render } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { type StudioApi, type StudioSnapshot, createStudioApi } from "./transport.js";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { type StudioApi, createStudioApi } from "./transport.js";
 import { StudioDataController } from "./data-controller.js";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import { commandDescription, errorMessage } from "./components/common.js";
@@ -12,137 +12,17 @@ import { ActivityPage } from "./components/activity-overview.js";
 import { LaunchModal } from "./components/launch.js";
 import { runAgainTarget } from "./launch-form.js";
 import { PipelinePage } from "./components/pipeline.js";
-import { latestStatus, Rail, railPipelines, type RailPipeline } from "./components/rail.js";
+import { latestStatus, Rail, railPipelines } from "./components/rail.js";
 import { parseStudioRoute, studioPage, studioRouteUrl, type StudioRoute } from "../shared/route.js";
-import { useEscapeDismiss } from "./escape-dismiss.js";
+import { ClearHistoryButton, ClearHistoryModal } from "./components/maintenance.js";
+import { pipelineFromHistory, scopeForRun } from "./navigation.js";
 import { STUDIO_MOUNT_META, STUDIO_ROOT_ID } from "../shared/page-shell.js";
-
-interface ClearHistoryModalProps {
-  api: Pick<StudioApi, "clearHistory">;
-  onCleared(eventCount: number): void;
-  onClose(): void;
-  snapshot: Pick<StudioSnapshot, "runCount" | "eventCount" | "activeRunCount">;
-}
-
-export function ClearHistoryModal({ api, onCleared, onClose, snapshot }: ClearHistoryModalProps) {
-  const [clearing, setClearing] = useState(false);
-  const [error, setError] = useState("");
-  const confirmButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => confirmButton.current?.focus(), []);
-  useEscapeDismiss(onClose, { blocked: clearing, modal: true });
-  const runCount = snapshot.runCount;
-  const eventCount = snapshot.eventCount;
-  const close = () => {
-    if (!clearing) onClose();
-  };
-  const clear = async () => {
-    if (clearing) return;
-    setClearing(true);
-    setError("");
-    try {
-      onCleared((await api.clearHistory()).eventCount);
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setClearing(false);
-    }
-  };
-  return (
-    <div
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="clearHistoryTitle"
-      onClick={(event) => event.target === event.currentTarget && close()}
-    >
-      <div class="modal confirm-modal">
-        <div class="modal-head">
-          <div>
-            <div class="detail-kicker">Studio maintenance</div>
-            <h2 id="clearHistoryTitle">Clear run history?</h2>
-          </div>
-          <button class="close-button" type="button" aria-label="Close" onClick={close}>
-            ×
-          </button>
-        </div>
-        <div class="confirm-body">
-          <p class="confirm-copy">
-            Permanently delete {runCount} recorded run{runCount === 1 ? "" : "s"}, {eventCount}{" "}
-            event
-            {eventCount === 1 ? "" : "s"}, and all stored agent transcripts, including imported
-            transcripts, from this store.
-            {snapshot.activeRunCount
-              ? ` ${snapshot.activeRunCount} recorded run${
-                  snapshot.activeRunCount === 1 ? " is" : "s are"
-                } still marked active; continue only if no external process is writing to this store.`
-              : ""}
-          </p>
-          <div class="confirm-warning">
-            This cannot be undone. Pipeline definitions and execution remain unchanged.
-          </div>
-          {error && <div class="launch-error">{error}</div>}
-          <div class="confirm-actions">
-            <button class="secondary-button" type="button" onClick={close}>
-              Cancel
-            </button>
-            <button
-              ref={confirmButton}
-              class="danger-button"
-              type="button"
-              disabled={clearing}
-              onClick={() => void clear()}
-            >
-              {clearing ? "Clearing…" : "Clear history"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function connectionPresentation(connected: boolean) {
   return {
     className: `connection-dot${connected ? "" : " lost"}`,
     label: connected ? "Connected" : "Connection lost",
   };
-}
-
-/** A stable link to one run: no list scope, step, or tab. */
-export function studioRunUrl(href: string, runId: string): string {
-  return studioRouteUrl(href, { runId });
-}
-
-/**
- * List scope for opening a run: keep the current scope, including all pipelines, when
- * the list shows the run; otherwise scope to the run's own pipeline when it is known.
- */
-export function scopeForRun(
-  runId: string,
-  currentScope: string | undefined,
-  listed: readonly { runId: string }[],
-  known: readonly { runId: string; pipelineId: string }[]
-): string | undefined {
-  return listed.some((run) => run.runId === runId)
-    ? currentScope
-    : known.find((run) => run.runId === runId)?.pipelineId;
-}
-
-/**
- * The sidebar summarizes at most STUDIO_PIPELINE_LIMIT pipelines. An older one still
- * exists when a definition names it or its own scoped history read finds runs; while
- * a search is active, an empty result does not prove the pipeline is gone.
- */
-export function pipelineFromHistory(
-  pipelineId: string,
-  snapshot: Pick<StudioSnapshot, "definitions" | "matchingRootCount"> | null,
-  scopedRead: boolean,
-  query: string
-): RailPipeline | undefined {
-  const recorded =
-    snapshot?.definitions.some((definition) => definition.pipelineId === pipelineId) ||
-    (scopedRead && ((snapshot?.matchingRootCount ?? 0) > 0 || query !== ""));
-  return recorded ? { pipelineId, name: pipelineId } : undefined;
 }
 
 export function StudioAccessNotice({ status, href }: { status: 401 | 403; href: string }) {
@@ -294,7 +174,7 @@ function StudioApp({ api }: { api: StudioApi }) {
   };
   const copyRunLink = async (runId: string) => {
     try {
-      await navigator.clipboard.writeText(studioRunUrl(window.location.href, runId));
+      await navigator.clipboard.writeText(studioRouteUrl(window.location.href, { runId }));
       showToast("Run link copied");
     } catch {
       showToast("Could not copy run link. Copy the address from your browser instead.");
@@ -317,18 +197,11 @@ function StudioApp({ api }: { api: StudioApi }) {
   if (accessDenied) return <StudioAccessNotice status={accessDenied} href={window.location.href} />;
 
   const page = studioPage(route);
-  const recordedPipeline = (pipelineId: string) =>
-    pipelineFromHistory(
-      pipelineId,
-      snapshot,
-      data.snapshotQuery?.pipelineId === pipelineId,
-      data.snapshotQuery?.query ?? ""
-    );
   const connection = connectionPresentation(connected);
   const entries = [...pipelines, ...nested];
   const pipeline = route.pipelineId
     ? (entries.find((entry) => entry.pipelineId === route.pipelineId) ??
-      recordedPipeline(route.pipelineId))
+      pipelineFromHistory(route.pipelineId, snapshot, data.snapshotQuery))
     : undefined;
   const detail = selection.status === "ready" ? selection.detail : undefined;
   const runPipelineId =
@@ -340,20 +213,16 @@ function StudioApp({ api }: { api: StudioApi }) {
   const listCurrent = data.snapshotQuery === historyQuery;
   const roots = (listCurrent && snapshot?.runs) || [];
   const matchingRuns = listCurrent ? (snapshot?.matchingRootCount ?? 0) : 0;
-  const runsInView = [...roots, ...(detail ? [...detail.ancestors, ...detail.children] : [])];
   const pipelineName = (pipelineId: string) =>
     entries.find((entry) => entry.pipelineId === pipelineId)?.name ?? pipelineId;
   const openRun = (runId: string, stepId?: string, pipelineId?: string) =>
     navigate({
-      pipelineId: scopeForRun(
-        runId,
-        route.pipelineId,
-        roots,
-        pipelineId ? [{ runId, pipelineId }, ...runsInView] : runsInView
-      ),
+      pipelineId: scopeForRun(runId, route.pipelineId, roots, detail, pipelineId),
       runId,
       stepId,
     });
+  const onPage = (offset: number) =>
+    dataController.setHistoryQuery({ query: historyQuery.query, offset });
   const pageUnavailable =
     page === "pipeline" &&
     commandsLoaded &&
@@ -401,30 +270,7 @@ function StudioApp({ api }: { api: StudioApi }) {
                 <span>{connection.label}</span>
               </div>
               {canClearHistory && (
-                <button
-                  class="rail-action"
-                  id="clearHistoryButton"
-                  type="button"
-                  aria-label="Clear history"
-                  disabled={!snapshot?.runCount}
-                  title={
-                    snapshot?.activeRunCount
-                      ? "Clear history, including runs left active by an interrupted process"
-                      : "Clear history"
-                  }
-                  onClick={() => setClearHistoryOpen(true)}
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 4.5h10M6 2.5h4M5 4.5l.5 9h5l.5-9M7 7v4M9 7v4" />
-                  </svg>
-                  <span>Clear history…</span>
-                </button>
+                <ClearHistoryButton snapshot={snapshot} onOpen={() => setClearHistoryOpen(true)} />
               )}
             </>
           }
@@ -504,9 +350,7 @@ function StudioApp({ api }: { api: StudioApi }) {
               pipelineName={pipelineName}
               href={window.location.href}
               onNavigate={(next) => navigate(next)}
-              onPage={(offset) =>
-                dataController.setHistoryQuery({ query: historyQuery.query, offset })
-              }
+              onPage={onPage}
             />
           )}
           {snapshot && page === "pipeline" && pipeline && (
@@ -519,9 +363,7 @@ function StudioApp({ api }: { api: StudioApi }) {
               listLoading={!listCurrent}
               matchingRunCount={matchingRuns}
               offset={snapshot.offset}
-              onPage={(offset) =>
-                dataController.setHistoryQuery({ query: historyQuery.query, offset })
-              }
+              onPage={onPage}
               nowMs={nowMs}
               onOpenRun={(runId) => navigate({ pipelineId: pipeline.pipelineId, runId })}
               definitions={snapshot.definitions.filter(
@@ -556,9 +398,7 @@ function StudioApp({ api }: { api: StudioApi }) {
               filtering={historyQuery.query !== ""}
               offset={snapshot.offset}
               matchingRootCount={matchingRuns}
-              onPage={(offset) =>
-                dataController.setHistoryQuery({ query: historyQuery.query, offset })
-              }
+              onPage={onPage}
               canCancel={canCancel}
               cancelling={cancelling}
               liveRunIds={snapshot.liveRunIds ?? []}

@@ -7,10 +7,12 @@ type ClaimedJob =
       stage: Omit<RunnerStageInput, "input" | "controls"> & { dryRun: boolean };
     });
 
-type RunnerLease =
+export type LeasedRunnerJob = ClaimedJob | RunnerJob;
+
+export type RunnerLease =
   | {
       kind: "active";
-      job: ClaimedJob | RunnerJob;
+      job: LeasedRunnerJob;
       recoveryAttemptId?: string;
       deadlineAtMs: number;
       cancelled: boolean;
@@ -42,7 +44,7 @@ export function readRunnerLease(
   if (Number(row.lease_until_ms) <= now) return { kind: "inactive" };
   return {
     kind: "active",
-    job: JSON.parse(String(row.job_json)) as ClaimedJob | RunnerJob,
+    job: JSON.parse(String(row.job_json)) as LeasedRunnerJob,
     recoveryAttemptId:
       typeof row.recovery_attempt_id === "string" ? row.recovery_attempt_id : undefined,
     cancelled: row.cancelled === 1,

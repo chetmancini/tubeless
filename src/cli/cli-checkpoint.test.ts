@@ -1,9 +1,12 @@
+import { once } from "node:events";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { openCheckpoint, type CheckpointStore } from "../node/checkpoint.js";
 import { CliHelpRequested, CliValidationError, defineCommand } from "./cli.js";
+import { defer } from "../core/child-pipeline.test-support.js";
+import { captureSignalListeners } from "./cli-signal.test-support.js";
 import { testLog } from "./cli.test-support.js";
 
 describe("defineCommand: checkpoint", () => {
@@ -374,79 +377,68 @@ describe("defineCommand: checkpoint", () => {
     process.exitCode = undefined;
   });
 
-  it("main(): preserves a resumed checkpoint when SIGINT cleanup returns normally", async () => {
+  function checkpointOnAbort() {
     seedCheckpoint();
-    const log = testLog();
-    let resolveStarted: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      resolveStarted = resolve;
-    });
-    const onceSpy = vi.spyOn(process, "on");
-    const previousExitCode = process.exitCode;
+    const started = defer();
     const command = defineCommand({
       checkpoint: { path: checkpointPath },
       params: {},
       run: async (_v, context) => {
-        resolveStarted?.();
-        await new Promise<void>((resolve) => {
-          context.signal?.addEventListener("abort", () => resolve(), { once: true });
-        });
+        started.resolve();
+        if (!context.signal) throw new Error("expected an abort signal");
+        await once(context.signal, "abort");
         context.checkpoint?.record("b");
         context.checkpoint?.flush();
       },
     });
+    return { command, started: started.promise };
+  }
 
+  it("main(): preserves a resumed checkpoint when SIGINT cleanup returns normally", async () => {
+    const { command, started } = checkpointOnAbort();
+    const previousExitCode = process.exitCode;
+    const signals = captureSignalListeners();
     try {
-      const runPromise = command.main(["--resume"], { log });
+      const running = command.main(["--resume"], { log: testLog() });
       await started;
-      const registration = onceSpy.mock.calls.find(([event]) => event === "SIGINT");
-      expect(registration).toBeDefined();
-      (registration![1] as () => void)();
-      await runPromise;
+      signals.listener("SIGINT")();
+      await running;
 
       expect(process.exitCode).toBe(130);
-      expect(openCheckpoint(checkpointPath).has("a")).toBe(true);
-      expect(openCheckpoint(checkpointPath).has("b")).toBe(true);
+      signals.assertRestored();
+      const checkpoint = openCheckpoint(checkpointPath);
+      expect(checkpoint.has("a")).toBe(true);
+      expect(checkpoint.has("b")).toBe(true);
     } finally {
       process.exitCode = previousExitCode;
-      onceSpy.mockRestore();
     }
   });
 
   it.each(["run", "execute", "main"] as const)(
-    "%s(): preserves a resumed checkpoint when caller-triggered cancellation cleanup returns normally",
+    "%s(): preserves a resumed checkpoint on caller cancellation without handling process signals",
     async (entrypoint) => {
-      seedCheckpoint();
+      const { command, started } = checkpointOnAbort();
       const controller = new AbortController();
-      const log = testLog();
-      let resolveStarted: (() => void) | undefined;
-      const started = new Promise<void>((resolve) => {
-        resolveStarted = resolve;
-      });
-      const command = defineCommand({
-        checkpoint: { path: checkpointPath },
-        params: {},
-        run: async (_v, context) => {
-          resolveStarted?.();
-          await new Promise<void>((resolve) => {
-            context.signal?.addEventListener("abort", () => resolve(), { once: true });
-          });
-          context.checkpoint?.record("b");
-          context.checkpoint?.flush();
-        },
-      });
+      const context = { signal: controller.signal, log: testLog() };
+      const previousExitCode = process.exitCode;
+      const signals = captureSignalListeners();
+      try {
+        const running =
+          entrypoint === "execute"
+            ? command.execute({ dryRun: false, resume: true }, context)
+            : command[entrypoint](["--resume"], context);
+        await started;
+        signals.assertRestored();
+        controller.abort();
+        await running;
 
-      const runPromise =
-        entrypoint === "execute"
-          ? command.execute({ dryRun: false, resume: true }, { signal: controller.signal, log })
-          : command[entrypoint](["--resume"], { signal: controller.signal, log });
-      await started;
-      controller.abort();
-      await runPromise;
-
-      const checkpoint = openCheckpoint(checkpointPath);
-      expect(checkpoint.has("a")).toBe(true);
-      expect(checkpoint.has("b")).toBe(true);
+        expect(process.exitCode).toBe(previousExitCode);
+        const checkpoint = openCheckpoint(checkpointPath);
+        expect(checkpoint.has("a")).toBe(true);
+        expect(checkpoint.has("b")).toBe(true);
+      } finally {
+        process.exitCode = previousExitCode;
+      }
     }
   );
 

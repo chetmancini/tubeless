@@ -258,12 +258,9 @@ export async function searchTool(input: { query: string; path?: string | null },
     let truncated = false;
     let skippedFiles = 0;
     function collectFileMatches(path: string, read: PromiseSettledResult<string>) {
-      let text: string;
-      try {
-        if (read.status === "rejected") throw read.reason;
-        text = read.value;
-      } catch (error) {
+      if (read.status === "rejected") {
         throwIfAborted(context.signal, "Search files");
+        const error: unknown = read.reason;
         if (
           error instanceof ToolError &&
           ["FILE_TOO_LARGE", "NOT_TEXT", "NOT_FILE"].includes(error.code)
@@ -273,7 +270,7 @@ export async function searchTool(input: { query: string; path?: string | null },
         }
         throw error;
       }
-      const lines = text.split(/\r?\n/);
+      const lines = read.value.split(/\r?\n/);
       for (let index = 0; index < lines.length; index++) {
         const source = lines[index];
         const match = source.indexOf(input.query);
@@ -296,6 +293,7 @@ export async function searchTool(input: { query: string; path?: string | null },
         return;
       }
       const children = await sortedEntries(path, context.signal);
+      let reads: PromiseSettledResult<string>[] = [];
       for (let index = 0; index < children.length; index++) {
         const entry = children[index];
         throwIfAborted(context.signal, "Search files");
@@ -311,37 +309,21 @@ export async function searchTool(input: { query: string; path?: string | null },
           if (entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules")
             await walk(join(path, entry.name), depth + 1);
           else if (entry.isFile()) {
-            const files = [entry];
-            while (
-              files.length < 4 &&
-              entries + files.length <= MAX_SEARCH_ENTRIES &&
-              children[index + files.length]?.isFile()
-            )
-              files.push(children[index + files.length]);
-            const reads = await Promise.allSettled(
-              files.map((file) => readText(join(path, file.name), context.signal))
-            );
-            for (let offset = 0; offset < files.length; offset++) {
+            if (reads.length === 0) {
+              // Prefetch only contiguous files so directory recursion cannot reorder matches.
+              const files = [entry];
+              while (
+                files.length < 4 &&
+                entries + files.length <= MAX_SEARCH_ENTRIES &&
+                children[index + files.length]?.isFile()
+              )
+                files.push(children[index + files.length]);
+              reads = await Promise.allSettled(
+                files.map((file) => readText(join(path, file.name), context.signal))
+              );
               throwIfAborted(context.signal, "Search files");
-              if (offset > 0) {
-                if (
-                  ++entries > MAX_SEARCH_ENTRIES ||
-                  matches.length >= MAX_SEARCH_MATCHES ||
-                  bytes > MAX_OUTPUT_BYTES
-                ) {
-                  truncated = true;
-                  return;
-                }
-              }
-              try {
-                collectFileMatches(join(path, files[offset].name), reads[offset]);
-              } catch (error) {
-                throwIfAborted(context.signal, "Search files");
-                if (!unavailableEntry(error)) throw error;
-                skippedFiles++;
-              }
             }
-            index += files.length - 1;
+            collectFileMatches(join(path, entry.name), reads.shift()!);
           } else if (!entry.isDirectory() && !entry.isSymbolicLink()) skippedFiles++;
         } catch (error) {
           throwIfAborted(context.signal, "Search files");

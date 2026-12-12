@@ -36,8 +36,7 @@ import {
   studioResourcePath,
   STUDIO_API_ACTION,
   STUDIO_API_PATH,
-  STUDIO_GUARD_HEADER,
-  STUDIO_GUARD_VALUE,
+  studioMutationRequest,
 } from "../shared/api-paths.js";
 import type { WireSchema } from "../../tracing/wire-schema.js";
 export type {
@@ -265,10 +264,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       return decodeResponse(studioCapabilitiesSchema, payload, "capabilities");
     },
     async clearHistory() {
-      const response = await request(STUDIO_API_PATH.history, {
-        method: "DELETE",
-        headers: { [STUDIO_GUARD_HEADER.clear]: STUDIO_GUARD_VALUE },
-      });
+      const response = await request(STUDIO_API_PATH.history, studioMutationRequest("history"));
       const payload = await readSuccess(response, "History could not be cleared.");
       const { eventCount } = decodeResponse(studioClearResultSchema, payload, "clear history");
       cachedSnapshot = undefined;
@@ -278,11 +274,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       const response = await request(
         studioResourcePath(STUDIO_API_PATH.commands, commandId, STUDIO_API_ACTION.plan),
         {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            [STUDIO_GUARD_HEADER.plan]: STUDIO_GUARD_VALUE,
-          },
+          ...studioMutationRequest("plan"),
           body: JSON.stringify(input),
         }
       );
@@ -292,10 +284,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
     async cancelRun(runId) {
       const response = await request(
         studioResourcePath(STUDIO_API_PATH.runs, runId, STUDIO_API_ACTION.cancel),
-        {
-          method: "POST",
-          headers: { [STUDIO_GUARD_HEADER.cancel]: STUDIO_GUARD_VALUE },
-        }
+        studioMutationRequest("cancel")
       );
       const payload = await readSuccess(response, "Run could not be cancelled.");
       const result = decodeResponse(studioCancelResultSchema, payload, "cancel run");
@@ -305,11 +294,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       const response = await request(
         studioResourcePath(STUDIO_API_PATH.commands, commandId, STUDIO_API_ACTION.launch),
         {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            [STUDIO_GUARD_HEADER.launch]: STUDIO_GUARD_VALUE,
-          },
+          ...studioMutationRequest("launch"),
           body: JSON.stringify({ values, idempotencyKey: globalThis.crypto?.randomUUID?.() }),
         }
       );

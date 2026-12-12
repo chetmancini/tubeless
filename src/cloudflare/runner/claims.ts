@@ -10,9 +10,13 @@ import {
 } from "../../hosting/runner-protocol.js";
 import type { StudioIngest } from "../../hosting/run-contract.js";
 import type { DurableStorageLike } from "../cloudflare-storage.js";
-import { claimedJob, digestRunnerLease, readRunnerLease } from "./lease.js";
+import { claimedJob, digestRunnerLease, readRunnerLease, type RunnerLease } from "./lease.js";
 
 const lost = { active: false } as const;
+
+function leaseExpiry(now: number, deadlineAtMs: number): number {
+  return Math.min(now + RUNNER_LEASE_MS, deadlineAtMs + RUNNER_DRAIN_MS);
+}
 
 /** Authorize each journal operation with the current runner lease in the same transaction. */
 export class CloudflareRunnerClaims {
@@ -151,7 +155,7 @@ export class CloudflareRunnerClaims {
          deadline_at_ms = ?, recovery_attempt_id = ? WHERE id = ?`,
         JSON.stringify(recoveryAttemptId === undefined ? claimedJob(job) : job),
         await digestRunnerLease(token),
-        Math.min(now + RUNNER_LEASE_MS, deadlineAtMs + RUNNER_DRAIN_MS),
+        leaseExpiry(now, deadlineAtMs),
         deadlineAtMs,
         recoveryAttemptId ?? null,
         job.id
@@ -161,8 +165,8 @@ export class CloudflareRunnerClaims {
     });
   }
 
-  lease(id: string, leaseDigest: string, deploymentId: string) {
-    return this.#sql
+  lease(id: string, leaseDigest: string, deploymentId: string): RunnerLease {
+    const row = this.#sql
       .exec(
         `SELECT * FROM tubeless_runner_queue
          WHERE target = 'local' AND id = ? AND lease_digest = ? AND deployment_id = ?`,
@@ -171,10 +175,11 @@ export class CloudflareRunnerClaims {
         deploymentId
       )
       .toArray()[0];
+    return readRunnerLease(row, this.deps.now());
   }
 
-  leaseForAttempt(attemptId: string, leaseDigest: string, deploymentId: string) {
-    return this.#sql
+  leaseForAttempt(attemptId: string, leaseDigest: string, deploymentId: string): RunnerLease {
+    const row = this.#sql
       .exec(
         `SELECT * FROM tubeless_runner_queue WHERE target = 'local' AND lease_digest = ?
        AND deployment_id = ? AND COALESCE(recovery_attempt_id, id) = ?`,
@@ -183,12 +188,13 @@ export class CloudflareRunnerClaims {
         attemptId
       )
       .toArray()[0];
+    return readRunnerLease(row, this.deps.now());
   }
 
   async journal(id: string, token: string, deploymentId: string, message: RunnerJournalOperation) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transactionSync(() => {
-      const row = readRunnerLease(this.lease(id, leaseDigest, deploymentId), this.deps.now());
+      const row = this.lease(id, leaseDigest, deploymentId);
       if (row.kind !== "active" || !row.recoveryAttemptId) return { accepted: false };
       const { operation, path, value } = message;
       if (operation === "complete") {
@@ -213,15 +219,11 @@ export class CloudflareRunnerClaims {
   async heartbeat(id: string, token: string, deploymentId: string) {
     const leaseDigest = await digestRunnerLease(token);
     return this.deps.storage.transaction(async () => {
-      const row = readRunnerLease(this.lease(id, leaseDigest, deploymentId), this.deps.now());
+      const row = this.lease(id, leaseDigest, deploymentId);
       if (row.kind !== "active") return lost;
-      const leaseUntil = Math.min(
-        this.deps.now() + RUNNER_LEASE_MS,
-        row.deadlineAtMs + RUNNER_DRAIN_MS
-      );
       this.#sql.exec(
         "UPDATE tubeless_runner_queue SET lease_until_ms = ? WHERE id = ?",
-        leaseUntil,
+        leaseExpiry(this.deps.now(), row.deadlineAtMs),
         id
       );
       await this.deps.schedule();

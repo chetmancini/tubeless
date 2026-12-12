@@ -1,23 +1,37 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { executeAction, type ActionHost } from "./action.js";
-import { createGitHubCommentStore } from "./github.js";
-import {
-  commandEnvironment,
-  publishStickyComment,
-  readRequest,
-  resolveTubelessInvocation,
-  stickyMarker,
-  type ActionRequest,
-  type CommandResult,
-} from "./report.js";
+import { createGitHubCommentStore, publishStickyComment } from "./github.js";
+import { stickyMarker, type CommandResult } from "./report.js";
+import { readRequest, type ActionRequest } from "./request.js";
 
-export function formatOutputs(outputs: {
-  readonly plan: string;
-  readonly mermaid: string;
-}): string {
+export function resolveTubelessInvocation(
+  cwd: string,
+  exists: (path: string) => boolean
+): { command: string; args: readonly string[] } {
+  const localBin = join(cwd, "node_modules", ".bin", "tubeless");
+  if (exists(localBin)) return { command: localBin, args: [] };
+  const launcher = join(cwd, "dist", "workbench", "workbench-launcher.js");
+  if (exists(launcher)) return { command: "bun", args: [launcher] };
+  return { command: "bunx", args: ["tubeless"] };
+}
+
+/**
+ * Environment for the `tubeless` CLI subprocess. The action injects
+ * `GITHUB_TOKEN` for its own pull request comments; the CLI imports the
+ * repository's pipeline modules, so the token must not reach them.
+ */
+function commandEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...source };
+  delete env.GITHUB_TOKEN;
+  delete env.INPUT_CLOUD_TOKEN;
+  return env;
+}
+
+function formatOutputs(outputs: { readonly plan: string; readonly mermaid: string }): string {
   return `${outputField("plan", outputs.plan)}${outputField("mermaid", outputs.mermaid)}`;
 }
 
@@ -26,7 +40,7 @@ function outputField(name: string, value: string): string {
   return `${name}<<${delimiter}\n${value}\n${delimiter}\n`;
 }
 
-export function runTubeless(
+function runTubeless(
   invocation: { command: string; args: readonly string[] },
   args: readonly string[],
   cwd: string,

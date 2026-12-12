@@ -187,9 +187,13 @@ describe("defineCommand: string params", () => {
     });
   });
 
-  it.each([0, 1.5, 11])(
+  it.each([
+    [0, ">= 1"],
+    [1.5, "an integer"],
+    [11, "<= 10"],
+  ] as const)(
     "keeps numeric constraints on structured scalar and repeated values: %s",
-    (amount) => {
+    (amount, requirement) => {
       const command = defineCommand({
         params: {
           amount: { type: "number", integer: true, min: 1, max: 10 },
@@ -197,9 +201,13 @@ describe("defineCommand: string params", () => {
         },
         run: (values) => values,
       });
-      const parsed = command.parseValues({ amount, series: [amount] });
-      expect(parsed.kind).toBe("error");
-      if (parsed.kind === "error") expect(parsed.errors).toHaveLength(2);
+      expect(command.parseValues({ amount, series: [amount] })).toMatchObject({
+        kind: "error",
+        errors: [
+          expect.stringContaining(`--amount must be ${requirement}`),
+          expect.stringContaining(`--series must be ${requirement}`),
+        ],
+      });
     }
   );
 
