@@ -3,8 +3,8 @@
 /**
  * Entry point for the `tubeless` CLI binary.
  *
- * The workbench requires Bun (see `engines.bun` in package.json) because Bun
- * loads TypeScript pipeline modules directly.
+ * Bun loads TypeScript pipeline modules directly. The Node launcher also uses
+ * this entry point for check discovery, which reads only package metadata.
  */
 
 import { runWorkbenchCli, type WorkbenchCliIo } from "./workbench.js";

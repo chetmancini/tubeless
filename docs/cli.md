@@ -1,23 +1,23 @@
 # CLI
 
 Use the `tubeless` CLI to list project pipelines, inspect and plan them, run them,
-and read recorded results. It requires Bun 1.3.14 or later and loads TypeScript
-files directly.
+and read recorded results. To [preview JavaScript checks](./node-check-recipe.md#detect-checks-from-a-checkout)
+in the current directory, run `tubeless check plan` with Node.js 22.18 or later.
+
+Other commands need Bun 1.3.14 or later on `PATH` even when npm or `npx` installs
+the package. If Bun is missing the CLI says what to install and exits 1.
 
 ```sh
 bunx tubeless --help
 npx tubeless --help # Starts on Node.js, then hands off to Bun
 ```
 
-Bun must be on `PATH` even when npm or `npx` installs the package; otherwise the
-command says what to install and exits 1. The library itself runs on Node.js 22.18
-or later without Bun.
-
 ## Commands
 
 | Command               | Accepts                          | Does                                                                |
 | --------------------- | -------------------------------- | ------------------------------------------------------------------- |
 | `tubeless list`       | A project file                   | Lists project pipeline IDs with their names and descriptions        |
+| `tubeless check plan` | Optional `--json`                | Detects JavaScript checks without executing them                    |
 | `tubeless validate`   | A YAML or JSON pipeline document | Checks document structure and metadata without loading handlers     |
 | `tubeless inspect`    | A pipeline or command export     | Shows identity, targets, and the default structural plan            |
 | `tubeless plan`       | A pipeline or command export     | Previews selection without executing or requiring domain options    |

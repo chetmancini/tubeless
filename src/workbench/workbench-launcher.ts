@@ -39,7 +39,11 @@ function missingBun(): void {
 }
 
 const bunVersion = process.versions.bun;
-if (bunVersion !== undefined) {
+if (bunVersion === undefined && process.argv[2] === "check") {
+  // Stay on Node for metadata discovery. Starting Bun in the checkout can print
+  // excerpts of malformed package.json before the CLI can report a safe error.
+  await import("./workbench-bin.js");
+} else if (bunVersion !== undefined) {
   // Loaded lazily: workbench-bin.ts runs the CLI at import time, so a static import
   // would execute it during the Node.js branch too, before Bun replaces the process.
   if (versionAtLeast(bunVersion, MINIMUM_BUN_VERSION)) await import("./workbench-bin.js");

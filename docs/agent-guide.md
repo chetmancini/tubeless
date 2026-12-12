@@ -21,7 +21,7 @@ authoring.
 4. Typecheck, run focused tests, then run `make check` after package, docs, or
    example changes.
 
-Use `readDetectedNodeCheckPlan` to [preview JavaScript checks from repository metadata](node-check-recipe.md#detect-checks-from-a-checkout). Use `detectNodeCheckPlan` when the metadata is already available in memory.
+Use `tubeless check plan --json` to [preview JavaScript checks from repository metadata](node-check-recipe.md#detect-checks-from-a-checkout). Check `commands.length` and review the suggestions before execution. From TypeScript use `readDetectedNodeCheckPlan` for a checkout or `detectNodeCheckPlan` for metadata in memory.
 For an explicit Node/Bun repository gate on a POSIX host, use [the pinned Node check recipe](node-check-recipe.md#run-the-explicit-nodebun-recipe). It reads data without Cloud credentials and exposes its full plan before running. Windows execution is unsupported.
 On a trusted checkout, use `runNodeCheckFiles` for [Vitest file inventory and exact selection](node-check-recipe.md#discover-and-select-vitest-files).
 Read `fileCheck.outcome` for the scope of success, and use `fileCheck.inventory` for the complete configured file set.
@@ -324,8 +324,8 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
 
 ## Runtime rules
 
-- Library entrypoints are ESM-only and need Node.js 22.18+; the `tubeless` CLI
-  needs Bun 1.3.14+ on `PATH`.
+- Library entrypoints are ESM-only and need Node.js 22.18+. Node also runs
+  `tubeless check plan`. Other CLI commands need Bun 1.3.14+ on `PATH`.
 - Inside steps use `context.log` (never `console`), pass `context.signal` to
   network, retry, and long waits, use `context.sleep` for delays, and call
   `context.reportProgress` and `context.reportAttempt` for long work. Resolve

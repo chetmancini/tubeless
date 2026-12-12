@@ -97,6 +97,24 @@ with its display name and description.
       json: { type: "boolean", description: "Emit the project inventory as JSON" },
     },
   },
+  check: {
+    name: "check",
+    description: "Preview JavaScript checks from package metadata",
+    usage: `Usage: tubeless check plan [--json]
+
+Suggest checks from package.json and filenames in the current directory.
+Ignore tubeless.check.json. No project modules are imported or commands run.
+An empty plan means no checks were detected.
+`,
+    subcommands: ["plan"],
+    positional: { min: 1, max: 1, error: "Pass the plan operation with no other arguments." },
+    options: {
+      json: {
+        type: "boolean",
+        description: "Emit the detected plan including package script bodies",
+      },
+    },
+  },
   validate: {
     name: "validate",
     description: "Check a YAML or JSON pipeline document without loading handlers",

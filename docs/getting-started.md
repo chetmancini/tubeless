@@ -15,8 +15,9 @@ npm install tubeless
 README quick start is a complete first program.
 
 Add `tubeless/cli` for terminal commands and `tubeless/project` for pipeline
-projects; neither loads storage or Studio. The executable requires Bun 1.3.14 or
-later:
+projects; neither loads storage or Studio. Node alone can [preview JavaScript
+checks](./node-check-recipe.md#detect-checks-from-a-checkout) with `tubeless check plan`.
+Use Bun 1.3.14 or later for other CLI commands.
 
 ```sh
 bunx tubeless --help
@@ -34,8 +35,8 @@ and `Bundler` module resolution. Projects that type-check declarations
 (`skipLibCheck: false`) without `@types/node` need `ESNext.Disposable` in `lib`
 for `tubeless/agent/mcp`.
 
-The executable starts a small Node.js launcher that hands off to Bun, so Bun must
-be on `PATH` even when npm or `npx` installs the package. On a machine with Bun
+The Node.js launcher handles `check plan` directly and hands other commands off
+to Bun on `PATH`, even when npm or `npx` installs the package. On a machine with Bun
 but no Node.js, run the CLI through `bunx` or `bun run`; `bunx --bun tubeless`
 skips the Node.js start.
 
