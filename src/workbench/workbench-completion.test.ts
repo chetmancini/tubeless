@@ -150,6 +150,9 @@ describe("tubeless __complete", () => {
     expect(all.lines).toContain("completion\tPrint a shell completion script (bash, zsh, fish)");
     expect(all.lines).toContain("help\tShow usage");
     expect(all.values).not.toContain("reproduce");
+    expect(all.values).toContain("check");
+    expect((await completeStatic(tmpdir(), "check", "p")).values).toEqual(["plan"]);
+    expect((await completeStatic(tmpdir(), "check", "plan", "--j")).values).toEqual(["--json"]);
     expect((await complete(tmpdir(), "cloud", "rep")).values).toEqual(["reproduce"]);
     expect(all.lines.some((line) => line.startsWith("__complete"))).toBe(false);
     expect((await complete(tmpdir(), "pl")).lines).toEqual([

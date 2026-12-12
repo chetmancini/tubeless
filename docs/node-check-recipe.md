@@ -2,9 +2,34 @@
 
 ## Detect checks from a checkout
 
-Use `readDetectedNodeCheckPlan` to preview checks for a Node or Bun project from
-its `package.json` and regular root filenames. It needs no `tubeless.check.json`
-and launches no commands or project code.
+Run `tubeless check plan` in the project root to see suggested commands, their
+prerequisites and the evidence for each choice. The installed CLI can do this
+with Node.js 22.18 or later alone. It reads `package.json` and regular root
+filenames, ignores `tubeless.check.json` and runs no scripts or project modules.
+
+For example, a checkout with a pnpm lockfile and a Vitest config might show
+the following preview.
+
+```text
+$ tubeless check plan
+Detected checks (preview only, nothing executed)
+Manager    pnpm
+Lockfile   pnpm-lock.yaml
+install    pnpm install --frozen-lockfile
+           Install dependencies using pnpm-lock.yaml.
+test       pnpm exec vitest run  (requires install)
+           Detected vitest.config.ts.
+```
+
+`tubeless check plan --json` prints the same `detected-node-check-v1` object as
+the reader below. It can contain package script bodies. Review it before sharing.
+Exit `0` means discovery succeeded, even when no checks were found. No tests have
+run. Invalid arguments exit `1` with usage on stderr. Unreadable or missing
+metadata exits `2`. Invalid or conflicting metadata exits `4`. For exits `2`
+and `4`, JSON mode writes `{"ok":false,"error":{"message":"..."}}` to stdout
+and human mode writes the diagnostic to stderr.
+
+Use `readDetectedNodeCheckPlan` for the same preview from TypeScript.
 
 ```ts
 import { readDetectedNodeCheckPlan } from "tubeless/node/check";

@@ -18,6 +18,7 @@ type WorkbenchCommandHandler = (argv: readonly string[], io: WorkbenchCliIo) => 
 
 const WORKBENCH_HANDLERS = {
   list: runList,
+  check: async (argv, io) => (await import("./check/command.js")).runCheck(argv, io),
   validate: runValidate,
   inspect: runInspect,
   plan: runPlan,

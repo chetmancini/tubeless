@@ -7,7 +7,7 @@ compiled and checked against the packaged library.
 For an existing script or workflow, use `tubeless-make-pipeline` from the
 [agent skill pack](./agent-skills.md) to choose step boundaries first.
 
-[Preview JavaScript checks from package metadata and lockfiles](node-check-recipe.md#detect-checks-from-a-checkout) for Bun, npm, pnpm, or Yarn projects.
+Use `tubeless check plan` to [preview JavaScript checks from package metadata and lockfiles](node-check-recipe.md#detect-checks-from-a-checkout) for Bun, npm, pnpm, or Yarn projects.
 
 For an explicit Node 24/Bun repository gate, see [the portable check recipe](node-check-recipe.md#run-the-explicit-nodebun-recipe) and [`node-check.ts`](../examples/node-check.ts). On a trusted checkout, [discover configured Vitest files and select exact paths](node-check-recipe.md#discover-and-select-vitest-files). For [local partitions](node-check-recipe.md#plan-and-run-local-vitest-partitions), plan from the complete inventory and verify scoped completion. To rerun an eligible Cloud check on the host or in the pinned image, use [a reproduction manifest](./reproduction-manifest.md).
 

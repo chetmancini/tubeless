@@ -29,7 +29,7 @@ Guides:
 - Inspect or cancel an existing Cloud run: ./cli.md#inspect-or-cancel-a-run
 - Download retained Cloud artifacts or a reproduction manifest: ./cli.md#download-retained-files
 - Follow an existing Cloud run or resume after a disconnect: ./cli.md#follow-and-read-results
-- Preview JavaScript checks from a checkout: ./node-check-recipe.md#detect-checks-from-a-checkout
+- Preview JavaScript checks with `tubeless check plan`: ./node-check-recipe.md#detect-checks-from-a-checkout
 - Discover and select Vitest files locally: ./node-check-recipe.md#discover-and-select-vitest-files
 - Plan and run local Vitest partitions: ./node-check-recipe.md#plan-and-run-local-vitest-partitions
 - Select affected Vitest files from a Git diff: ./node-check-recipe.md#select-affected-tests

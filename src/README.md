@@ -250,7 +250,8 @@ Only boundaries that are not obvious from names are listed.
 - Normalize project pipelines and direct files into workbench registrations at
   loading boundaries; commands and Studio use the lazy loaders rather than
   branching on source kind.
-- `workbench-launcher.ts` is the package `bin` target and picks the runtime (Bun);
+- `workbench-launcher.ts` is the package `bin` target. It keeps metadata-only
+  `check` discovery on Node when started there and hands other commands to Bun.
   `workbench-bin.ts` is the direct entry and reserves JSON stdout before loading
   application modules.
 - `workbench/cloud/` never imports selected pipeline files and stays outside public
