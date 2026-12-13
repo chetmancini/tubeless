@@ -37,6 +37,7 @@ Guides:
 - Bisect a regression with local or Cloud probes: ./node-check-recipe.md#bisect-a-test-regression
 - Reproduce a pinned Cloud Node check on the host or in Docker or Podman: ./reproduction-manifest.md
 - Local Studio and gateway hosting: ./studio.md
+- Search Studio, review outcomes, and launch registered commands: ./studio.md#use-the-browser-controls
 - YAML and JSON pipelines: ./declarative-pipelines.md
 - Pipeline document JSON Schema v1: ./pipeline-document.schema.json
 - Step output caching: ./step-output-cache.md

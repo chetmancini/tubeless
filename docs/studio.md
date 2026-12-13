@@ -49,11 +49,18 @@ disabled while one is attached, and the API never exposes its path. See
 
 Studio reads top-down: pick a pipeline, open a run, select a step.
 
+- **Search Studio** (⌘K on Mac, Ctrl+K elsewhere) finds pipelines, live runs, and
+  the latest finished run for each pipeline. Use ↑ and ↓ to move, Enter to open,
+  or Esc to close. For older runs or a correlation ID, choose **Search run history**
+  to apply your text across all top-level runs.
 - **Activity** opens with **Overview**. Live runs show up to six active top-level
   runs, their recorded step activity, and elapsed time. The pipeline board lists
   registered commands and pipelines with top-level history. Each row links to
   its last ten recorded outcomes and highlights the newest finished result.
+  The start time and duration belong to that finished run, even during a retry.
   **Needs attention** filters to pipelines whose latest finished outcome failed.
+  **Run** opens the launch form for a registered command. Review the inputs
+  before starting the run.
   Runs started outside Studio appear as their event writer flushes recorded events.
 - **Run history** in Activity lists top-level runs across pipelines, with active
   runs first and 50 runs per page. Search matches run IDs, pipeline IDs, and

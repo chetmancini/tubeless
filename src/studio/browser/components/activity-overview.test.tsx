@@ -4,12 +4,18 @@ import { studioSnapshot } from "../../server/listener.test-support.js";
 import { STUDIO_PIPELINE_RECENT_RUNS } from "../../shared/limits.js";
 import { run, step } from "../graph/graph.test-support.js";
 import { ActivityPage, activitySuccessRate } from "./activity-overview.js";
-import { railPipelines } from "./rail.js";
+import { pipelineCatalog } from "../pipeline-catalog.js";
 
 const records = [
   run({ runId: "healthy-old", pipelineId: "a-healthy", startedAtMs: 1, status: "failed" }),
   run({ runId: "healthy-new", pipelineId: "a-healthy", startedAtMs: 2, status: "completed" }),
-  run({ runId: "failing", pipelineId: "z-failing", startedAtMs: 3, status: "failed" }),
+  run({
+    runId: "failing",
+    pipelineId: "z-failing",
+    startedAtMs: 3,
+    durationMs: 852,
+    status: "failed",
+  }),
   run({
     runId: "active",
     pipelineId: "z-failing",
@@ -26,7 +32,10 @@ const records = [
   ),
 ];
 const snapshot = studioSnapshot(records);
-const { pipelines } = railPipelines([], snapshot.pipelines);
+const { pipelines } = pipelineCatalog(
+  [{ id: "a-healthy", name: "Healthy", canPlan: false, parameters: [] }],
+  snapshot.pipelines
+);
 
 function activity(history: boolean) {
   return renderToString(
@@ -41,6 +50,7 @@ function activity(history: boolean) {
       href="https://example.test/admin/studio/?keep=1"
       onNavigate={() => {}}
       onPage={() => {}}
+      onLaunch={() => {}}
     />
   );
 }
@@ -56,10 +66,18 @@ it("shows global live work and links to a failure older than the visible runs", 
   );
   expect(markup).toContain('aria-label="Open latest failed run for z-failing"');
   expect(markup).not.toContain('aria-label="Open z-failing run failing: failed"');
-  expect(markup).not.toContain('aria-label="Open latest failed run for a-healthy"');
+  expect(markup).not.toContain('aria-label="Open latest failed run for Healthy"');
   expect(markup.indexOf("Open latest failed run")).toBeLessThan(
     markup.indexOf("Open latest completed run")
   );
+});
+
+it("shows the actual finished run timing and only offers registered commands", () => {
+  const markup = activity(false);
+  expect(markup).toContain('datetime="1970-01-01T00:00:00.003Z"');
+  expect(markup).toContain("852 ms");
+  expect(markup).toContain('aria-label="Run Healthy"');
+  expect(markup).not.toContain('aria-label="Run z-failing"');
 });
 
 it("keeps a separate searchable history even when the current filter matches no runs", () => {

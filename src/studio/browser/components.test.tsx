@@ -11,7 +11,8 @@ import { ClearHistoryModal } from "./components/maintenance.js";
 import { CommandFields } from "./components/launch.js";
 import { preferredScrollBehavior } from "./components/common.js";
 import { PlanView } from "./components/pipelines.js";
-import { Rail, railPipelines } from "./components/rail.js";
+import { Rail } from "./components/rail.js";
+import { pipelineCatalog } from "./pipeline-catalog.js";
 import { isoTime, NestedRuns, runOutcome } from "./components/runs.js";
 import { RunDetails, type RunDetailProps } from "./components/run-detail.js";
 import { RunsView } from "./components/run-page.js";
@@ -83,13 +84,13 @@ describe("Studio components", () => {
 
   it("escapes command data in the pipeline rail", () => {
     const unsafe = { ...command, id: "unsafe", name: "Fixture <checked>" };
-    const { pipelines, nested } = railPipelines([unsafe], []);
+    const catalog = pipelineCatalog([unsafe], []);
     const markup = renderToString(
       <Rail
-        pipelines={pipelines}
-        nested={nested}
+        catalog={catalog}
         route={{}}
         runningCount={0}
+        onSearch={() => {}}
         onNavigate={() => {}}
         footer={null}
       />

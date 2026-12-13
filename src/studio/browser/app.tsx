@@ -5,17 +5,20 @@ import { type StudioApi, createStudioApi } from "./transport.js";
 import { StudioDataController } from "./data-controller.js";
 import type { PipelineRunStudioCommand } from "../shared/protocol.js";
 import { commandDescription, errorMessage } from "./components/common.js";
-import type { StudioLaunchMetadata } from "../shared/launch-metadata.js";
+import { useStudioDialog } from "./dialog.js";
 import { RunCrumbs } from "./components/runs.js";
 import { RunsView } from "./components/run-page.js";
 import { ActivityPage } from "./components/activity-overview.js";
+import { QuickSearch } from "./components/quick-search.js";
 import { LaunchModal } from "./components/launch.js";
 import { runAgainTarget } from "./launch-form.js";
 import { PipelinePage } from "./components/pipeline.js";
-import { latestStatus, Rail, railPipelines } from "./components/rail.js";
+import { Rail } from "./components/rail.js";
+import { latestStatus, pipelineCatalog } from "./pipeline-catalog.js";
 import { parseStudioRoute, studioPage, studioRouteUrl, type StudioRoute } from "../shared/route.js";
 import { ClearHistoryButton, ClearHistoryModal } from "./components/maintenance.js";
 import { pipelineFromHistory, scopeForRun } from "./navigation.js";
+import { STUDIO_HISTORY_QUERY_LIMIT } from "../shared/limits.js";
 import { STUDIO_MOUNT_META, STUDIO_ROOT_ID } from "../shared/page-shell.js";
 
 function connectionPresentation(connected: boolean) {
@@ -43,6 +46,13 @@ export function StudioAccessNotice({ status, href }: { status: 401 | 403; href: 
 
 const POLL_INTERVAL_MS = 1200;
 
+interface NavigationOptions {
+  replace?: boolean;
+  acceptedLaunch?: boolean;
+  /** A transient filter, kept out of the address bar. */
+  query?: string;
+}
+
 function StudioApp({ api }: { api: StudioApi }) {
   const initialRoute = useMemo(() => parseStudioRoute(window.location.href), []);
   const dataController = useMemo(
@@ -61,11 +71,8 @@ function StudioApp({ api }: { api: StudioApi }) {
   const [canCancel, setCanCancel] = useState(false);
   const [canClearHistory, setCanClearHistory] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [launch, setLaunch] = useState<{
-    commandId: string;
-    previous?: StudioLaunchMetadata | null;
-  } | null>(null);
-  const [clearHistoryOpen, setClearHistoryOpen] = useState(false);
+  const { dialog, formOpen, closeDialog, openLaunch, openSearch, openClearHistory } =
+    useStudioDialog(Boolean(accessDenied));
   const [toast, setToast] = useState("");
   const [nowMs, setNowMs] = useState(Date.now);
 
@@ -81,8 +88,7 @@ function StudioApp({ api }: { api: StudioApi }) {
       setCommands([]);
       setCanCancel(false);
       setCanClearHistory(false);
-      setLaunch(null);
-      setClearHistoryOpen(false);
+      closeDialog();
       setToast("");
       return;
     }
@@ -136,9 +142,9 @@ function StudioApp({ api }: { api: StudioApi }) {
     };
   }, [accessDenied, api, dataController]);
 
-  const applyRoute = (next: StudioRoute, acceptedLaunch = false) => {
+  const applyRoute = (next: StudioRoute, { acceptedLaunch, query }: NavigationOptions = {}) => {
     if (acceptedLaunch) dataController.openAcceptedRun(next);
-    else dataController.setNavigation(next);
+    else dataController.setNavigation(next, query);
     setRoute(next);
   };
 
@@ -154,20 +160,20 @@ function StudioApp({ api }: { api: StudioApi }) {
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  const { pipelines, nested } = useMemo(
-    () => railPipelines(commands, snapshot?.pipelines ?? []),
+  const catalog = useMemo(
+    () => pipelineCatalog(commands, snapshot?.pipelines ?? []),
     [commands, snapshot?.pipelines]
   );
 
   /** Move between pages; tab and drawer changes replace the entry instead of adding one. */
-  const navigate = (next: StudioRoute, { replace = false, acceptedLaunch = false } = {}) => {
+  const navigate = (next: StudioRoute, options: NavigationOptions = {}) => {
     if (dataController.getState().accessDenied) return;
     const href = studioRouteUrl(window.location.href, next);
     if (href !== window.location.href) {
-      if (replace) window.history.replaceState(null, "", href);
+      if (options.replace) window.history.replaceState(null, "", href);
       else window.history.pushState(null, "", href);
     }
-    applyRoute(next, acceptedLaunch);
+    applyRoute(next, options);
   };
   const showToast = (message: string) => {
     if (!dataController.getState().accessDenied) setToast(message);
@@ -198,23 +204,23 @@ function StudioApp({ api }: { api: StudioApi }) {
 
   const page = studioPage(route);
   const connection = connectionPresentation(connected);
-  const entries = [...pipelines, ...nested];
+  const { pipelines, byId } = catalog;
   const pipeline = route.pipelineId
-    ? (entries.find((entry) => entry.pipelineId === route.pipelineId) ??
+    ? (byId.get(route.pipelineId) ??
       pipelineFromHistory(route.pipelineId, snapshot, data.snapshotQuery))
     : undefined;
   const detail = selection.status === "ready" ? selection.detail : undefined;
   const runPipelineId =
     detail?.run.pipelineId ??
     (selection.status === "loading" ? selection.summary?.pipelineId : undefined);
-  const runPipeline = entries.find((entry) => entry.pipelineId === runPipelineId);
+  const runPipeline = runPipelineId ? byId.get(runPipelineId) : undefined;
   const rerun = runAgainTarget(detail, commands);
   const launchTarget = rerun?.command ?? (page === "run" ? runPipeline : pipeline)?.command;
+  const launchCommand = launchTarget ?? commands[0];
   const listCurrent = data.snapshotQuery === historyQuery;
   const roots = (listCurrent && snapshot?.runs) || [];
   const matchingRuns = listCurrent ? (snapshot?.matchingRootCount ?? 0) : 0;
-  const pipelineName = (pipelineId: string) =>
-    entries.find((entry) => entry.pipelineId === pipelineId)?.name ?? pipelineId;
+  const pipelineName = (pipelineId: string) => byId.get(pipelineId)?.name ?? pipelineId;
   const openRun = (runId: string, stepId?: string, pipelineId?: string) =>
     navigate({
       pipelineId: scopeForRun(runId, route.pipelineId, roots, detail, pipelineId),
@@ -245,6 +251,7 @@ function StudioApp({ api }: { api: StudioApi }) {
       class="search"
       type="search"
       value={historyQuery.query}
+      maxLength={STUDIO_HISTORY_QUERY_LIMIT}
       placeholder="Search runs"
       aria-label="Filter runs"
       onInput={(event) =>
@@ -255,14 +262,14 @@ function StudioApp({ api }: { api: StudioApi }) {
 
   return (
     <>
-      <div class="shell">
+      <div class="shell" inert={formOpen}>
         <Rail
-          pipelines={pipelines}
-          nested={nested}
+          catalog={catalog}
           route={route}
           runPipelineId={runPipelineId}
           runningCount={snapshot?.activeRunCount ?? 0}
-          onNavigate={(next) => navigate(next)}
+          onSearch={openSearch}
+          onNavigate={navigate}
           footer={
             <>
               <div class="connection">
@@ -270,7 +277,7 @@ function StudioApp({ api }: { api: StudioApi }) {
                 <span>{connection.label}</span>
               </div>
               {canClearHistory && (
-                <ClearHistoryButton snapshot={snapshot} onOpen={() => setClearHistoryOpen(true)} />
+                <ClearHistoryButton snapshot={snapshot} onOpen={openClearHistory} />
               )}
             </>
           }
@@ -317,25 +324,14 @@ function StudioApp({ api }: { api: StudioApi }) {
                   <path d="M16.5 3v4h-4" />
                 </svg>
               </button>
-              {launchTarget ? (
+              {launchCommand && (
                 <button
                   class="primary-button"
-                  title={`Run ${launchTarget.name}${rerun ? " again" : ""}`}
-                  onClick={() =>
-                    setLaunch({ commandId: launchTarget.id, previous: rerun?.previous })
-                  }
+                  title={launchTarget && `Run ${launchTarget.name}${rerun ? " again" : ""}`}
+                  onClick={() => openLaunch(launchCommand.id, rerun?.previous)}
                 >
-                  {rerun ? "Run again" : "Run"}
+                  {!launchTarget ? "Run pipeline" : rerun ? "Run again" : "Run"}
                 </button>
-              ) : (
-                commands.length > 0 && (
-                  <button
-                    class="primary-button"
-                    onClick={() => setLaunch({ commandId: commands[0]?.id ?? "" })}
-                  >
-                    Run pipeline
-                  </button>
-                )
               )}
             </div>
           </header>
@@ -344,12 +340,13 @@ function StudioApp({ api }: { api: StudioApi }) {
               snapshot={snapshot}
               pipelines={pipelines}
               history={route.history === true}
+              onLaunch={openLaunch}
               listCurrent={listCurrent}
               filtering={historyQuery.query !== ""}
               nowMs={nowMs}
               pipelineName={pipelineName}
               href={window.location.href}
-              onNavigate={(next) => navigate(next)}
+              onNavigate={navigate}
               onPage={onPage}
             />
           )}
@@ -418,29 +415,38 @@ function StudioApp({ api }: { api: StudioApi }) {
           )}
         </main>
       </div>
-      {launch !== null && (
+      {dialog?.kind === "search" && (
+        <QuickSearch
+          catalog={catalog}
+          live={snapshot?.activeRootRuns ?? []}
+          nowMs={nowMs}
+          onClose={closeDialog}
+          onSelect={(next, query) => navigate(next, { query })}
+        />
+      )}
+      {dialog?.kind === "launch" && (
         <LaunchModal
           api={api}
           commands={commands}
-          commandId={launch.commandId}
-          previousLaunch={launch.previous}
-          onClose={() => setLaunch(null)}
+          commandId={dialog.commandId}
+          previousLaunch={dialog.previous}
+          onClose={closeDialog}
           onLaunched={(runId, commandId) => {
             if (dataController.getState().accessDenied) return;
-            setLaunch(null);
+            closeDialog();
             navigate({ pipelineId: commandId, runId }, { acceptedLaunch: true });
             showToast("Run accepted · " + shortId(runId));
           }}
         />
       )}
-      {clearHistoryOpen && snapshot && (
+      {dialog?.kind === "clear" && snapshot && (
         <ClearHistoryModal
           api={api}
           snapshot={snapshot}
-          onClose={() => setClearHistoryOpen(false)}
+          onClose={closeDialog}
           onCleared={(eventCount) => {
             if (dataController.getState().accessDenied) return;
-            setClearHistoryOpen(false);
+            closeDialog();
             showToast("Cleared " + eventCount + " recorded event" + (eventCount === 1 ? "" : "s"));
             dataController.historyCleared();
           }}

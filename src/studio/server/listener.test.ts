@@ -939,7 +939,7 @@ describe("local pipeline run studio", () => {
         runningCount: 1,
         latestStartedAtMs: 15,
         latestStatus: "running",
-        latestFinished: { runId: "import-11", status: "completed" },
+        latestFinished: { runId: "import-11", status: "completed", startedAtMs: 12, durationMs: 1 },
         recent: [
           { runId: "import-live", status: "running" },
           ...[11, 10, 9, 8, 7, 6, 5, 4, 3].map((index) => ({
@@ -955,7 +955,12 @@ describe("local pipeline run studio", () => {
         runningCount: 1,
         latestStartedAtMs: 14,
         latestStatus: "running",
-        latestFinished: { runId: "enrich-child-a", status: "completed" },
+        latestFinished: {
+          runId: "enrich-child-a",
+          status: "completed",
+          startedAtMs: 13,
+          durationMs: 1,
+        },
         recent: [
           { runId: "enrich-child-b", status: "running" },
           { runId: "enrich-child-a", status: "completed" },
@@ -1010,7 +1015,7 @@ describe("local pipeline run studio", () => {
     expect(enrich).toMatchObject({
       latestStartedAtMs: 2,
       latestStatus: "cancelled",
-      latestFinished: { runId: "top", status: "completed" },
+      latestFinished: { runId: "top", status: "completed", startedAtMs: 1 },
       recent: [{ runId: "top", status: "completed" }],
     });
   });

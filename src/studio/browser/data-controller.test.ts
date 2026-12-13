@@ -163,6 +163,36 @@ describe("StudioDataController", () => {
     expect(instance.getState().snapshotQuery).toBe(instance.getState().historyQuery);
   });
 
+  it("opens filtered global history from a scoped run in one request", async () => {
+    const service = api({});
+    const instance = new StudioDataController(service, { pipelineId: "import", runId: "selected" });
+    controllers.push(instance);
+    instance.setNavigation({}, "Request-ABC");
+    await settle();
+
+    expect(service.loadSnapshot).toHaveBeenCalledExactlyOnceWith({
+      pipelineId: undefined,
+      query: "Request-ABC",
+      offset: 0,
+      selectedRunId: null,
+    });
+    expect(instance.getState().selection).toEqual({ status: "none" });
+    expect(instance.getState().snapshotQuery).toBe(instance.getState().historyQuery);
+  });
+
+  it("restarts a history search at page one without repeating an identical read", async () => {
+    const service = api({});
+    const instance = controller(service);
+    instance.setHistoryQuery({ query: "older", offset: 50 });
+    await settle();
+    instance.setNavigation({}, "older");
+    await settle();
+    instance.setNavigation({}, "older");
+    await settle();
+    expect(service.loadSnapshot).toHaveBeenCalledTimes(2);
+    expect(instance.getState().historyQuery).toMatchObject({ query: "older", offset: 0 });
+  });
+
   it("waits for a newly accepted run before releasing queued and polling reads", async () => {
     vi.useFakeTimers();
     const stale = deferred<StudioSnapshot>();

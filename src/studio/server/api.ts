@@ -20,6 +20,7 @@ import {
   parseStudioPlanInput,
   studioParameterSchema,
 } from "../shared/schema.js";
+import { STUDIO_HISTORY_QUERY_LIMIT } from "../shared/limits.js";
 import { logCursor } from "./run-logs.js";
 import {
   PipelineRunStudioEventState,
@@ -84,12 +85,12 @@ export function createStudioApiHandler(
     try {
       if (request.method === "GET" && url.pathname === STUDIO_API_PATH.snapshot) {
         const query = url.searchParams.get("query") ?? "";
-        if (query.length > 4096)
+        if (query.length > STUDIO_HISTORY_QUERY_LIMIT)
           throw new StudioRequestError(
             "invalid_query",
             "Search is too long.",
             400,
-            "Use at most 4096 characters."
+            `Use at most ${STUDIO_HISTORY_QUERY_LIMIT} characters.`
           );
         const pipelineId = url.searchParams.get("pipeline") ?? "";
         if (pipelineId.length > 4096)

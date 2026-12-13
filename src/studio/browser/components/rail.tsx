@@ -1,61 +1,19 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import type { StudioPipelineSummary } from "../../shared/schema.js";
-import type { PipelineRunStudioCommand } from "../../shared/protocol.js";
 import { studioPage, type StudioRoute } from "../../shared/route.js";
-
-/** A pipeline Studio can show: a registered command, recorded runs, or both. */
-export interface RailPipeline {
-  pipelineId: string;
-  name: string;
-  command?: PipelineRunStudioCommand;
-  summary?: StudioPipelineSummary;
-}
-
-const byName = (left: RailPipeline, right: RailPipeline) =>
-  left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) ||
-  left.pipelineId.localeCompare(right.pipelineId);
-
-/**
- * Merge registered commands with recorded pipelines. Pipelines recorded only as child
- * runs, and not registered, are listed separately so they stay reachable.
- */
-export function railPipelines(
-  commands: readonly PipelineRunStudioCommand[],
-  summaries: readonly StudioPipelineSummary[]
-): { pipelines: RailPipeline[]; nested: RailPipeline[] } {
-  const entries = new Map<string, RailPipeline>();
-  for (const command of commands)
-    entries.set(command.id, { pipelineId: command.id, name: command.name, command });
-  for (const summary of summaries) {
-    const entry = entries.get(summary.pipelineId);
-    if (entry) entry.summary = summary;
-    else
-      entries.set(summary.pipelineId, {
-        pipelineId: summary.pipelineId,
-        name: summary.pipelineId,
-        summary,
-      });
-  }
-  const pipelines: RailPipeline[] = [];
-  const nested: RailPipeline[] = [];
-  for (const entry of entries.values())
-    (entry.command || entry.summary?.topLevelRunCount ? pipelines : nested).push(entry);
-  return { pipelines: pipelines.sort(byName), nested: nested.sort(byName) };
-}
-
-/** Status dot: any running run wins, otherwise the newest run at any depth. */
-export function latestStatus(summary: StudioPipelineSummary | undefined): string {
-  if (!summary) return "idle";
-  return summary.runningCount ? "running" : summary.latestStatus;
-}
+import {
+  latestStatus,
+  matchesPipeline,
+  type PipelineEntry,
+  type PipelineCatalog,
+} from "../pipeline-catalog.js";
 
 function PipelineRow({
   pipeline,
   active,
   onOpen,
 }: {
-  pipeline: RailPipeline;
+  pipeline: PipelineEntry;
   active: boolean;
   onOpen(): void;
 }) {
@@ -91,23 +49,23 @@ function PipelineRow({
 const FILTER_THRESHOLD = 8;
 
 interface RailProps {
-  pipelines: readonly RailPipeline[];
-  nested: readonly RailPipeline[];
+  catalog: PipelineCatalog;
   route: StudioRoute;
   /** Pipeline of the open run, highlighted when the run list is not scoped to it. */
   runPipelineId?: string;
   runningCount: number;
+  onSearch(): void;
   onNavigate(route: StudioRoute): void;
   /** Connection, store, and maintenance controls at the bottom of the rail. */
   footer: ComponentChildren;
 }
 
 export function Rail({
-  pipelines,
-  nested,
+  catalog: { pipelines, nested, all },
   route,
   runPipelineId,
   runningCount,
+  onSearch,
   onNavigate,
   footer,
 }: RailProps) {
@@ -116,10 +74,7 @@ export function Rail({
   const page = studioPage(route);
   const activePipeline = route.pipelineId ?? (page === "run" ? runPipelineId : undefined);
   const needle = filter.trim().toLowerCase();
-  const matches = (pipeline: RailPipeline) =>
-    !needle ||
-    pipeline.name.toLowerCase().includes(needle) ||
-    pipeline.pipelineId.toLowerCase().includes(needle);
+  const matches = (pipeline: PipelineEntry) => matchesPipeline(pipeline, needle);
   const visible = pipelines.filter(matches);
   const visibleNested = nested.filter(matches);
   const activeIsNested = nested.some((entry) => entry.pipelineId === activePipeline);
@@ -127,7 +82,14 @@ export function Rail({
     if (activeIsNested) setNestedOpen(true);
   }, [activeIsNested]);
   const showNested = nestedOpen || Boolean(needle);
-  const open = (pipelineId: string) => onNavigate({ pipelineId });
+  const renderPipeline = (pipeline: PipelineEntry) => (
+    <PipelineRow
+      key={pipeline.pipelineId}
+      pipeline={pipeline}
+      active={pipeline.pipelineId === activePipeline}
+      onOpen={() => onNavigate({ pipelineId: pipeline.pipelineId })}
+    />
+  );
   return (
     <aside class="rail">
       <div class="brand">
@@ -147,6 +109,29 @@ export function Rail({
           <small>Studio</small>
         </span>
       </div>
+      <button
+        type="button"
+        class="rail-search"
+        aria-label="Search Studio"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+K Control+K"
+        title="Search Studio"
+        onClick={onSearch}
+      >
+        <svg
+          class="rail-icon"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          <circle cx="8.5" cy="8.5" r="5.5" />
+          <path d="m13 13 4 4" />
+        </svg>
+        <span>Search Studio</span>
+        <kbd>{/Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "") ? "⌘K" : "Ctrl K"}</kbd>
+      </button>
       <nav class="nav" aria-label="Studio sections">
         <button
           class={page === "activity" ? "active" : ""}
@@ -171,7 +156,7 @@ export function Rail({
       </nav>
       <div class="rail-section">
         <div class="rail-label">Pipelines</div>
-        {pipelines.length + nested.length > FILTER_THRESHOLD && (
+        {all.length > FILTER_THRESHOLD && (
           <input
             class="rail-filter"
             type="search"
@@ -182,15 +167,8 @@ export function Rail({
           />
         )}
         <div class="rail-pipelines">
-          {visible.map((pipeline) => (
-            <PipelineRow
-              key={pipeline.pipelineId}
-              pipeline={pipeline}
-              active={pipeline.pipelineId === activePipeline}
-              onOpen={() => open(pipeline.pipelineId)}
-            />
-          ))}
-          {pipelines.length === 0 && nested.length === 0 && (
+          {visible.map(renderPipeline)}
+          {all.length === 0 && (
             <p class="rail-empty">No pipelines yet. Record a run or register a command.</p>
           )}
           {needle && visible.length + visibleNested.length === 0 && (
@@ -206,15 +184,7 @@ export function Rail({
               >
                 Nested pipelines · {nested.length}
               </button>
-              {showNested &&
-                visibleNested.map((pipeline) => (
-                  <PipelineRow
-                    key={pipeline.pipelineId}
-                    pipeline={pipeline}
-                    active={pipeline.pipelineId === activePipeline}
-                    onOpen={() => open(pipeline.pipelineId)}
-                  />
-                ))}
+              {showNested && visibleNested.map(renderPipeline)}
             </>
           )}
         </div>
@@ -228,7 +198,7 @@ export function Rail({
           }}
         >
           <option value="">Activity</option>
-          {[...pipelines, ...nested].map((pipeline) => (
+          {all.map((pipeline) => (
             <option key={pipeline.pipelineId} value={pipeline.pipelineId}>
               {pipeline.name}
             </option>

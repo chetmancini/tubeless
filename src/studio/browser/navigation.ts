@@ -1,4 +1,4 @@
-import type { RailPipeline } from "./components/rail.js";
+import type { PipelineEntry } from "./pipeline-catalog.js";
 import type { StudioHistoryQuery, StudioSnapshot } from "./transport.js";
 
 type RelatedRun = { runId: string; pipelineId: string };
@@ -31,7 +31,7 @@ export function pipelineFromHistory(
   pipelineId: string,
   snapshot: Pick<StudioSnapshot, "definitions" | "matchingRootCount"> | null,
   snapshotQuery?: Pick<StudioHistoryQuery, "pipelineId" | "query">
-): RailPipeline | undefined {
+): PipelineEntry | undefined {
   const recorded =
     snapshot?.definitions.some((definition) => definition.pipelineId === pipelineId) ||
     (snapshotQuery?.pipelineId === pipelineId &&

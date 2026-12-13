@@ -167,7 +167,8 @@ const studioPlanSchema: WireSchema<PipelinePlan> = wireObject({
   ),
 });
 
-const pipelineRunStatus = wireEnum(["running", "completed", "failed", "cancelled"]);
+const finishedStatuses = ["completed", "failed", "cancelled"] as const;
+const pipelineRunStatus = wireEnum(["running", ...finishedStatuses]);
 const pipelineRunOutcome = wireObject({ runId: id, status: pipelineRunStatus });
 
 export const studioPipelineSummarySchema = wireObject({
@@ -179,7 +180,14 @@ export const studioPipelineSummarySchema = wireObject({
   /** Outcome of the newest run at any depth; `recent` lists top-level runs when any exist. */
   latestStatus: pipelineRunStatus,
   /** Newest finished run in the same scope as `recent`, regardless of its length. */
-  latestFinished: wireOptional(pipelineRunOutcome),
+  latestFinished: wireOptional(
+    wireObject({
+      runId: id,
+      status: wireEnum(finishedStatuses),
+      startedAtMs: number,
+      durationMs: wireOptional(number),
+    })
+  ),
   recent: wireArray(pipelineRunOutcome, { maxItems: STUDIO_PIPELINE_RECENT_RUNS }),
 });
 export const studioSnapshotSchema = wireObject({

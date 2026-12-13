@@ -8,7 +8,8 @@ import { StepInspector } from "../graph/inspector.js";
 import { RunGraph } from "../graph/graph.js";
 import { PipelinePage, plannedGraphDetail } from "./pipeline.js";
 import type { PipelineRunStudioCommand } from "../../shared/protocol.js";
-import { latestStatus, Rail, railPipelines } from "./rail.js";
+import { Rail } from "./rail.js";
+import { latestStatus, pipelineCatalog } from "../pipeline-catalog.js";
 import { RunCrumbs, runLabel } from "./runs.js";
 import type { StudioPipelineSummary } from "../../shared/schema.js";
 import { StepRow } from "./steps.js";
@@ -55,7 +56,7 @@ const unusedApi = {} as StudioApi;
 
 describe("pipeline rail", () => {
   it("merges commands with recorded pipelines and separates nested-only pipelines", () => {
-    const { pipelines, nested } = railPipelines(
+    const { pipelines, nested } = pipelineCatalog(
       [command("publish", "Publish"), command("import", "Import rows")],
       [
         summary("import"),
@@ -86,16 +87,16 @@ describe("pipeline rail", () => {
   });
 
   it("marks the open pipeline and reveals nested pipelines on demand", () => {
-    const { pipelines, nested } = railPipelines(
+    const catalog = pipelineCatalog(
       [command("import")],
       [summary("import"), summary("read-page", { topLevelRunCount: 0, nestedRunCount: 1 })]
     );
     const markup = renderToString(
       <Rail
-        pipelines={pipelines}
-        nested={nested}
+        catalog={catalog}
         route={{ pipelineId: "import" }}
         runningCount={2}
+        onSearch={() => {}}
         onNavigate={() => {}}
         footer={<span>footer</span>}
       />

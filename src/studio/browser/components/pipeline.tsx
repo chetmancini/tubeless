@@ -5,7 +5,7 @@ import type { StudioApi } from "../transport.js";
 import { EmptyView } from "./common.js";
 import { DefinitionHistory } from "./definitions.js";
 import { RunGraph } from "../graph/graph.js";
-import type { RailPipeline } from "./rail.js";
+import type { PipelineEntry } from "../pipeline-catalog.js";
 import { useStudioResource } from "../resource.js";
 import { useDefinitionResource } from "../definition-resource.js";
 import type { StudioPipelineTab } from "../../shared/route.js";
@@ -51,7 +51,7 @@ function PipelineGraph({
   definitions,
 }: {
   api: StudioApi;
-  pipeline: RailPipeline;
+  pipeline: PipelineEntry;
   definitions: readonly StoredDefinitionSummary[];
 }) {
   const latest = [...definitions].sort((left, right) => right.lastSeenAtMs - left.lastSeenAtMs)[0];
@@ -119,7 +119,7 @@ function PipelineGraph({
 
 interface PipelinePageProps {
   api: StudioApi;
-  pipeline: RailPipeline;
+  pipeline: PipelineEntry;
   tab?: StudioPipelineTab;
   onTab(tab: StudioPipelineTab | undefined): void;
   runs: readonly StoredRunSummary[];

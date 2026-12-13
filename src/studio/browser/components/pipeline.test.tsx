@@ -5,7 +5,7 @@ import type { StoredDefinitionSummary } from "../../../run-store/run-history.js"
 import type { StoredPipelineDefinition } from "../../../run-store/run-store.js";
 import type { StudioApi } from "../transport.js";
 import { PipelinePage } from "./pipeline.js";
-import type { RailPipeline } from "./rail.js";
+import type { PipelineEntry } from "../pipeline-catalog.js";
 
 const resource = vi.hoisted(() => vi.fn());
 vi.mock("../resource.js", () => ({ useStudioResource: resource }));
@@ -46,7 +46,7 @@ function definition(pipelineId: string, stepId: string): StoredPipelineDefinitio
 
 function renderGraph(
   api: StudioApi,
-  pipeline: RailPipeline,
+  pipeline: PipelineEntry,
   definitions: readonly StoredDefinitionSummary[]
 ): string {
   pending = [];
@@ -71,7 +71,7 @@ async function completeReads(): Promise<void> {
   for (const { key, load } of pending) values.set(key, await load());
 }
 
-const pipeline = (pipelineId: string): RailPipeline => ({ pipelineId, name: pipelineId });
+const pipeline = (pipelineId: string): PipelineEntry => ({ pipelineId, name: pipelineId });
 
 describe("pipeline graph resources", () => {
   it("loads each legacy pipeline's own graph", async () => {
@@ -119,7 +119,7 @@ describe("pipeline graph resources", () => {
     const recorded = definition("modern", "recorded-step");
     const loadDefinition = vi.fn(async () => recorded);
     const api = { previewPlan, loadDefinition } as unknown as StudioApi;
-    const commandPipeline: RailPipeline = {
+    const commandPipeline: PipelineEntry = {
       ...pipeline("modern"),
       command: { id: "modern", name: "Modern", canPlan: true, parameters: [] },
     };

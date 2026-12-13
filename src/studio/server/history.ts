@@ -242,7 +242,17 @@ function pipelineRuns(
   );
 }
 
-/** Per-pipeline activity for the navigation rail, most recently active first. */
+/** Search the full newest-first list. Active runs can fill every slot in the recent strip. */
+function latestFinished(
+  runs: readonly StoredRunSummary[]
+): StudioPipelineSummary["latestFinished"] {
+  for (const { runId, status, startedAtMs, durationMs } of runs) {
+    if (status !== "running") return { runId, status, startedAtMs, durationMs };
+  }
+  return undefined;
+}
+
+/** Per-pipeline activity, most recently active first. */
 export function summarizePipelines(summaries: Iterable<StoredRunSummary>): StudioPipelineSummary[] {
   const byPipeline = new Map<
     string,
@@ -260,7 +270,6 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
       run.startedAtMs > newest.startedAtMs ? run : newest
     );
     const runs = sortIfUnordered(topLevel.length ? topLevel : nested, newestFirst);
-    const latestFinished = runs.find((run) => run.status !== "running");
     const recent = runs
       .slice(0, STUDIO_PIPELINE_RECENT_RUNS)
       .map(({ runId, status }) => ({ runId, status }));
@@ -271,10 +280,7 @@ export function summarizePipelines(summaries: Iterable<StoredRunSummary>): Studi
       runningCount: all.filter((run) => run.status === "running").length,
       latestStartedAtMs: latest.startedAtMs,
       latestStatus: latest.status,
-      latestFinished: latestFinished && {
-        runId: latestFinished.runId,
-        status: latestFinished.status,
-      },
+      latestFinished: latestFinished(runs),
       recent,
     };
   });

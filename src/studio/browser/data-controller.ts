@@ -124,8 +124,9 @@ export class StudioDataController {
     this.refresh(true);
   }
 
-  setNavigation(route: Pick<StudioRoute, "pipelineId" | "runId">): void {
-    if (!this.#applyNavigation(route)) return;
+  /** An explicit search starts at page one in the destination scope. */
+  setNavigation(route: Pick<StudioRoute, "pipelineId" | "runId">, query?: string): void {
+    if (!this.#applyNavigation(route, query)) return;
     this.#clearSnapshotDelay();
     const selection = this.#state.selection;
     if (selection.status === "loading" && selection.summary) this.#loadDetail(selection.summary);
@@ -158,12 +159,17 @@ export class StudioDataController {
     this.refresh(true);
   }
 
-  #applyNavigation({ pipelineId, runId }: Pick<StudioRoute, "pipelineId" | "runId">): boolean {
+  #applyNavigation(
+    { pipelineId, runId }: Pick<StudioRoute, "pipelineId" | "runId">,
+    query?: string
+  ): boolean {
     if (this.#disposed || this.#state.accessDenied) return false;
     const { historyQuery, selection, snapshot, snapshotQuery } = this.#state;
     const sameScope = historyQuery.pipelineId === pipelineId;
     const sameRun = (runId ?? null) === this.#selectedRunId();
-    if (sameScope && sameRun) return false;
+    const sameSearch =
+      query === undefined || (query === historyQuery.query && historyQuery.offset === 0);
+    if (sameScope && sameRun && sameSearch) return false;
     const summary = !sameRun && runId ? this.#findSummary(runId) : undefined;
     const visible =
       summary &&
@@ -175,7 +181,9 @@ export class StudioDataController {
     this.#snapshotEpoch += 1;
     this.#update({
       historyQuery:
-        sameScope && (sameRun || visible) ? historyQuery : { pipelineId, query: "", offset: 0 },
+        sameScope && visible && query === undefined
+          ? historyQuery
+          : { pipelineId, query: query ?? "", offset: 0 },
       selection: sameRun
         ? selection
         : runId

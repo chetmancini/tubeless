@@ -361,7 +361,8 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
   new launch with the current command. Keep loopback binding locally. For deployed Studio follow
   the [gateway contract](./studio.md#host-studio-behind-an-application-gateway).
 - Studio's Activity overview links live runs and recent pipeline outcomes to run details.
-  Use **Run history** for searches across top-level runs.
+  Use **Search Studio** (⌘K or Ctrl+K) to open a pipeline or its latest result.
+  Choose **Search run history** for older runs or correlation IDs.
 
 ## Failure and safety
 

@@ -209,6 +209,7 @@ that must own delivery and retries should invoke the whole pipeline instead (see
 For dependency, failure, and selection behavior, read [core concepts](./concepts.md).
 For commands, read [the CLI](./cli.md). To see live work or jump from a failed
 pipeline to its failing step, use the [Studio Activity overview](./studio.md#use-the-browser-controls).
+Use **Search Studio** (⌘K or Ctrl+K) to open a pipeline or find a run by ID.
 To tie historical runs to a compiled graph and handler
 release, set `implementationVersion` as in [tracing](../examples/tracing.ts);
 Studio's [definition history](./studio.md#definition-history-and-comparison)

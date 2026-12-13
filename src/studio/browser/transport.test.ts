@@ -90,6 +90,17 @@ describe("Studio API response parsing", () => {
     ).toBeUndefined();
   });
 
+  it("rejects active runs and malformed timings in finished pipeline outcomes", async () => {
+    const valid = snapshot();
+    const [pipeline] = valid.pipelines;
+    for (const invalid of [{ status: "running" }, { startedAtMs: "now" }, { durationMs: "1 s" }]) {
+      const latestFinished = { ...pipeline.latestFinished, ...invalid };
+      await expect(
+        apiWithReply({ ...valid, pipelines: [{ ...pipeline, latestFinished }] }).loadSnapshot()
+      ).rejects.toThrow("invalid response for snapshot.");
+    }
+  });
+
   it("validates command descriptors before returning them", async () => {
     const valid = {
       commands: [

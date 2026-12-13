@@ -1,12 +1,11 @@
-import type { ComponentChildren } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import type { StoredRunSummary } from "../../../run-store/run-history.js";
 import { STUDIO_PIPELINE_RECENT_RUNS } from "../../shared/limits.js";
 import { studioRouteUrl, type StudioRoute } from "../../shared/route.js";
 import type { StudioSnapshot } from "../transport.js";
 import { EmptyView } from "./common.js";
-import type { RailPipeline } from "./rail.js";
-import { RunList } from "./runs.js";
+import { matchesPipeline, type PipelineEntry } from "../pipeline-catalog.js";
+import { dateTime, isoTime, relativeTime, RunList } from "./runs.js";
 import { Status } from "./steps.js";
 import { duration, shortId } from "../format.js";
 
@@ -25,49 +24,16 @@ interface Navigation {
   onNavigate(route: StudioRoute): void;
 }
 
-interface ActivityLinkProps extends Navigation {
-  route: StudioRoute;
-  children: ComponentChildren;
-  className?: string;
-  label?: string;
-  current?: boolean;
-  title?: string;
-}
-
-function ActivityLink({
-  href,
-  onNavigate,
-  route,
-  children,
-  className,
-  label,
-  current,
-  title,
-}: ActivityLinkProps) {
-  return (
-    <a
-      class={className}
-      href={studioRouteUrl(href, route)}
-      aria-label={label}
-      aria-current={current ? "page" : undefined}
-      title={title}
-      onClick={(event) => {
-        if (
-          event.defaultPrevented ||
-          event.button !== 0 ||
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        event.preventDefault();
-        onNavigate(route);
-      }}
-    >
-      {children}
-    </a>
-  );
+function activityLink({ href, onNavigate }: Navigation, route: StudioRoute) {
+  return {
+    href: studioRouteUrl(href, route),
+    onClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      onNavigate(route);
+    },
+  };
 }
 
 function ActivityTotals({ snapshot }: { snapshot: StudioSnapshot }) {
@@ -76,13 +42,17 @@ function ActivityTotals({ snapshot }: { snapshot: StudioSnapshot }) {
     <dl class="activity-overview" aria-label="Run totals">
       <div>
         <dt>Running</dt>
-        <dd>{countFormat.format(snapshot.activeRunCount)}</dd>
+        <dd class={snapshot.activeRunCount ? "active" : ""}>
+          {countFormat.format(snapshot.activeRunCount)}
+        </dd>
       </div>
       <div>
         <dt>Recorded runs</dt>
         <dd>{countFormat.format(snapshot.runCount)}</dd>
       </div>
-      <div>
+      <div
+        title={`${countFormat.format(snapshot.completedRunCount)} completed · ${countFormat.format(snapshot.failedRunCount)} failed`}
+      >
         <dt>Success rate</dt>
         <dd>
           {successRate === undefined ? (
@@ -116,26 +86,21 @@ function LiveRuns({
   pipelineName(pipelineId: string): string;
 }) {
   return (
-    <section class="sheet activity-live" aria-labelledby="studio-live-heading">
-      <div class="sheet-head">
-        <h2 id="studio-live-heading" class="sheet-title">
-          Live runs
+    <section class="sheet activity-live" aria-label="Live runs">
+      <div class="activity-live-head">
+        <h2 class="sheet-title">
+          {snapshot.activeRootRuns.length ? "Live runs" : "No active runs"}
         </h2>
+        <ActivityTotals snapshot={snapshot} />
         {snapshot.hasMoreActiveRootRuns && (
-          <ActivityLink {...navigation} route={{ history: true }}>
-            Open run history
-          </ActivityLink>
+          <a {...activityLink(navigation, { history: true })}>Open run history</a>
         )}
       </div>
-      {snapshot.activeRootRuns.length > 0 ? (
+      {snapshot.activeRootRuns.length > 0 && (
         <ul class="activity-live-list">
           {snapshot.activeRootRuns.map((run) => (
             <li key={run.runId}>
-              <ActivityLink
-                {...navigation}
-                route={{ runId: run.runId }}
-                className="activity-live-run"
-              >
+              <a {...activityLink(navigation, { runId: run.runId })} class="activity-live-run">
                 <span class="activity-live-run-head">
                   <strong>{pipelineName(run.pipelineId)}</strong>
                   <span title="Elapsed since the run started">
@@ -146,79 +111,156 @@ function LiveRuns({
                 {run.activity.count === 1 && run.activity.message && (
                   <span class="activity-live-message">{run.activity.message}</span>
                 )}
-              </ActivityLink>
+              </a>
             </li>
           ))}
         </ul>
-      ) : (
-        <p class="activity-quiet">No active runs recorded</p>
       )}
     </section>
   );
 }
 
+interface BoardActions extends Navigation {
+  nowMs: number;
+  onLaunch(commandId: string): void;
+}
+
+function needsAttention(pipeline: PipelineEntry) {
+  return pipeline.summary?.latestFinished?.status === "failed";
+}
+
+function PipelineBoardRow({
+  pipeline,
+  nowMs,
+  onLaunch,
+  ...navigation
+}: BoardActions & { pipeline: PipelineEntry }) {
+  const { pipelineId, name, summary, command } = pipeline;
+  const recent = summary?.recent ?? [];
+  const finished = summary?.latestFinished;
+  const outcome = finished ?? recent[0];
+  const runningCount = summary?.runningCount ?? 0;
+  return (
+    <li class={`activity-board-grid${needsAttention(pipeline) ? " needs-attention" : ""}`}>
+      <div class="activity-board-name">
+        <a {...activityLink(navigation, { pipelineId })}>{name}</a>
+        <span>
+          {name !== pipelineId && <code>{pipelineId}</code>}
+          {runningCount > 0 && <strong>{countFormat.format(runningCount)} running</strong>}
+        </span>
+      </div>
+      <div class="activity-ticks" role="group" aria-label={`Recent runs for ${name}, oldest first`}>
+        {Array.from({ length: STUDIO_PIPELINE_RECENT_RUNS - recent.length }, (_, index) => (
+          <span key={index} class="activity-tick" aria-hidden="true">
+            <i />
+          </span>
+        ))}
+        {[...recent].reverse().map((run) => (
+          <a
+            key={run.runId}
+            {...activityLink(navigation, { pipelineId, runId: run.runId })}
+            class={`activity-tick ${run.status}`}
+            aria-label={`Open ${name} run ${shortId(run.runId)}: ${run.status}`}
+            title={`${run.status} · ${shortId(run.runId)}`}
+          >
+            <i aria-hidden="true" />
+          </a>
+        ))}
+      </div>
+      <div class="activity-board-outcome">
+        {outcome ? (
+          <a
+            {...activityLink(navigation, { pipelineId, runId: outcome.runId })}
+            aria-label={`Open latest ${outcome.status} run for ${name}`}
+          >
+            <Status value={outcome.status} />
+            {finished && (
+              <time datetime={isoTime(finished.startedAtMs)} title={dateTime(finished.startedAtMs)}>
+                {relativeTime(finished.startedAtMs, nowMs)}
+              </time>
+            )}
+          </a>
+        ) : (
+          <span>No runs yet</span>
+        )}
+      </div>
+      <span class="board-duration">{duration(finished?.durationMs)}</span>
+      {command && (
+        <button
+          class="board-run"
+          type="button"
+          title={`Run ${name}`}
+          aria-label={`Run ${name}`}
+          onClick={() => onLaunch(command.id)}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <path d="M4 2.5v11L13 8Z" stroke-linejoin="round" />
+          </svg>
+          Run
+        </button>
+      )}
+    </li>
+  );
+}
+
 function PipelineBoard({
   pipelines,
-  ...navigation
-}: Navigation & { pipelines: readonly RailPipeline[] }) {
+  ...actions
+}: BoardActions & { pipelines: readonly PipelineEntry[] }) {
+  const canLaunch = pipelines.some((pipeline) => pipeline.command);
   const [query, setQuery] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [limit, setLimit] = useState(BOARD_PAGE_SIZE);
-  const rows = useMemo(
-    () =>
-      pipelines
-        .map((pipeline) => {
-          const recent = pipeline.summary?.recent ?? [];
-          const outcome = pipeline.summary?.latestFinished ?? recent[0];
-          return {
-            pipeline,
-            recent,
-            outcome,
-            needsAttention: outcome?.status === "failed",
-            runningCount: pipeline.summary?.runningCount ?? 0,
-          };
-        })
-        .sort((left, right) => Number(right.needsAttention) - Number(left.needsAttention)),
-    [pipelines]
-  );
-  const needle = query.trim().toLowerCase();
-  const matchingName = rows.filter(
-    ({ pipeline }) =>
-      pipeline.name.toLowerCase().includes(needle) ||
-      pipeline.pipelineId.toLowerCase().includes(needle)
-  );
-  const attentionCount = matchingName.filter((row) => row.needsAttention).length;
-  const visible = attentionOnly ? matchingName.filter((row) => row.needsAttention) : matchingName;
+  const { failures, all } = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const failures: PipelineEntry[] = [];
+    const others: PipelineEntry[] = [];
+    for (const pipeline of pipelines) {
+      if (!matchesPipeline(pipeline, needle)) continue;
+      (needsAttention(pipeline) ? failures : others).push(pipeline);
+    }
+    return { failures, all: [...failures, ...others] };
+  }, [pipelines, query]);
+  const visible = attentionOnly ? failures : all;
+  const filterByAttention = (onlyFailures: boolean) => {
+    setAttentionOnly(onlyFailures);
+    setLimit(BOARD_PAGE_SIZE);
+  };
 
   return (
-    <section class="sheet activity-board" aria-labelledby="studio-board-heading">
+    <section
+      class={`sheet activity-board${canLaunch ? " launchable" : ""}`}
+      aria-labelledby="studio-board-heading"
+    >
       <div class="sheet-head activity-board-head">
         <h2 id="studio-board-heading" class="sheet-title">
-          Pipelines
+          Pipelines <span class="board-count">{countFormat.format(pipelines.length)}</span>
         </h2>
-        {rows.length > 0 && (
+        {pipelines.length > 0 && (
           <div class="activity-board-controls">
             <div class="view-toggle" role="group" aria-label="Pipeline status">
               <button
                 type="button"
                 aria-pressed={!attentionOnly}
-                onClick={() => {
-                  setAttentionOnly(false);
-                  setLimit(BOARD_PAGE_SIZE);
-                }}
+                onClick={() => filterByAttention(false)}
               >
                 All
               </button>
               <button
                 type="button"
                 aria-pressed={attentionOnly}
-                onClick={() => {
-                  setAttentionOnly(true);
-                  setLimit(BOARD_PAGE_SIZE);
-                }}
+                onClick={() => filterByAttention(true)}
               >
                 Needs attention{" "}
-                <span class="board-count">{countFormat.format(attentionCount)}</span>
+                <span class="board-count">{countFormat.format(failures.length)}</span>
               </button>
             </div>
             <input
@@ -241,48 +283,11 @@ function PipelineBoard({
             <span>Pipeline</span>
             <span>Last {STUDIO_PIPELINE_RECENT_RUNS} runs</span>
             <span>Latest outcome</span>
+            <span class="board-duration">Duration</span>
           </div>
           <ul class="activity-board-list">
-            {visible.slice(0, limit).map(({ pipeline, recent, outcome, runningCount }) => (
-              <li key={pipeline.pipelineId} class="activity-board-grid">
-                <div class="activity-board-name">
-                  <ActivityLink {...navigation} route={{ pipelineId: pipeline.pipelineId }}>
-                    {pipeline.name}
-                  </ActivityLink>
-                  {runningCount > 0 && <span>{countFormat.format(runningCount)} running</span>}
-                </div>
-                <div
-                  class="activity-ticks"
-                  role="group"
-                  aria-label={`Recent runs for ${pipeline.name}, oldest first`}
-                >
-                  {[...recent].reverse().map((run) => (
-                    <ActivityLink
-                      key={run.runId}
-                      {...navigation}
-                      className={`activity-tick ${run.status}`}
-                      route={{ pipelineId: pipeline.pipelineId, runId: run.runId }}
-                      label={`Open ${pipeline.name} run ${shortId(run.runId)}: ${run.status}`}
-                      title={`${run.status} · ${shortId(run.runId)}`}
-                    >
-                      <i aria-hidden="true" />
-                    </ActivityLink>
-                  ))}
-                </div>
-                <div class="activity-board-outcome">
-                  {outcome ? (
-                    <ActivityLink
-                      {...navigation}
-                      route={{ pipelineId: pipeline.pipelineId, runId: outcome.runId }}
-                      label={`Open latest ${outcome.status} run for ${pipeline.name}`}
-                    >
-                      <Status value={outcome.status} />
-                    </ActivityLink>
-                  ) : (
-                    <span>No runs yet</span>
-                  )}
-                </div>
-              </li>
+            {visible.slice(0, limit).map((pipeline) => (
+              <PipelineBoardRow key={pipeline.pipelineId} pipeline={pipeline} {...actions} />
             ))}
           </ul>
           {visible.length > limit && (
@@ -303,14 +308,14 @@ function PipelineBoard({
       ) : (
         <EmptyView
           title={
-            rows.length === 0
+            pipelines.length === 0
               ? "No pipelines yet"
               : attentionOnly
                 ? "No matching failures"
                 : "No matching pipelines"
           }
           copy={
-            rows.length === 0
+            pipelines.length === 0
               ? "Register a command or record a run to see it here."
               : "Choose a different filter to see more pipelines."
           }
@@ -329,14 +334,14 @@ export function ActivityPage({
   nowMs,
   pipelineName,
   onPage,
+  onLaunch,
   ...navigation
-}: Navigation & {
+}: BoardActions & {
   snapshot: StudioSnapshot;
-  pipelines: readonly RailPipeline[];
+  pipelines: readonly PipelineEntry[];
   history: boolean;
   listCurrent: boolean;
   filtering: boolean;
-  nowMs: number;
   pipelineName(pipelineId: string): string;
   onPage(offset: number): void;
 }) {
@@ -344,12 +349,15 @@ export function ActivityPage({
   return (
     <div class="activity-page">
       <nav class="activity-nav" aria-label="Activity views">
-        <ActivityLink {...navigation} route={{}} current={!history}>
+        <a {...activityLink(navigation, {})} aria-current={history ? undefined : "page"}>
           Overview
-        </ActivityLink>
-        <ActivityLink {...navigation} route={{ history: true }} current={history}>
+        </a>
+        <a
+          {...activityLink(navigation, { history: true })}
+          aria-current={history ? "page" : undefined}
+        >
           Run history
-        </ActivityLink>
+        </a>
       </nav>
       {history ? (
         <RunList
@@ -378,8 +386,7 @@ export function ActivityPage({
       ) : (
         <>
           <LiveRuns {...navigation} snapshot={snapshot} nowMs={nowMs} pipelineName={pipelineName} />
-          <PipelineBoard {...navigation} pipelines={pipelines} />
-          <ActivityTotals snapshot={snapshot} />
+          <PipelineBoard {...navigation} pipelines={pipelines} nowMs={nowMs} onLaunch={onLaunch} />
         </>
       )}
     </div>
