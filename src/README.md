@@ -56,9 +56,12 @@ re-exports and lazy imports, and fails on any edge outside this table.
 
 The same table is enforced on source files by per-directory `no-restricted-imports`
 overrides in `.oxlintrc.json`, so a forbidden import fails lint before the build. Type-only
-imports are allowed, and test files (`*.test.ts`, `*.test-support.ts`) are exempt. The
-overrides also forbid Node built-ins in `tracing`, `hosting`, `project`, `render` and
-`cloudflare`, and `cloudflare:` imports everywhere except `cloudflare/cloudflare.ts`.
+imports between modules are allowed, and test files (`*.test.ts`, `*.test.tsx`,
+`*.test-support.ts`) are exempt. Keep Node built-ins and runtime globals such as
+`process`, `Buffer` and `Bun` out of `tracing`, `hosting`, `project`, `render`,
+`cloudflare`, `studio/browser` and `studio/shared`. Only `cloudflare/cloudflare.ts`
+may import `cloudflare:` modules. Studio browser and server implementations
+share runtime code through `studio/shared`.
 Change the table, the test allowlist and these overrides together.
 
 Runtime import cycles are rejected (`import/no-cycle` in lint, plus the graph test). Computed

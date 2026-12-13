@@ -200,7 +200,7 @@ describe("public API example", () => {
 
   it("schedules once through tubeless/rate-limit", async () => {
     const limiter = new RateLimiter(0);
-    await limiter.wait();
+    await expect(limiter.wait()).resolves.toBeUndefined();
   });
 
   it("exports structured traces through the small observability boundary", async () => {

@@ -250,7 +250,7 @@ export async function executePlannedRun<
     value: unknown
   ): Promise<void> => {
     let attempt: PipelineStepAttempt | undefined;
-    let published = value;
+    let published: unknown;
     if (step.outputSchema) attempt = state.beginAttempt(plannedStep);
     try {
       const output = await prepareStepOutput(

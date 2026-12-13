@@ -1,6 +1,10 @@
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createSteps, definePipeline, type StandardSchemaV1 } from "tubeless";
-import { createPipelineTestRuntime, overrideStep } from "tubeless/testing";
+import {
+  createPipelineTestRuntime,
+  overrideStep,
+  type PipelineTestOverride,
+} from "tubeless/testing";
 import { runOverrideExample } from "../../examples/step-output-overrides.js";
 
 function numberSchema(validate?: () => void): StandardSchemaV1<string, number> {
@@ -78,7 +82,7 @@ describe("typed step overrides", () => {
     const transformed = step("transformed", { run: () => "1", outputSchema: numberSchema() });
     overrideStep(text, "fake");
     overrideStep(numeric, 2);
-    overrideStep(transformed, "2");
+    expectTypeOf(overrideStep(transformed, "2")).toEqualTypeOf<PipelineTestOverride>();
     // @ts-expect-error A different output type must not widen the inferred step.
     overrideStep(text, 2);
     // @ts-expect-error Schema-backed overrides use schema input, not transformed output.

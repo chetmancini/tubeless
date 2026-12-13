@@ -47,9 +47,13 @@ async function main(): Promise<CodemodeWorkerMessage> {
     name: "codemode",
     codeGeneration: { strings: false, wasm: false },
   });
-  const realm: Realm = new Script(REALM_SETUP, { filename: "codemode-setup.js" }).runInContext(
-    context
-  )(bridge, JSON.stringify(data.tools), data.maxLogLines, data.maxLogCharacters);
+  const setup: (
+    call: typeof bridge,
+    names: string,
+    maxLines: number,
+    maxCharacters: number
+  ) => Realm = new Script(REALM_SETUP, { filename: "codemode-setup.js" }).runInContext(context);
+  const realm = setup(bridge, JSON.stringify(data.tools), data.maxLogLines, data.maxLogCharacters);
   const failed = (message: string): CodemodeWorkerMessage => {
     const { logs, truncated } = realm.finish(undefined);
     return {

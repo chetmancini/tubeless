@@ -176,7 +176,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
       if (query) params.set("query", query);
       if (offset) params.set("offset", String(offset));
       if (selectedRunId) params.set("run", selectedRunId);
-      const key = STUDIO_API_PATH.snapshot + (params.size ? "?" + params : "");
+      const key = STUDIO_API_PATH.snapshot + (params.size ? "?" + params.toString() : "");
       const previous = cachedSnapshot?.key === key ? cachedSnapshot : undefined;
       const response = await request(key, {
         cache: "no-store",
@@ -191,7 +191,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
     async loadDefinition(pipelineId, definitionId) {
       const params = new URLSearchParams({ pipelineId });
       if (definitionId) params.set("definitionId", definitionId);
-      const response = await request(STUDIO_API_PATH.definitions + "?" + params, {
+      const response = await request(STUDIO_API_PATH.definitions + "?" + params.toString(), {
         cache: "no-store",
       });
       const payload = await readSuccess(response, "Definition request failed.");
@@ -200,7 +200,7 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
     async loadDefinitionRuns(pipelineId, definitionId, offset = 0) {
       const params = new URLSearchParams({ pipelineId, offset: String(offset) });
       if (definitionId) params.set("definitionId", definitionId);
-      const response = await request(STUDIO_API_PATH.definitionRuns + "?" + params, {
+      const response = await request(STUDIO_API_PATH.definitionRuns + "?" + params.toString(), {
         cache: "no-store",
       });
       const payload = await readSuccess(response, "Definition runs request failed.");
@@ -218,7 +218,9 @@ export function createStudioApi(fetcher: typeof fetch = fetch, mount = ""): Stud
     },
     async loadLogs(runId, cursor, signal) {
       const url = studioResourcePath(STUDIO_API_PATH.runs, runId, STUDIO_API_ACTION.logs);
-      const query = cursor ? "?" + new URLSearchParams({ cursor: JSON.stringify(cursor) }) : "";
+      const query = cursor
+        ? "?" + new URLSearchParams({ cursor: JSON.stringify(cursor) }).toString()
+        : "";
       const response = await request(url + query, { cache: "no-store", signal });
       const payload = await readSuccess(response, "Log request failed.");
       const page = decodeResponse(studioLogPageSchema, payload, "logs");

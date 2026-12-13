@@ -14,7 +14,8 @@ if (port === null) throw new Error("Worker adapter runtime requires a worker thr
 // SAFETY: createWorkerThreadAdapter owns the workerData shape.
 const data = workerData as WorkerThreadData;
 const exports = await import(data.module);
-const handler: unknown = exports[data.exportName];
+const handler: (payload: unknown, context: WorkerThreadContext) => unknown =
+  exports[data.exportName];
 if (typeof handler !== "function") {
   throw new Error(`Worker module export ${JSON.stringify(data.exportName)} must be a function`);
 }

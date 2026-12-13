@@ -37,14 +37,21 @@ rebuilds. `make watch` rebuilds `src/` on change, regenerates the Studio client,
 and re-runs tests; `make studio-check` fails when the served bundle does not match
 its sources.
 
-Oxlint runs the Landmines rules configured in `.oxlintrc.json`. Tests should wait
+Run `make lint` while editing. Oxlint treats correctness findings and unused
+disable directives as errors. If a rule misreads an intentional edge case, name
+the rule on the affected line and explain why. Keep executable examples on
+public package imports and follow the [source boundaries](./src/README.md).
+
+Vitest and Landmines rules reject focused, skipped, duplicate and assertion-free
+tests. If a helper owns the assertions, use a specific name and register it in
+`vitest/expect-expect` after checking that it always asserts. Tests should wait
 for observable events or use fake timers for timing assertions. Keep assertions
 unconditional and put expected values in the `test.each` case table. Reduce
 per-file allowances as conditional assertions, parameter branches, and timeout
 overrides are removed. Keep unit tests beside the modules they exercise. Reserve
 dedicated test directories for integration, end-to-end, and other
 cross-functional suites. The Vitest diagnostics fixture deliberately exercises
-spec-file discovery and retries.
+spec-file discovery, retries, skipped tests and duplicate titles.
 
 Split source files by responsibility before they exceed 500 lines. Existing
 longer files are capped at their recorded size. Group related modules into

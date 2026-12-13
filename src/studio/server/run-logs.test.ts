@@ -29,7 +29,8 @@ function fixture(events = recordedRun()) {
   };
   const read = async (cursor?: StudioLogCursor) => {
     const response = await get(
-      "run/logs" + (cursor ? "?" + new URLSearchParams({ cursor: JSON.stringify(cursor) }) : "")
+      "run/logs" +
+        (cursor ? "?" + new URLSearchParams({ cursor: JSON.stringify(cursor) }).toString() : "")
     );
     const body = await response.text();
     expect(response.status).toBe(200);

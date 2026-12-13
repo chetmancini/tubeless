@@ -335,7 +335,7 @@ describe("MCP servers", () => {
   });
 
   it("fails calls after close and supports await using", async () => {
-    let tools: Readonly<Record<string, McpTool>> = {};
+    let tools: Readonly<Record<string, McpTool>>;
     {
       await using mcp = await connectMcpServers({ fake: stdioServer });
       tools = mcp.tools;

@@ -1,9 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "import"],
+  "plugins": ["typescript", "import", "unicorn", "oxc", "promise", "vitest"],
   "jsPlugins": [{ "name": "landmines", "specifier": "@interfere/landmines" }],
   "options": {
-    "typeAware": true
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
   },
   "ignorePatterns": [
     "dist/**",
@@ -22,7 +23,31 @@
     ".windsurf/**",
     "website/**"
   ],
+  "categories": {
+    "correctness": "error"
+  },
   "rules": {
+    "array-callback-return": "error",
+    "default-case-last": "error",
+    "guard-for-in": "error",
+    "no-alert": "error",
+    "no-case-declarations": "error",
+    "no-constructor-return": "error",
+    "no-extend-native": "error",
+    "no-extra-bind": "error",
+    "no-extra-label": "error",
+    "no-label-var": "error",
+    "no-lone-blocks": "error",
+    "no-new-func": "error",
+    "no-new-wrappers": "error",
+    "no-object-constructor": "error",
+    "no-prototype-builtins": "error",
+    "no-redeclare": "error",
+    "no-return-assign": "error",
+    "no-unexpected-multiline": "error",
+    "no-useless-assignment": "error",
+    "no-useless-call": "error",
+    "radix": "error",
     "no-debugger": "error",
     "no-fallthrough": "error",
     "no-unsafe-optional-chaining": "error",
@@ -55,6 +80,13 @@
     "no-throw-literal": "error",
     "object-shorthand": "error",
     "arrow-body-style": "error",
+    "typescript/ban-tslint-comment": "error",
+    "typescript/no-confusing-non-null-assertion": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-unsafe-class-instance-assignment": "error",
+    "typescript/no-unsafe-enum-assignment": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/restrict-plus-operands": "error",
     "typescript/consistent-type-imports": [
       "error",
       {
@@ -139,10 +171,60 @@
     "typescript/no-wrapper-object-types": "error",
     "typescript/prefer-as-const": "error",
     "typescript/triple-slash-reference": "error",
+    "import/no-absolute-path": "error",
+    "import/no-amd": "error",
+    "import/no-dynamic-require": "error",
+    "import/no-empty-named-blocks": "error",
+    "import/no-webpack-loader-syntax": "error",
     "import/no-cycle": "error",
     "import/no-mutable-exports": "error",
     "import/no-self-import": "error",
     "import/no-unassigned-import": "error",
+    "oxc/bad-bitwise-operator": "error",
+    "oxc/misrefactored-assign-op": "error",
+    "oxc/no-accumulating-spread": "error",
+    "oxc/no-const-enum": "error",
+    "promise/no-multiple-resolved": "error",
+    "promise/no-return-in-finally": "error",
+    "promise/spec-only": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/no-accessor-recursion": "error",
+    "unicorn/no-array-method-this-argument": "error",
+    "unicorn/no-document-cookie": "error",
+    "unicorn/no-instanceof-array": "error",
+    "unicorn/no-negation-in-equality-check": "error",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-new-buffer": "error",
+    "unicorn/no-thenable": "off",
+    "unicorn/no-useless-fallback-in-spread": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/throw-new-error": "error",
+    "vitest/no-commented-out-tests": "error",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-duplicate-hooks": "error",
+    "vitest/no-identical-title": "error",
+    "vitest/no-import-node-test": "error",
+    "vitest/no-interpolation-in-snapshots": "error",
+    "vitest/no-mocks-import": "error",
+    "vitest/no-test-prefixes": "error",
+    "vitest/no-unneeded-async-expect-function": "error",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/valid-expect": "off",
+    "vitest/expect-expect": [
+      "error",
+      {
+        "assertFunctionNames": [
+          "expect",
+          "expectTypeOf",
+          "assert",
+          "assertType",
+          "expectPeloton",
+          "evaluateVariant"
+        ]
+      }
+    ],
+    "landmines/no-github-scripts": "error",
     "landmines/max-file-lines": [
       "error",
       {
@@ -367,7 +449,11 @@
       "files": ["fixtures/diagnostics/vitest/failure.spec.ts"],
       "rules": {
         "landmines/no-flake-masking": "off",
-        "landmines/test-file-names": "off"
+        "landmines/test-file-names": "off",
+        "vitest/no-identical-title": "off",
+        "vitest/no-disabled-tests": "off",
+        "vitest/warn-todo": "off",
+        "vitest/expect-expect": "off"
       }
     },
     {
@@ -383,6 +469,73 @@
       "files": ["design/**", "scripts/**"],
       "rules": {
         "typescript/restrict-template-expressions": "off"
+      }
+    },
+    {
+      "files": ["examples/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(?:(?:\\.\\.?/)+|tubeless/)(src|dist)/",
+                "message": "Use public tubeless package imports in executable examples."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-support.ts"],
+      "rules": {
+        "no-proto": "error",
+        "no-script-url": "error",
+        "no-sequences": "error",
+        "no-unreachable-loop": "error",
+        "typescript/no-unsafe-call": "error",
+        "unicorn/no-array-fill-with-reference-type": "error"
+      }
+    },
+    {
+      "files": [
+        "src/core/**",
+        "src/project/**",
+        "src/render/**",
+        "src/tracing/**",
+        "src/utilities/**",
+        "src/studio/browser/**",
+        "src/studio/shared/**"
+      ],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-support.ts"],
+      "rules": {
+        "no-console": "error"
+      }
+    },
+    {
+      "files": [
+        "src/cloudflare/**",
+        "src/hosting/**",
+        "src/project/**",
+        "src/render/**",
+        "src/tracing/**",
+        "src/studio/browser/**",
+        "src/studio/shared/**"
+      ],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-support.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          "process",
+          "Buffer",
+          "Bun",
+          "__dirname",
+          "__filename",
+          "require"
+        ],
+        "import/no-nodejs-modules": "error"
       }
     },
     {
@@ -446,11 +599,14 @@
                 "regex": "(^|/)(check|node|render|reporter|testing|workbench)/",
                 "allowTypeImports": true,
                 "message": "src/cloudflare may not import these modules at runtime. See the dependency table in src/README.md."
+              },
+              {
+                "regex": "^cloudflare:",
+                "message": "Only src/cloudflare/cloudflare.ts may import cloudflare:workers."
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -467,8 +623,7 @@
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -512,8 +667,7 @@
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -557,8 +711,7 @@
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -580,8 +733,7 @@
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -644,6 +796,11 @@
               {
                 "regex": "^cloudflare:",
                 "message": "Only src/cloudflare/cloudflare.ts may import cloudflare:workers."
+              },
+              {
+                "regex": "^(?:\\.\\.?/)+(?:studio/)?(browser|server)/",
+                "allowTypeImports": true,
+                "message": "Keep Studio browser and server implementations separate. Put shared runtime code in src/studio/shared."
               }
             ]
           }
@@ -691,8 +848,7 @@
               }
             ]
           }
-        ],
-        "import/no-nodejs-modules": "error"
+        ]
       }
     },
     {
@@ -741,7 +897,7 @@
     },
     {
       "files": ["src/check/**"],
-      "excludeFiles": ["**/*.test.ts", "**/*.test-support.ts"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/*.test-support.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -751,6 +907,10 @@
                 "regex": "(^|/)(agent|cli|cloudflare|hosting|project|render|reporter|run-store|studio|testing|tracing|workbench)/",
                 "allowTypeImports": true,
                 "message": "Check integration composes core, Node adapters and utilities only."
+              },
+              {
+                "regex": "^cloudflare:",
+                "message": "Only src/cloudflare/cloudflare.ts may import cloudflare:workers."
               }
             ]
           }

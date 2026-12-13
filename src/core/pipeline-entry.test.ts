@@ -252,6 +252,7 @@ describe("module runtime boundaries", () => {
     for (const name of readdirSync(dist, { recursive: true, encoding: "utf8" })) {
       if (name.endsWith(".js")) visit(resolve(dist, name));
     }
+    expect(visited.has(resolve(dist, "core/pipeline.js"))).toBe(true);
   });
 
   it("encapsulates execution errors and lifecycle emission below orchestration", () => {

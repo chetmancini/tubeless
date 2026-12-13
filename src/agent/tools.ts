@@ -107,7 +107,7 @@ export interface CompiledHandlerTool {
  * descriptors are not substituted: a transforming schema's input differs from its result.
  */
 function outputDescriptor(schema: StandardSchemaV1): Readonly<Record<string, unknown>> | undefined {
-  const converter: { output?: unknown } | undefined = schema["~standard"].jsonSchema;
+  const converter = schema["~standard"].jsonSchema;
   if (typeof converter?.output !== "function") return undefined;
   try {
     const descriptor: unknown = converter.output({ target: "draft-2020-12" });

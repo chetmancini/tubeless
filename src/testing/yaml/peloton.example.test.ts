@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // Execute the real YAML loader in Bun while using the public deterministic
 // test runtime. No timers, network requests, or publication side effects.
-function check(program: string) {
+function expectPeloton(program: string) {
   const result = spawnSync(
     "bun",
     [
@@ -25,7 +25,7 @@ function check(program: string) {
 
 describe("YAML Peloton example", () => {
   it("reports real concurrent progress and retries before publishing", () =>
-    check(`
+    expectPeloton(`
     const value = await test.runOrThrow(pipeline, options);
     assert.deepEqual(value, { riders: 3, inspected: 3, auditCars: 2, valid: true, weather: "dry", publishedId: "start-list-3" });
     assert.equal(test.logs.filter(entry => String(entry.message).includes("race radio drop")).length, 1);
@@ -40,7 +40,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("uses a custom forecast and skips publication in dry runs", () =>
-    check(`
+    expectPeloton(`
     const result = await test.run(pipeline, options, { dryRun: true });
     assert.equal(result.status, "completed");
     assert.equal(result.value.weather, "forecast-dry");
@@ -52,7 +52,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("pulls in the tech gate but omits the independent audit for publication targets", () =>
-    check(`
+    expectPeloton(`
     const plan = pipeline.plan({ targets: ["publish-start-list"] });
     assert.equal(plan.ok, true);
     assert.equal(plan.steps.find(step => step.id === "validate-tech").selected, true);
@@ -69,7 +69,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("blocks publication after tech failure even with continueOnError", () =>
-    check(`
+    expectPeloton(`
     const result = await test.run(pipeline, { ...options, failTech: true }, { continueOnError: true });
     assert.equal(result.status, "failed");
     assert.equal(result.steps.find(step => step.id === "validate-tech").status, "failed");
@@ -79,7 +79,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("allows publication after an independent audit failure under continueOnError", () =>
-    check(`
+    expectPeloton(`
     const result = await test.run(pipeline, { ...options, failAudit: true }, { continueOnError: true });
     assert.equal(result.status, "failed");
     assert.equal(result.steps.find(step => step.id === "audit-cars").status, "failed");
@@ -88,7 +88,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("validates options before starting steps and supports Studio form values", () =>
-    check(`
+    expectPeloton(`
     const invalid = await test.run(pipeline, { ...options, concurrency: 0 });
     assert.equal(invalid.status, "failed");
     assert(invalid.errors.some(error => error.code === "TUBELESS_OPTIONS_VALIDATION_FAILED"));
@@ -99,7 +99,7 @@ describe("YAML Peloton example", () => {
   `));
 
   it("forwards cancellation through in-flight inspection sleeps", () =>
-    check(`
+    expectPeloton(`
     const hooks = test.context.hooks;
     let inspecting = false;
     const sleep = test.context.sleep;
