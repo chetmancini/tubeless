@@ -1,0 +1,282 @@
+---
+import CodeBlock from "./CodeBlock.astro";
+import CopyButton from "./CopyButton.astro";
+import { planTape, graphTape } from "../data/tapes";
+import { FIRST_PIPELINE_SAMPLE, PROJECT_SAMPLE } from "../data/code-samples";
+
+type SurfaceTab = {
+  id: string;
+  label: string;
+  file: string;
+  caption: string;
+  code?: string;
+  transcript?: { tone: "you" | "tool" | "result" | "agent"; text: string }[];
+};
+
+const TABS: SurfaceTab[] = [
+  {
+    id: "define",
+    label: "Define",
+    file: "import.mts",
+    caption:
+      "After installing tubeless, save this as import.mts and run node import.mts. You’ll get two clean rows back.",
+    code: FIRST_PIPELINE_SAMPLE,
+  },
+  {
+    id: "plan",
+    label: "Plan & Graph",
+    file: "Terminal · bunx tubeless",
+    caption:
+      "From the Tubeless repository, preview a target and export the same graph as Mermaid for a pull request.",
+    code: [planTape, graphTape]
+      .map(tape => [`$ ${tape.command}`, ...tape.lines.map(line => line.text)].join("\n"))
+      .join("\n\n"),
+  },
+  {
+    id: "agent",
+    label: "Agent CLI",
+    file: "◯╱◯ ❯ bunx tubeless agent --model gpt-5.4-mini",
+    caption:
+      "In this sample session, a coding agent edits a file and delegates verification to a child pipeline.",
+    transcript: [
+      { tone: "you", text: "◯╱◯ ❯ Find why pricing tests fail, fix it, and verify." },
+      { tone: "tool", text: 'read  path: "src/pricing.ts"' },
+      { tone: "result", text: "84 lines read (2.4 KB)" },
+      { tone: "tool", text: 'search  query: "applyDiscount"' },
+      { tone: "result", text: "3 matches across 2 files" },
+      { tone: "tool", text: 'edit  path: "src/pricing.ts", hunks: 1' },
+      { tone: "result", text: "patched 4 lines" },
+      { tone: "tool", text: 'subagent:verify  command: "vitest run"' },
+      { tone: "result", text: "child pipeline completed in 1.12 s · 14/14 passing" },
+      {
+        tone: "agent",
+        text: "Fixed the cent rounding bug in applyDiscount and verified with the verifier subagent. All 14 pricing tests pass.",
+      },
+    ],
+  },
+  {
+    id: "cloud",
+    label: "Project & Cloud",
+    file: "tubeless.project.ts",
+    caption:
+      "Register the import pipeline for the CLI and local Studio. Connect the repository to Tubeless Cloud to schedule runs.",
+    code: PROJECT_SAMPLE,
+  },
+];
+---
+
+<div class="surface-switcher" data-surface-switcher>
+  <div class="surface-tabs" role="tablist" aria-label="Ways to use Tubeless">
+    {TABS.map((tab, i) => (
+      <button
+        type="button"
+        role="tab"
+        id={`surface-tab-${tab.id}`}
+        aria-selected={i === 0 ? "true" : "false"}
+        aria-controls={`surface-panel-${tab.id}`}
+        tabindex={i === 0 ? 0 : -1}
+        data-surface-tab={tab.id}
+      >
+        {tab.label}
+      </button>
+    ))}
+  </div>
+
+  {TABS.map((tab, i) => (
+    <div
+      class="surface-panel"
+      id={`surface-panel-${tab.id}`}
+      role="tabpanel"
+      aria-labelledby={`surface-tab-${tab.id}`}
+      hidden={i !== 0}
+      data-surface-panel={tab.id}
+    >
+      <p class="surface-caption">{tab.caption}</p>
+      <div class="surface-window">
+        <div class="surface-file">
+          <span>{tab.file}</span>
+          {tab.id === "define" && <CopyButton text={FIRST_PIPELINE_SAMPLE} label="Copy import.mts" />}
+        </div>
+        {tab.transcript ? (
+          <div class="surface-transcript">
+            {tab.transcript.map((line) => (
+              <p class={line.tone}>{line.text}</p>
+            ))}
+          </div>
+        ) : (
+          <CodeBlock code={tab.code ?? ""} lang={tab.id === "plan" ? "text" : "ts"} />
+        )}
+      </div>
+    </div>
+  ))}
+</div>
+
+<style>
+  .surface-switcher {
+    min-width: 0;
+    background: var(--tarmac);
+    border-radius: 8px;
+    padding: 16px;
+    box-shadow: 7px 7px 0 var(--uci-yellow);
+  }
+  .surface-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+  }
+
+  .surface-tabs button {
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #a9aa9c;
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background 150ms var(--ease), color 150ms var(--ease);
+  }
+
+  .surface-tabs button:hover {
+    background: #292b24;
+    color: var(--chalk);
+  }
+
+  .surface-tabs button[aria-selected="true"] {
+    border-color: #4a4c42;
+    background: #33352d;
+    color: #fffdf8;
+  }
+
+  .surface-caption {
+    color: #d1d1c4;
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 3.2em;
+    margin: 0 6px 16px;
+    max-width: 62ch;
+  }
+
+  .surface-window {
+    border: 1px solid var(--tarmac-line);
+    border-radius: 8px;
+    background: var(--tarmac-deep);
+    overflow: hidden;
+  }
+
+  .surface-file :global(.copy-cmd) {
+    color: var(--paper);
+    border-color: var(--tarmac-line);
+    background: #292b24;
+    min-height: 44px;
+  }
+  .surface-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 18px;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--tarmac-line);
+    font: 400 12px var(--mono);
+    color: #96998b;
+  }
+
+  .surface-window :global(pre),
+  .surface-transcript {
+    height: 420px;
+    overflow: auto;
+    margin: 0;
+    padding: 20px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font: 400 13px/1.75 var(--mono);
+    color: #e4e3d8;
+  }
+
+  @media (max-width: 640px) {
+    .surface-switcher { padding: 10px; }
+    .surface-tabs { flex-wrap: wrap; }
+    .surface-tabs button { font-size: 13px; padding: 8px; }
+    .surface-window :global(pre), .surface-transcript { padding: 14px; font-size: 12px; height: 340px; }
+  }
+
+  .surface-transcript p {
+    position: relative;
+    margin: 0;
+    padding-left: 20px;
+    color: #a9aa9c;
+    overflow-wrap: anywhere;
+  }
+
+  .surface-transcript .you {
+    margin-bottom: 14px;
+    padding-left: 0;
+    color: #fffdf8;
+  }
+
+  .surface-transcript .tool {
+    margin-top: 6px;
+    color: #8fbfe0;
+  }
+
+  .surface-transcript .tool::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.62em;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #8fd19a;
+  }
+
+  .surface-transcript .agent {
+    max-width: 58ch;
+    margin-top: 18px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--tarmac-line);
+    color: #f1efe4;
+    font: 400 15px/1.6 var(--sans);
+  }
+</style>
+
+<script>
+  for (const switcher of document.querySelectorAll<HTMLElement>("[data-surface-switcher]")) {
+    const tabs = [...switcher.querySelectorAll<HTMLButtonElement>("[data-surface-tab]")];
+    const panels = [...switcher.querySelectorAll<HTMLElement>("[data-surface-panel]")];
+
+    const select = (id: string, focus = false) => {
+      tabs.forEach((tab) => {
+        const active = tab.dataset.surfaceTab === id;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        if (active && focus) tab.focus();
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.dataset.surfacePanel !== id;
+      });
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => select(tab.dataset.surfaceTab!));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          select(tabs[(index + 1) % tabs.length].dataset.surfaceTab!, true);
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          select(tabs[(index - 1 + tabs.length) % tabs.length].dataset.surfaceTab!, true);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          select(tabs[0].dataset.surfaceTab!, true);
+        } else if (event.key === "End") {
+          event.preventDefault();
+          select(tabs[tabs.length - 1].dataset.surfaceTab!, true);
+        }
+      });
+    });
+  }
+</script>

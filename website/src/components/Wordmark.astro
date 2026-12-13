@@ -1,10 +1,17 @@
 ---
 import { href } from "../lib/paths";
+
+type Props = {
+  size?: "default" | "compact";
+};
+
+const { size = "default" } = Astro.props;
+const iconSize = size === "compact" ? 24 : 34;
 ---
 
-<a class="wordmark" href={href()}>
-  <svg width="30" height="30" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-    <g class="spokes" stroke="#121212" stroke-width="1.15">
+<a class:list={["wordmark", size === "compact" && "compact"]} href={href()}>
+  <svg width={iconSize} height={iconSize} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+    <g class="spokes" stroke="currentColor" stroke-width="1.1">
       <path d="M16.2 10.19 19.2 4.99"></path>
       <path d="M18.4 14h6"></path>
       <path d="M16.2 17.81 19.2 23.01"></path>
@@ -12,8 +19,8 @@ import { href } from "../lib/paths";
       <path d="M9.6 14h-6"></path>
       <path d="M11.8 10.19 8.8 4.99"></path>
     </g>
-    <circle cx="14" cy="14" r="12.15" stroke="#121212" stroke-width="2.35"></circle>
-    <circle cx="14" cy="14" r="3.15" stroke="#121212" stroke-width="1.55"></circle>
+    <circle cx="14" cy="14" r="12.15" stroke="currentColor" stroke-width="2.35"></circle>
+    <circle cx="14" cy="14" r="3.15" stroke="currentColor" stroke-width="1.55"></circle>
     <path d="M14 1.85v3.55" stroke="#c4a046" stroke-width="2.15"></path>
     <circle cx="14" cy="2.05" r="1.2" fill="#c4a046"></circle>
   </svg>

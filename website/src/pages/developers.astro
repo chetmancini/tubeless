@@ -41,38 +41,40 @@ const resources = [
   markdown="developers.md"
   description="Tubeless developer resources: TypeScript package docs, CLI reference, Studio guide, and agent documentation."
 >
-  <main class="wrap">
-    <header class="page-lead developer-lead">
-      <h1 class="page-title">Tubeless developer resources</h1>
-      <p>
-        Find guides for building TypeScript pipelines, running CLI commands, and
-        using Studio. API references cover the supported library exports.
-      </p>
+  <main>
+    <header class="page-hero">
+      <div class="wrap">
+        <p class="kicker">Developers</p>
+        <h1 class="page-title">Developer resources</h1>
+        <p class="lede">
+          Find guides for building TypeScript pipelines, running CLI commands, and
+          using Studio. API references cover the supported library exports.
+        </p>
+      </div>
     </header>
 
-    <section class="section developer-resources" aria-labelledby="resources-heading">
-      <h2 id="resources-heading">Documentation and API references</h2>
-      <div class="agent-grid">
-        {resources.map((resource) => (
-          <a href={resource.href}>
-            <h3>{resource.title}</h3>
-            <p>{resource.detail}</p>
-          </a>
-        ))}
-      </div>
-    </section>
+    <div class="wrap">
+      <section class="section first-section" aria-labelledby="resources-heading">
+        <h2 id="resources-heading">Documentation and API references</h2>
+        <div class="agent-grid">
+          {resources.map((resource) => (
+            <a href={resource.href}>
+              <h3>{resource.title}</h3>
+              <p>{resource.detail}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    </div>
   </main>
 </Base>
 
 <style>
-  .developer-lead .page-title { font-size: clamp(3.6rem, 6vw, 5.4rem); }
-  .developer-resources { padding-top: 3rem; }
-  .developer-resources .agent-grid { gap: 1.25rem; margin-top: 2rem; }
-  .developer-resources .agent-grid a { min-height: 10rem; padding: 2rem; }
+  .first-section {
+    border-top: 0;
+  }
 
-  @media (max-width: 700px) {
-    .developer-resources { padding-top: 2.4rem; }
-    .developer-resources .agent-grid { margin-top: 1.5rem; }
-    .developer-resources .agent-grid a { min-height: 0; padding: 1.5rem; }
+  .agent-grid a {
+    min-height: 140px;
   }
 </style>

@@ -1,15 +1,15 @@
 ---
+import CopyButton from "./CopyButton.astro";
+
 type Props = {
   command: string;
+  tone?: "light" | "dark";
 };
 
-const { command } = Astro.props;
+const { command, tone = "light" } = Astro.props;
 ---
 
-<div class="install">
-  <span><span class="prompt">$</span> {command}</span>
-  <button type="button" class="copy-cmd" data-copy={command} aria-label={`Copy ${command}`}>
-    <span class="copy-idle">Copy</span>
-    <span class="copy-done">Copied</span>
-  </button>
+<div class:list={["install", tone === "dark" && "install-dark"]}>
+  <code><span class="prompt" aria-hidden="true">$</span> {command}</code>
+  <CopyButton text={command} label={`Copy ${command}`} />
 </div>

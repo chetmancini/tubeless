@@ -1,15 +1,10 @@
 ---
 import Base from "../layouts/Base.astro";
-import CodeBlock from "../components/CodeBlock.astro";
+import HeroBench from "../components/HeroBench.astro";
 import Install from "../components/Install.astro";
-import LiveTerminal from "../components/LiveTerminal.astro";
-import MermaidGraph from "../components/MermaidGraph.astro";
-import PipelineFlow from "../components/PipelineFlow.astro";
-import Terminal from "../components/Terminal.astro";
-import TtyBar from "../components/TtyBar.astro";
-import { FIRST_PIPELINE_SAMPLE } from "../data/code-samples";
+import Rainbow from "../components/Rainbow.astro";
+import SurfaceSwitcher from "../components/SurfaceSwitcher.astro";
 import { USE_CASES } from "../data/use-cases";
-import { planTape } from "../data/tapes";
 import { PACKAGE } from "../lib/package";
 import { absUrl, GITHUB_REPO, githubBlob, href } from "../lib/paths";
 ---
@@ -33,219 +28,640 @@ import { absUrl, GITHUB_REPO, githubBlob, href } from "../lib/paths";
     sameAs: [GITHUB_REPO],
     author: { "@type": "Person", name: "Chet Mancini", url: "https://github.com/chetmancini" },
   }}
-  description="Typed, agentic pipelines for TypeScript. Run locally, schedule on Tubeless Cloud."
+  description="Build open-source TypeScript pipelines with zero runtime dependencies. Run in Node.js, inspect each step in Studio, and automate data imports, releases and agents."
 >
-  <main>
-    <PipelineFlow>
-      <section class="wrap hero">
-        <svg class="hero-wheel" viewBox="0 0 400 400" aria-hidden="true">
-          <g fill="none" stroke="#121212" stroke-width="1.2">
-            <circle cx="200" cy="200" r="186"></circle>
-            <circle cx="200" cy="200" r="168"></circle>
-            <circle cx="200" cy="200" r="42"></circle>
-            <circle cx="200" cy="200" r="18"></circle>
-          </g>
-          <g fill="none" stroke="#121212" stroke-width="1">
-            <path d="M200 58v114"></path>
-            <path d="M200 228v114"></path>
-            <path d="M58 200h114"></path>
-            <path d="M228 200h114"></path>
-            <path d="M99.7 99.7l80.6 80.6"></path>
-            <path d="M219.7 219.7l80.6 80.6"></path>
-            <path d="M300.3 99.7l-80.6 80.6"></path>
-            <path d="M180.3 219.7l-80.6 80.6"></path>
-          </g>
-          <path d="M200 14v36" stroke="#c4a046" stroke-width="3.2"></path>
-          <circle cx="200" cy="16" r="7" fill="#c4a046"></circle>
-        </svg>
-        <div>
-          <h1>Tubeless</h1>
-          <p class="lede">
-            Typed, agentic pipelines for TypeScript. Run locally, schedule on Tubeless Cloud.
-          </p>
+  <main class="landing">
+    <section class="hero-band">
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <a class="license" href={githubBlob("LICENSE")}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M6 8v8m12-8c0 6-12 2-12 8" />
+              <circle cx="6" cy="5" r="3" /><circle cx="6" cy="19" r="3" /><circle cx="18" cy="5" r="3" />
+            </svg>
+            Open source · {PACKAGE.license} license
+          </a>
+          <h1>Typed pipelines.<br /><span>Pure TypeScript.</span></h1>
           <p>
-            Inspired by cycling, designed to keep work rolling with fewer flats and less resistance.
+            Turn your functions into data pipelines, release jobs, and AI agents.
+            Run them in your Node.js process with zero runtime dependencies.
           </p>
-          <Install command={`npm install ${PACKAGE.name}`} />
-          <div class="actions">
-            <a class="btn" href={href("start")}>Getting started</a>
-            <a class="btn ghost" href={href("agents")}>Agent documentation</a>
+          <div class="hero-actions">
+            <a class="btn" href={href("start")}>Get started <span aria-hidden="true">→</span></a>
+            <a class="btn hero-secondary" href={GITHUB_REPO}>View on GitHub <span aria-hidden="true">↗</span></a>
           </div>
-          <aside class="agent-tip" aria-label="Coding agent setup">
-            <p>
-              <a href={href("docs/agent-skills")}>Install skills for your coding agent ↗</a>
-            </p>
-            <Install command="npx skills add chetmancini/tubeless" />
-          </aside>
+          <Install command={`npm install ${PACKAGE.name}`} tone="dark" />
         </div>
-        <Terminal tape={planTape} />
-      </section>
-
-      <div class="wrap package-strip">
-          <dl class="pkg" aria-label="Package">
-            <div>
-              <dt>Version</dt>
-              <dd>
-                <a href={`${GITHUB_REPO}/releases/tag/v${PACKAGE.version}`} rel="noreferrer">
-                  {PACKAGE.version}
-                </a>
-              </dd>
-            </div>
-            <div>
-              <dt>License</dt>
-              <dd>
-                <a href={githubBlob("LICENSE")} rel="noreferrer">{PACKAGE.license}</a>
-              </dd>
-            </div>
-            <div>
-              <dt>Module</dt>
-              <dd>{PACKAGE.module}</dd>
-            </div>
-            <div>
-              <dt>Node</dt>
-              <dd>{PACKAGE.node}</dd>
-            </div>
-            <div>
-              <dt>Dependencies</dt>
-              <dd>{PACKAGE.runtimeDeps}</dd>
-            </div>
-          </dl>
+        <HeroBench />
       </div>
+    </section>
 
-      <section class="wrap section">
-        <div class="section-head">
+    <section class="wrap home-section walkthrough">
+      <div>
+        <h2>One pipeline, from code to CLI.</h2>
+        <ol class="stages">
+          <li>
+            <h3>Connect typed steps</h3>
+            <p>Declare what each step needs with <code>dependsOn</code>. TypeScript infers the inputs from the outputs of earlier steps.</p>
+          </li>
+          <li>
+            <h3>Preview the run</h3>
+            <p>Pick a target and call <code>plan()</code> to see its prerequisites without running any code in your steps.</p>
+          </li>
+          <li>
+            <h3>Run it where you work</h3>
+            <p>Call <code>run()</code> in Node.js {PACKAGE.node}, run the CLI with Bun {PACKAGE.bun} in CI, or schedule the job on <a href="https://cloud.tubeless.io/">Tubeless Cloud</a>.</p>
+          </li>
+        </ol>
+        <a class="text-underline-link" href={href("docs/recipes")}>Browse runnable examples →</a>
+      </div>
+      <SurfaceSwitcher />
+    </section>
+
+    <section class="studio-band">
+      <div class="wrap studio-inner">
+        <div class="home-section-head">
+          <h2>See where a run went wrong.</h2>
           <div>
-            <h2>Runtime</h2>
+            <p>Open local Studio with <code>bunx tubeless ui</code>. Select a failed step to read its logs, trace its inputs, and see which branches still finished.</p>
+            <a class="text-underline-link" href={href("docs/studio")}>Explore Studio →</a>
           </div>
-          <p>
-            Build a pipeline with <code>createSteps</code>, <code>step</code>, and <code>definePipeline</code>.
-            Preview the selected steps with <code>plan()</code>, then execute with
-            <code>run()</code> or <code>runOrThrow()</code>. The CLI uses the same pipeline definitions.
-          </p>
         </div>
-        <div class="facts">
-          <article>
-            <h3>Library</h3>
-            <p>The library uses ESM imports and has no runtime dependencies. It supports Node.js 22.18+ on Linux and macOS.</p>
-          </article>
-          <article>
-            <h3>CLI</h3>
-            <p>Inspect, preview, and run pipelines from the terminal with Bun 1.3.14 or later.</p>
-          </article>
-          <article>
-            <h3>Execution</h3>
-            <p>Pipelines run in your Node.js process. No separate server is required.</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="wrap section">
-        <div class="feature">
-          <div class="feature-copy">
-            <h2 data-pipeline-stage>Define</h2>
-            <p>
-              Connect steps through their inputs and outputs. TypeScript checks the values
-              passed between them, and Tubeless checks for missing dependencies,
-              cycles, and duplicate IDs before execution.
-            </p>
-          </div>
-          <figure class="shot">
-            <TtyBar title="import.ts" host="library" />
-            <CodeBlock code={FIRST_PIPELINE_SAMPLE} lang="ts" />
-          </figure>
-        </div>
-      </section>
-
-      <section class="wrap section">
-        <div class="feature reverse">
-          <div class="feature-copy">
-            <h2 data-pipeline-stage>Plan</h2>
-            <p>
-              <code>plan()</code> lists the steps selected for a target without
-              executing them. Export the dependency graph as Mermaid with
-              <code>toMermaid()</code>.
-            </p>
-          </div>
-          <MermaidGraph />
-        </div>
-      </section>
-
-      <section class="wrap section">
-        <div class="feature">
-          <div class="feature-copy">
-            <h2 data-pipeline-stage>Run</h2>
-            <p>
-              <code>run()</code> returns step results, failures, and timings.
-              The terminal reporter displays progress during execution.
-              Run history can be stored in SQLite or exported as NDJSON.
-            </p>
-          </div>
-          <LiveTerminal />
-        </div>
-      </section>
-
-      <section class="wrap section">
-        <div class="feature reverse">
-          <div class="feature-copy">
-            <h2 data-pipeline-stage>Studio</h2>
-            <p>
-              Open recorded runs in your browser to inspect step timelines, live step graphs,
-              logs, errors, and child pipelines. Register commands to preview and launch new runs.
-            </p>
-          </div>
-          <figure class="shot">
-            <TtyBar title="tubeless ui" host="studio" />
-            <img
-              src={href("studio.png")}
-              width="1440"
-              height="900"
-              loading="lazy"
-              alt="Tubeless Studio showing the Peloton run graph with the failed Audit Team Cars step selected alongside its logs and diagnostics."
-            />
-          </figure>
-        </div>
-      </section>
-    </PipelineFlow>
-    <section class="wrap section" aria-labelledby="use-cases-heading">
-      <div class="section-head">
-        <h2 id="use-cases-heading">Use cases</h2>
-        <p>See how Tubeless fits into agents, release scripts, data jobs, and maintenance tasks.</p>
+        <figure class="studio-frame">
+          <a href={href("studio.png")} aria-label="Open full-size Studio screenshot">
+          <img
+            src={href("studio.png")}
+            width="1440"
+            height="900"
+            loading="lazy"
+            alt="Tubeless Studio showing the Peloton run graph with the failed Audit Team Cars step selected alongside its logs and diagnostics."
+          />
+          </a>
+        </figure>
       </div>
-      <div class="agent-grid">
-        <a class="featured-use-case" href={href("agent-harness")}>
-          <span class="kicker">Featured use case</span>
+    </section>
+
+    <section class="wrap home-section" aria-labelledby="use-cases-heading">
+      <div class="home-section-head">
+        <h2 id="use-cases-heading">What will you build?</h2>
+        <p>
+          Explore working examples, from a CSV import to Tubeless’s own CI pipeline.
+          <a class="inline-link" href={href("use-cases")}>See all use cases →</a>
+        </p>
+      </div>
+      <div class="use-case-grid">
+        <a class="use-case-card featured" href={href("agent-harness")}>
+          <span class="card-index">Featured · tubeless/agent</span>
           <h3>Agents</h3>
-          <p>Run LLM turns, tool calls, and subagents as pipelines. Trace each run and use the answer in your next step.</p>
+          <p>
+            Run LLM turns, validated tool calls, and child subagents as typed pipelines. Trace
+            every step and feed answers into downstream workflow steps.
+          </p>
         </a>
-        {USE_CASES.map((useCase) => (
-          <a href={`${href("use-cases")}#${useCase.id}`}>
+        {USE_CASES.map((useCase, index) => (
+          <a class="use-case-card" href={`${href("use-cases")}#${useCase.id}`}>
+            <span class="card-index">0{index + 1}</span>
             <h3>{useCase.label}</h3>
             <p>{useCase.summary}</p>
           </a>
         ))}
       </div>
+
+      <div class="skills">
+        <div>
+          <h3>Writing pipelines with a coding agent?</h3>
+          <p>Give your agent the <a href={href("docs/agent-skills")}>Tubeless skills</a> to turn an existing script into a pipeline.</p>
+        </div>
+        <Install command="npx skills add chetmancini/tubeless" tone="dark" />
+      </div>
+      <nav class="docs-strip" aria-labelledby="next-heading">
+        <h3 id="next-heading">Documentation and resources</h3>
+        <div class="docs-links">
+          <a href={href("docs")}>All docs</a>
+          <a href={href("docs/comparison")}>Compare runners</a>
+          <a href={href("developers")}>Developer resources</a>
+          <a href={href("agents")}>Agent documentation</a>
+          <a href={githubBlob("scripts/check-pipeline.ts")}>Tubeless’s CI pipeline ↗</a>
+        </div>
+      </nav>
     </section>
-    <section class="wrap section next-steps" aria-labelledby="next-heading">
-      <h2 id="next-heading">Documentation</h2>
-      <div class="agent-grid">
-        <a href={href("start")}><h3>Getting started</h3></a>
-        <a href={href("developers")}><h3>Developer resources</h3></a>
-        <a href={href("agents")}><h3>Agent documentation</h3></a>
-        <a href={href("docs/recipes")}><h3>Recipes</h3></a>
-        <a href={href("docs/comparison")}><h3>Comparison</h3></a>
+
+    <section class="closing-band">
+      <img
+        class="workshop-poster"
+        src={href("workshop.webp")}
+        width="1344"
+        height="756"
+        alt=""
+        decoding="async"
+      />
+      <div class="closing-stripe"><Rainbow /></div>
+      <div class="wrap closing-inner">
+        <h2>Run your first pipeline.</h2>
+        <p>Start with a two-step import, then swap in your own functions.</p>
+        <div class="hero-actions">
+          <a class="btn" href={href("start")}>Get started →</a>
+          <a class="btn hero-secondary" href={GITHUB_REPO}>Contribute on GitHub ↗</a>
+        </div>
+        <small>{PACKAGE.license} licensed · {PACKAGE.module} · v{PACKAGE.version}</small>
       </div>
     </section>
   </main>
 </Base>
 
+<script>
+  const stages = document.querySelector(".stages")!;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      stages.classList.add("visible");
+      observer.disconnect();
+    }
+  }, { threshold: 0.4 });
+  observer.observe(stages);
+</script>
+
 <style>
-  .agent-grid .featured-use-case {
+  .landing h2 {
+    font: 800 clamp(40px, 4.8vw, 64px) / 1.04 var(--display);
+    letter-spacing: -0.5px;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  /* Hero band: Tarmac with subtle asphalt grain */
+  .hero-band {
+    position: relative;
+    overflow: hidden;
+    background: var(--tarmac);
+    color: var(--chalk);
+  }
+
+  .hero-band::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.1;
+    pointer-events: none;
+  }
+
+  .hero-inner {
+    position: relative;
+    padding-block: clamp(56px, 5.5vw, 84px);
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 6%;
+    align-items: center;
+  }
+
+  .license {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font: 500 12px/1.4 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    text-decoration: none;
+    color: var(--chalk);
+  }
+  .license svg, .license:hover { color: var(--uci-yellow); }
+
+  .hero-band h1 {
+    color: var(--paper);
+    font: 800 min(6.45vw, 90px) / 1.02 var(--display);
+    letter-spacing: -.015em;
+    margin: 20px 0 24px;
+  }
+
+  h1 span { color: var(--uci-yellow); }
+
+  .hero-copy p, .closing-inner p {
+    max-width: 43ch;
+    color: #d1d2c9;
+    font-size: 18px;
+    line-height: 1.55;
+    margin: 0 0 28px;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .hero-band .btn:not(.hero-secondary),
+  .closing-band .btn:not(.hero-secondary) {
+    box-shadow: 4px 4px 0 #fffdf8;
+  }
+
+  .hero-band .btn:not(.hero-secondary):hover,
+  .closing-band .btn:not(.hero-secondary):hover {
+    box-shadow: 6px 6px 0 #fffdf8;
+  }
+
+  .hero-band .btn:not(.hero-secondary):active,
+  .closing-band .btn:not(.hero-secondary):active {
+    box-shadow: 2px 2px 0 #fffdf8;
+  }
+
+  .hero-secondary {
+    background: transparent;
+    border-color: #62645a;
+    box-shadow: none;
+    color: var(--chalk);
+    font-weight: 500;
+  }
+
+  .hero-secondary:hover {
+    background: #292b24;
+    border-color: var(--chalk);
+    box-shadow: none;
+    color: #fffdf8;
+    transform: none;
+  }
+
+  .hero-copy :global(.install) {
+    display: flex;
+    width: 100%;
+    max-width: 350px;
+    margin-top: 21px;
+  }
+
+  .walkthrough {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    align-items: start;
+    gap: 7%;
+  }
+
+  .walkthrough h2 { max-width: 14ch; }
+  .stages { list-style: none; padding: 0; margin: 36px 0 8px; }
+  .stages li {
+    counter-increment: stage;
+    position: relative;
+    padding: 0 0 30px 58px;
+  }
+  .stages li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 10px;
+    top: 18px;
+    width: 16px;
+    height: 100%;
+    --pipe: linear-gradient(to right, #918f86, #fffdf2 22%, #c2c1b6 35%, #53564d 36% 64%, #babbb2 65%, #818278 90%, #a09e92);
+    background: var(--pipe);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stages li:not(:last-child)::before {
+      background-image:
+        linear-gradient(var(--uci-yellow),var(--uci-yellow)),
+        var(--pipe);
+      background-size: 4px 20px, 100% 100%;
+      background-repeat: no-repeat;
+      background-position: center -20px, center;
+      animation: pulse 1.5s linear both paused;
+    }
+    .stages.visible li:not(:last-child)::before { animation-play-state: running; }
+    .stages li:nth-child(2)::before { animation-delay: 1.5s; }
+  }
+  @keyframes pulse { to { background-position: center calc(100% + 20px), center; } }
+  .stages li::after {
+    content: counter(stage, decimal-leading-zero);
+    position: absolute;
+    top: -4px;
+    left: 2px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    color: var(--ink);
+    background: var(--uci-yellow);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #22231f, 0 0 0 5px #aaa99e, 0 2px 0 6px #34362e;
+    font: 500 13px var(--mono);
+  }
+  .stages h3, .skills h3 { margin: 0; font-size: 20px; }
+  .stages p, .skills p { margin: 9px 0 0; color: var(--muted); line-height: 1.6; }
+  .stages code, .home-section-head code { font-size: .9em; }
+  .skills {
+    margin-top: 52px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+  .skills :global(.install) { margin: 0; }
+  .home-section-head .text-underline-link { margin-top: 16px; }
+
+  /* Editorial sections */
+  .home-section {
+    padding-top: 96px;
+    padding-bottom: 96px;
+  }
+
+  .home-section-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 28px 64px;
+    align-items: end;
+    margin-bottom: 52px;
+  }
+
+  .home-section-head p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1.65;
+    max-width: 52ch;
+  }
+
+  .inline-link {
+    display: inline-block;
+    margin-left: 6px;
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: none;
+    border-bottom: 1px solid var(--ink);
+  }
+
+  .inline-link:hover {
+    color: var(--gold);
     border-color: var(--gold);
   }
 
-  .featured-use-case .kicker {
-    display: block;
-    margin-bottom: 0.65rem;
+  /* Studio Showcase Band */
+  .studio-band {
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .studio-inner {
+    padding-top: 104px;
+    padding-bottom: 104px;
+  }
+
+  .text-underline-link {
+    display: inline-block;
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--ink);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .text-underline-link:hover {
     color: var(--gold);
+    border-color: var(--gold);
+  }
+
+  .studio-frame {
+    margin: 0;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 10px 10px 0 var(--uci-blue);
+  }
+
+  .studio-frame a { display: block; cursor: zoom-in; }
+  .studio-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Use cases grid */
+  .use-case-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .use-case-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 26px 24px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    text-decoration: none;
+    transition:
+      border-color 150ms var(--ease),
+      transform 150ms var(--ease),
+      box-shadow 150ms var(--ease);
+  }
+
+  .use-case-card:hover {
+    border-color: var(--ink);
+    box-shadow: 4px 4px 0 var(--ink);
+    transform: translate(-2px, -2px);
+  }
+
+  .use-case-card.featured {
+    background: var(--tarmac);
+    border-color: var(--tarmac);
+    color: var(--chalk);
+    box-shadow: 6px 6px 0 var(--uci-yellow);
+  }
+
+  .use-case-card.featured:hover {
+    border-color: var(--tarmac);
+    box-shadow: 8px 8px 0 var(--uci-yellow);
+    transform: translate(-2px, -2px);
+  }
+
+  .card-index {
+    color: var(--gold);
+    font: 500 12px/1 var(--mono);
+  }
+
+  .use-case-card.featured .card-index {
+    color: var(--uci-yellow);
+  }
+
+  .use-case-card h3 {
+    margin: 4px 0 0;
+    font: 700 28px/1.1 var(--display);
+    letter-spacing: -0.2px;
+    color: var(--ink);
+  }
+
+  .use-case-card.featured h3 {
+    color: #fffdf8;
+  }
+
+  .use-case-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .use-case-card.featured p {
+    color: #c6c8bc;
+  }
+
+  /* Documentation strip */
+  .docs-strip {
+    margin-top: 64px;
+    padding-top: 40px;
+    border-top: 1px solid var(--line);
+  }
+
+  .docs-strip > h3 {
+    margin: 0 0 20px;
+    font: 500 13px var(--mono);
+    color: var(--muted);
+  }
+
+  .docs-links {
+    display: flex;
+    gap: 16px 36px;
+    flex-wrap: wrap;
+  }
+
+  .docs-links a {
+    font-weight: 500;
+    text-underline-offset: 5px;
+    text-decoration-color: #adab9f;
+  }
+
+  .docs-links a:hover { text-decoration-color: var(--ink); }
+
+  /* Closing Workshop Banner */
+  .closing-band {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: #10120f;
+    border-top: 1px solid #30332c;
+    color: var(--chalk);
+  }
+
+  .closing-band::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      rgb(16 18 15 / 92%) 0%,
+      rgb(16 18 15 / 66%) 40%,
+      rgb(16 18 15 / 8%) 68%
+    );
+    pointer-events: none;
+  }
+
+  .closing-band::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 40px;
+    right: 24px;
+    bottom: 40px;
+    width: 8px;
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--uci-yellow) 0 1px,
+      transparent 1px 16px
+    );
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .workshop-poster {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center right;
+    opacity: 0.85;
+  }
+
+  .closing-stripe :global(.uci) {
+    position: relative;
+    z-index: 2;
+    height: 8px;
+  }
+
+  .closing-inner {
+    position: relative;
+    z-index: 1;
+    padding-top: 112px;
+    padding-bottom: 112px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .closing-band h2 {
+    max-width: 12ch;
+    margin-bottom: 28px;
+    color: #fffdf8;
+    font-size: clamp(48px, 5.6vw, 80px);
+  }
+
+  .closing-band .hero-secondary {
+    background: rgb(16 18 15 / 72%);
+    border-color: #7c8074;
+  }
+
+  .closing-band .hero-secondary:hover {
+    background: var(--chalk);
+    border-color: var(--chalk);
+    color: #171813;
+  }
+
+  .closing-band small {
+    margin-top: 16px;
+    color: #c6c8bc;
+    font-size: 13px;
+  }
+
+  @media (max-width: 960px) {
+    .hero-inner, .walkthrough, .home-section-head {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 40px;
+    }
+    .hero-inner { max-width: 740px; }
+    .hero-band h1 { font-size: clamp(48px, 14vw, 92px); }
+    .hero-copy p { max-width: 54ch; }
+    .walkthrough h2 { max-width: none; }
+    .use-case-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .studio-inner, .home-section { padding-block: 64px; }
+    .home-section-head { gap: 18px; margin-bottom: 32px; }
+  }
+
+  @media (max-width: 350px) {
+    .hero-copy .hero-actions .btn { padding-inline: 10px; font-size: 13px; }
+  }
+
+  @media (max-width: 640px) {
+    .hero-inner { padding-block: 36px; gap: 28px; }
+    .hero-band h1 { margin: 16px 0; font-size: 14.3vw; }
+    .hero-copy p { font-size: 16px; margin-bottom: 20px; }
+    .hero-actions .btn { font-size: 14px; padding: 10px 14px; }
+    .hero-copy :global(.install) { margin-top: 16px; }
+    .use-case-grid { grid-template-columns: minmax(0,1fr); }
+    .home-section, .studio-inner { padding-block: 48px; }
+    .closing-inner {
+      padding-top: 72px;
+      padding-bottom: 72px;
+    }
+
+    .closing-band::before {
+      background: linear-gradient(
+        180deg,
+        rgb(16 18 15 / 88%) 0%,
+        rgb(16 18 15 / 72%) 100%
+      );
+    }
   }
 </style>

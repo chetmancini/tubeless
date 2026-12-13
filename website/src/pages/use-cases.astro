@@ -10,105 +10,280 @@ import { githubBlob, href } from "../lib/paths";
   markdown="use-cases.md"
   description="Example Tubeless workflows for software releases, model evaluation, document processing, data imports, and maintenance tasks."
 >
-  <main class="wrap">
-    <header class="page-lead use-cases-lead">
-      <h1 class="page-title">Use cases</h1>
-      <p class="lede">{USE_CASES_INTRO}</p>
+  <main>
+    <header class="page-hero">
+      <div class="wrap">
+        <p class="kicker">Workflows</p>
+        <h1 class="page-title">Use cases</h1>
+        <p class="lede">{USE_CASES_INTRO}</p>
+        <nav class="case-index" aria-label="Use cases">
+          {USE_CASES.map((useCase, index) => (
+            <a href={`#${useCase.id}`}>
+              <span class="case-number" aria-hidden="true">0{index + 1}</span>
+              <strong>{useCase.label}</strong>
+              <span>{useCase.summary}</span>
+              <span class="case-jump" aria-hidden="true">↘</span>
+            </a>
+          ))}
+        </nav>
+      </div>
     </header>
 
-    <nav class="case-index" aria-label="Use cases">
+    <div class="wrap">
       {USE_CASES.map((useCase, index) => (
-        <a href={`#${useCase.id}`}>
-          <span class="case-number" aria-hidden="true">0{index + 1}</span>
-          <strong>{useCase.label}</strong>
-          <span>{useCase.summary}</span>
-          <span class="case-jump" aria-hidden="true">↘</span>
-        </a>
+        <section class="section case-section" id={useCase.id} aria-labelledby={`${useCase.id}-heading`}>
+          <div class="case-copy">
+            <p class="kicker">0{index + 1} / {useCase.label}</p>
+            <h2 id={`${useCase.id}-heading`}>{useCase.headline}</h2>
+            <p class="case-description">{useCase.description}</p>
+            <div class="case-benefits">
+              {useCase.benefits.map((benefit) => (
+                <div>
+                  <h3>{benefit.title}</h3>
+                  <p>{benefit.detail}</p>
+                </div>
+              ))}
+            </div>
+            <div class="case-links">
+              <a class="case-guide" href={href(`docs/${useCase.guide.path}`)}>{useCase.guide.label} <span aria-hidden="true">↗</span></a>
+              {useCase.id === "llm-workflows" && <a class="case-guide" href={href("agent-harness")}>Build an agent with Tubeless <span aria-hidden="true">↗</span></a>}
+            </div>
+          </div>
+
+          <aside class="case-example" aria-label={`${useCase.label} workflow idea and recipes`}>
+            <p class="kicker">Example workflow</p>
+            <ol class="case-stages">
+              {useCase.stages.map((stage) => <li>{stage}</li>)}
+            </ol>
+            <p class="case-boundary">{useCase.boundary}</p>
+            <div class="case-recipes">
+              <h3>Related examples</h3>
+              {useCase.recipes.map((recipe) => (
+                <a href={githubBlob(`examples/${recipe.file}`)}>{recipe.label} <span aria-hidden="true">↗</span></a>
+              ))}
+            </div>
+          </aside>
+          <WorkflowAnimation id={useCase.id} label={useCase.label} />
+        </section>
       ))}
-    </nav>
 
-    {USE_CASES.map((useCase, index) => (
-      <section class="section case-section" id={useCase.id} aria-labelledby={`${useCase.id}-heading`}>
-        <div class="case-copy">
-          <p class="kicker">0{index + 1} / {useCase.label}</p>
-          <h2 id={`${useCase.id}-heading`}>{useCase.headline}</h2>
-          <p class="case-description">{useCase.description}</p>
-          <div class="case-benefits">
-            {useCase.benefits.map((benefit) => (
-              <div>
-                <h3>{benefit.title}</h3>
-                <p>{benefit.detail}</p>
-              </div>
-            ))}
-          </div>
-          <a class="case-guide" href={href(`docs/${useCase.guide.path}`)}>{useCase.guide.label} <span aria-hidden="true">↗</span></a>
-          {useCase.id === "llm-workflows" && <p><a href={href("agent-harness")}>Build an agent with Tubeless ↗</a></p>}
+      <section class="section" aria-labelledby="build-heading">
+        <h2 id="build-heading">Getting started</h2>
+        <p class="lede">The getting started guide walks through a small pipeline. If you’re adapting an existing script with a coding agent, install the Tubeless skill pack.</p>
+        <div class="actions">
+          <a class="btn" href={href("start")}>Getting started guide</a>
+          <a class="btn ghost" href={href("docs/agent-skills")}>Agent setup</a>
         </div>
-
-        <aside class="case-example" aria-label={`${useCase.label} workflow idea and recipes`}>
-          <p class="kicker">Example workflow</p>
-          <ol class="case-stages">
-            {useCase.stages.map((stage) => <li>{stage}</li>)}
-          </ol>
-          <p class="case-boundary">{useCase.boundary}</p>
-          <div class="case-recipes">
-            <h3>Related examples</h3>
-            {useCase.recipes.map((recipe) => (
-              <a href={githubBlob(`examples/${recipe.file}`)}>{recipe.label} <span aria-hidden="true">↗</span></a>
-            ))}
-          </div>
-        </aside>
-        <WorkflowAnimation id={useCase.id} label={useCase.label} />
       </section>
-    ))}
-
-    <section class="section" aria-labelledby="build-heading">
-      <h2 id="build-heading">Getting started</h2>
-      <p class="lede">The getting started guide walks through a small pipeline. If you’re adapting an existing script with a coding agent, install the Tubeless skill pack.</p>
-      <div class="actions">
-        <a class="btn" href={href("start")}>Getting started guide</a>
-        <a class="btn ghost" href={href("docs/agent-skills")}>Agent setup</a>
-      </div>
-    </section>
+    </div>
   </main>
 </Base>
 
 <style>
-  .use-cases-lead { padding-block: 4.5rem 2.5rem; }
-  .use-cases-lead .lede { max-width: 43rem; }
-  .case-index { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin-bottom: 4rem; }
-  .case-index a { position: relative; display: flex; flex-direction: column; align-items: start; padding: 1.4rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); text-decoration: none; }
-  .case-index a:hover { border-color: var(--gold); }
-  .case-number { color: var(--gold); font: 0.72rem var(--mono); }
-  .case-index strong { margin: 1.1rem 0 0.5rem; font-size: 1.15rem; }
-  .case-index strong + span { color: var(--muted); font-size: 0.88rem; }
-  .case-jump { position: absolute; top: 1rem; right: 1.25rem; color: var(--gold); font-size: 1.3rem; }
-  .case-section { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); align-items: start; gap: 4rem; }
-  .case-copy h2 { text-wrap: balance; }
-  .case-description { margin: 1.5rem 0 2rem; font-size: 1.08rem; color: var(--muted); }
-  .case-benefits { display: grid; gap: 1.4rem; }
-  .case-benefits h3, .case-recipes h3 { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 500; }
-  .case-benefits p { margin: 0; color: var(--muted); font-size: 0.94rem; }
-  .case-guide { display: inline-block; margin-top: 1.6rem; text-underline-offset: 0.2em; text-decoration-color: var(--gold); }
-  .case-example { padding: 1.8rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
-  .case-example > .kicker { font-size: 0.65rem; letter-spacing: 0.1em; }
-  .case-stages { list-style: none; padding: 0; margin: 1.5rem 0; counter-reset: stage; }
-  .case-stages li { position: relative; counter-increment: stage; display: flex; align-items: center; gap: 0.8rem; padding-bottom: 1.3rem; font: 0.85rem var(--mono); }
-  .case-stages li:last-child { padding-bottom: 0; }
-  .case-stages li::before { content: counter(stage, decimal-leading-zero); position: relative; z-index: 1; display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--gold); font-size: 0.65rem; }
-  .case-stages li:not(:last-child)::after { content: ""; position: absolute; top: 2rem; bottom: 0; left: 1rem; border-left: 1px solid var(--line); }
-  .case-boundary { padding-block: 1.2rem; border-block: 1px solid var(--line); color: var(--muted); font-size: 0.85rem; }
-  .case-recipes { margin-top: 1.3rem; }
-  .case-recipes a { display: block; margin-top: 0.65rem; font-size: 0.85rem; text-decoration-color: var(--gold); text-underline-offset: 0.2em; }
-  @media (max-width: 1000px) {
-    .case-index { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .case-section { gap: 2rem; }
+  .case-index {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 36px;
   }
-  @media (max-width: 700px) {
-    .use-cases-lead { padding-top: 2.8rem; }
-    .case-section { grid-template-columns: 1fr; }
-    .case-example { padding: 1.4rem; }
-    .case-index { gap: 0.7rem; margin-bottom: 2.5rem; }
-    .case-index a { padding: 1rem; }
+
+  .case-index a {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    padding: 18px;
+    border: 1px solid var(--tarmac-line);
+    border-radius: 8px;
+    background: var(--tarmac-deep);
+    color: var(--chalk);
+    text-decoration: none;
+    transition: border-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+
+  .case-index a:hover {
+    border-color: var(--uci-yellow);
+    transform: translateY(-2px);
+  }
+
+  .case-number {
+    color: var(--uci-yellow);
+    font: 500 12px var(--mono);
+  }
+
+  .case-index strong {
+    margin: 12px 0 6px;
+    font: 700 22px/1.1 var(--display);
+    color: #fffdf8;
+  }
+
+  .case-index strong + span {
+    color: #b5b6a9;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .case-jump {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    color: var(--uci-yellow);
+    font-size: 16px;
+  }
+
+  .case-section:first-of-type {
+    border-top: 0;
+  }
+
+  .case-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    align-items: start;
+    gap: 48px;
+  }
+
+  .case-copy h2 {
+    text-wrap: balance;
+  }
+
+  .case-description {
+    margin: 18px 0 28px;
+    font-size: 17px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+
+  .case-benefits {
+    display: grid;
+    gap: 20px;
+  }
+
+  .case-benefits h3,
+  .case-recipes h3 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .case-benefits p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .case-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin-top: 24px;
+  }
+
+  .case-guide {
+    display: inline-block;
+    font-size: 15px;
+    font-weight: 500;
+    text-decoration: none;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 2px;
+  }
+
+  .case-guide:hover {
+    color: var(--gold);
+    border-color: var(--gold);
+  }
+
+  .case-example {
+    padding: 24px;
+    background: var(--paper);
+    border: 1px solid var(--ink);
+    border-radius: 8px;
+    box-shadow: 6px 6px 0 var(--line);
+  }
+
+  .case-stages {
+    list-style: none;
+    padding: 0;
+    margin: 18px 0;
+    counter-reset: stage;
+  }
+
+  .case-stages li {
+    position: relative;
+    counter-increment: stage;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 18px;
+    font: 500 13px var(--mono);
+  }
+
+  .case-stages li:last-child {
+    padding-bottom: 0;
+  }
+
+  .case-stages li::before {
+    content: counter(stage, decimal-leading-zero);
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--ink);
+    border-radius: 50%;
+    background: var(--uci-yellow);
+    color: #171813;
+    font: 600 11px var(--mono);
+  }
+
+  .case-stages li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 30px;
+    bottom: 0;
+    left: 15px;
+    border-left: 1px solid var(--line);
+  }
+
+  .case-boundary {
+    padding-block: 16px;
+    border-block: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .case-recipes {
+    margin-top: 16px;
+  }
+
+  .case-recipes a {
+    display: block;
+    margin-top: 8px;
+    font-size: 14px;
+    text-decoration-color: var(--gold);
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 1080px) {
+    .case-index {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .case-section {
+      gap: 32px;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .case-index {
+      grid-template-columns: 1fr;
+    }
+
+    .case-section {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

@@ -1,0 +1,442 @@
+---
+import CodeBlock from "./CodeBlock.astro";
+import FlowPipes from "./FlowPipes.astro";
+import { BENCH_PIPELINES, wallClockMs } from "../data/bench-pipelines";
+---
+
+<figure class="bench" aria-label="Interactive pipeline examples">
+  <div class="tabs" role="tablist" aria-label="Sample pipelines">
+    {BENCH_PIPELINES.map(({id,title}, i) => (
+      <button type="button" role="tab" id={`tab-${id}`} aria-selected={i === 0}
+        aria-controls={`panel-${id}`} tabindex={i ? -1 : 0}>{title}</button>
+    ))}
+  </div>
+  {BENCH_PIPELINES.map((pipeline, i) => {
+    const { id, file, steps, source, approval } = pipeline;
+    const duration = (wallClockMs(pipeline) / 1000).toFixed(2);
+    const code = source.map(chunk => chunk.code).join("\n");
+    let line = 0;
+    const ranges = source.map(chunk => {
+      const start = line;
+      line += chunk.code.split("\n").length;
+      return { step: chunk.step, start, end: line };
+    });
+    return (
+      <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={i !== 0}>
+        <FlowPipes pipeline={pipeline} />
+        <div class="controls">
+          <span class="status" role="status">
+            <span class="complete">✓</span>
+            <span data-status>Sample run</span>
+            <span data-time>{!approval && `· ${duration} s`}</span>
+            <span class="hint">{approval?.hint ?? "Select a step to inspect it"}</span>
+          </span>
+          {approval && (
+            <div class="choices" role="group" aria-label={approval.question}
+              data-question={approval.question} data-approved={approval.approved}
+              data-declined={approval.declined} data-refund={approval.refund} hidden>
+              <button type="button" data-decision="declined">Decline</button>
+              <button type="button" data-decision="approved">Approve</button>
+            </div>
+          )}
+          <button type="button" data-replay>
+            <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-7L3 8m0-6v6h6" />
+            </svg>
+            Replay
+          </button>
+          <button type="button" data-inspect aria-haspopup="dialog">
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true">
+              <path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18" />
+            </svg>
+            View code
+          </button>
+        </div>
+
+        <dialog aria-label={`Inspect ${pipeline.title} example`}>
+          <header>
+            <strong>{file}</strong>
+            <form method="dialog"><button aria-label="Close example" autofocus>×</button></form>
+          </header>
+          <div class="details">
+            <div class="source">
+              <CodeBlock code={code} lang="ts" />
+            </div>
+            <aside>
+              <p>{pipeline.job}</p>
+              <label>
+                Inspect a step
+                <select>
+                  <option value="">Run summary</option>
+                  {steps.map(step => {
+                    const range = ranges.find(chunk => chunk.step === step.id)!;
+                    return <option value={step.id} data-start={range.start} data-end={range.end}>{step.name}</option>;
+                  })}
+                </select>
+              </label>
+              <dl data-detail="">
+                {pipeline.figures.map(fig => <div><dt>{fig.label}</dt><dd data-figure={fig.step}>{fig.value}</dd></div>)}
+              </dl>
+              {steps.map(step => (
+                <div data-detail={step.id} hidden>
+                  <strong>{step.skipped ? "Skipped" : `Step summary · ${step.ms} ms`}</strong>
+                  <pre data-pending={approval && (step.id === "review" || step.id === "refund") ? step.output : undefined}>{step.output}</pre>
+                </div>
+              ))}
+              <small>Illustrative run with sample data.</small>
+            </aside>
+          </div>
+        </dialog>
+      </div>
+    );
+  })}
+</figure>
+
+<style>
+  .bench {
+    margin: 0;
+    min-width: 0;
+    color: var(--paper);
+  }
+  button {
+    background: transparent;
+    padding: 0;
+    font: 500 14px/1.2 var(--sans);
+  }
+  .tabs, .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .tabs {
+    justify-content: space-between;
+    border-bottom: 1px solid #ffffff30;
+    margin-bottom: 20px;
+  }
+  .tabs button {
+    position: relative;
+    padding: 12px 6px 14px;
+    color: #c0c1b9;
+    font-size: 15px;
+  }
+  .tabs button[aria-selected="true"] {
+    color: var(--uci-yellow);
+  }
+  .tabs button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 3px;
+    background: currentColor;
+  }
+  .tabs button:hover { color: white; }
+  .controls {
+    border-top: 1px solid #ffffff30;
+    padding-top: 16px;
+    margin-top: 26px;
+  }
+  .controls button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid #ffffff40;
+    border-radius: 5px;
+    background: #ffffff06;
+  }
+  .choices:not([hidden]) { display: flex; gap: inherit; }
+  .controls [data-decision="approved"] {
+    background: var(--uci-yellow);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .controls button[hidden] { display: none; }
+  .controls:has(.choices) { flex-wrap: wrap; }
+  .controls:has(.choices) .status { min-width: 200px; }
+  .controls:has(.choices) [data-inspect] { margin-left: auto; }
+  .controls:has(.choices) .hint { display: block; font-size: 12px; }
+  @media (max-width: 540px), (min-width: 961px) and (max-width: 1160px) {
+    .controls:has(.choices) .status { flex-basis: 100%; }
+  }
+  .controls button:hover { border-color: var(--uci-yellow); }
+  .controls button:disabled { opacity: .55; cursor: default; }
+  .status {
+    margin-right: auto;
+    color: #d1d2c9;
+    font: 400 13px var(--mono);
+  }
+  .hint { display: block; margin-top: 3px; color: #aaada1; font: 400 13px var(--sans); }
+  .complete { color: #72e0a2; font-weight: 600; }
+  [data-playing] .complete, [data-waiting] .complete { color: var(--uci-yellow); }
+  dialog {
+    width: min(1050px, 94vw);
+    max-height: 92dvh;
+    padding: 0;
+    background: #24292e;
+    color: var(--paper);
+    border: 1px solid #ffffff30;
+    border-radius: 10px;
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop { background: #080907d9; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 14px 6px 24px;
+    font: 500 14px var(--mono);
+    border-bottom: 1px solid #ffffff20;
+  }
+  header button { width: 40px; height: 40px; font-size: 26px; }
+  .details { display: grid; grid-template-columns: minmax(0, 1fr) 325px; }
+  .source { min-width: 0; position: relative; }
+  .source :global(pre) {
+    margin: 0;
+    height: min(65dvh, 560px);
+    padding: 20px 0;
+    overflow: auto;
+    font: 400 13px/1.65 var(--mono);
+  }
+  .source :global(.line) { display: inline-block; min-width: 100%; padding-inline: 22px; }
+  .source :global(.selected) {
+    background: #ffd1001a;
+    box-shadow: inset 3px 0 var(--uci-yellow);
+  }
+  aside {
+    padding: 24px;
+    background: var(--road);
+    color: var(--ink);
+    font-size: 15px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  aside p { margin: 0 0 16px; }
+  label { font-weight: 600; }
+  select {
+    display: block;
+    color: inherit;
+    background: var(--paper);
+    width: 100%;
+    padding: 8px;
+    margin: 6px 0 22px;
+    border: 1px solid #908d80;
+    border-radius: 4px;
+  }
+  aside pre { white-space: pre-wrap; font: 400 13px/1.6 var(--mono); }
+  aside small { color: var(--muted); }
+  dl div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--mist); padding: 8px 0; }
+  dd { font: 500 15px var(--mono); }
+  @media (prefers-reduced-motion: reduce) {
+    .controls:not(:has(.choices)) button[data-replay] { display: none; }
+  }
+  @media (max-width: 760px) {
+    .details { display: flex; flex-direction: column-reverse; }
+    .source :global(pre) { height: 36dvh; font-size: 12px; }
+    aside { padding: 14px 18px; font-size: 14px; }
+    select, aside p { margin-bottom: 8px; }
+    dl { margin: 0 0 8px; }
+    dl div { padding: 3px 0; }
+  }
+  @media (max-width: 540px) {
+    .tabs, .controls { gap: 6px; }
+    .tabs button { padding-inline: 0; font-size: 13px; }
+    .controls button { padding: 10px 8px; font-size: 13px; gap: 5px; }
+    .status { font-size: 11px; }
+    [data-time], .hint { display: none; }
+  }
+  @media (max-width: 370px) {
+    .controls svg { display: none; }
+    .controls button { padding-inline: 6px; }
+  }
+</style>
+
+<script>
+  for (const bench of document.querySelectorAll<HTMLElement>(".bench")) {
+    const tabs = [...bench.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...bench.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    let timers: number[] = [];
+
+    // Mirror the two possible replies to the returns example's waitForInput.
+    // Only the illustration changes. The shop adapters never run in the browser.
+    function setReturnState(panel: HTMLElement, state: "pending" | "approved" | "declined") {
+      const review = panel.querySelector<HTMLButtonElement>('[data-node="review"]')!;
+      const refund = panel.querySelector<HTMLButtonElement>('[data-node="refund"]')!;
+      const declined = state === "declined";
+      const pending = state === "pending";
+      const decision = pending ? "Pending" : declined ? "Declined" : "Approved";
+      const result = pending ? "Queued" : declined ? "Skipped" : `${refund.dataset.ms} ms`;
+      panel.querySelector('[data-figure="review"]')!.textContent = decision;
+      panel.querySelector('[data-detail="review"] strong')!.textContent = "Manager review";
+      const reviewOutput = panel.querySelector<HTMLElement>('[data-detail="review"] pre')!;
+      reviewOutput.textContent = pending ? reviewOutput.dataset.pending! : JSON.stringify({ approved: !declined }, null, 2);
+      panel.querySelector('[data-detail="refund"] strong')!.textContent = `Refund · ${result}`;
+      const refundOutput = panel.querySelector<HTMLElement>('[data-detail="refund"] pre')!;
+      refundOutput.textContent = pending ? refundOutput.dataset.pending!
+        : declined ? JSON.stringify({ status: "skipped", reason: "Manager declined" }, null, 2)
+        : panel.querySelector<HTMLElement>(".choices")!.dataset.refund!;
+      review.querySelector("small")!.textContent = decision;
+      review.setAttribute("aria-label", `Inspect review, ${decision}`);
+      review.classList.remove("waiting");
+      refund.querySelector("small")!.textContent = result;
+      refund.setAttribute("aria-label", `Inspect refund, ${result}`);
+      refund.toggleAttribute("data-skipped", declined);
+      panel.querySelector('[data-to="refund"]')!.classList.toggle("bypassed", declined);
+    }
+
+    function play(panel: HTMLElement) {
+      timers.forEach(timer => clearTimeout(timer));
+      timers = [];
+      const nodes = [...panel.querySelectorAll<HTMLButtonElement>("[data-node]")];
+      const signals = [...panel.querySelectorAll<SVGPathElement>("[data-to]")];
+      const replay = panel.querySelector<HTMLButtonElement>("[data-replay]")!;
+      const complete = panel.querySelector<HTMLElement>(".complete")!;
+      const time = panel.querySelector<HTMLElement>("[data-time]")!;
+      const choices = panel.querySelector<HTMLElement>(".choices");
+      const status = panel.querySelector<HTMLElement>("[data-status]")!;
+      const review = nodes.find(node => node.dataset.node === "review");
+      const instant = () => reduce.matches || document.hidden;
+      delete panel.dataset.waiting;
+      status.textContent = "Sample run";
+      replay.hidden = false;
+      if (choices) {
+        choices.hidden = true;
+        setReturnState(panel, "pending");
+      }
+      const finish = () => {
+        delete panel.dataset.playing;
+        replay.disabled = false;
+        complete.textContent = "✓";
+        time.hidden = false;
+        for (const item of [...nodes, ...signals]) item.classList.remove("pending", "running", "flowing");
+      };
+
+      panel.dataset.playing = "";
+      replay.disabled = true;
+      complete.textContent = "▶";
+      time.hidden = true;
+      for (const item of [...nodes, ...signals]) {
+        item.classList.remove("running", "flowing");
+        item.classList.add("pending");
+      }
+
+      function waitForReview(choices: HTMLElement, review: HTMLElement, resume: () => void) {
+        delete panel.dataset.playing;
+        panel.dataset.waiting = "";
+        review.classList.replace("pending", "waiting");
+        complete.textContent = "Ⅱ";
+        status.textContent = choices.dataset.question!;
+        choices.hidden = false;
+        replay.hidden = true;
+        choices.onclick = event => {
+          if (!(event.target instanceof HTMLButtonElement)) return;
+          const decision = event.target.dataset.decision;
+          if (decision !== "approved" && decision !== "declined") return;
+          choices.onclick = null;
+          choices.hidden = true;
+          delete panel.dataset.waiting;
+          replay.hidden = false;
+          status.textContent = choices.dataset[decision]!;
+          setReturnState(panel, decision);
+          if (decision === "declined") finish();
+          else {
+            panel.dataset.playing = "";
+            complete.textContent = "▶";
+            resume();
+          }
+          panel.querySelector<HTMLButtonElement>("[data-inspect]")!.focus({ preventScroll: true });
+        };
+      }
+
+      // Stretch short steps so each fork and join is visible in the replay.
+      const schedule = (fn: () => void, delay: number) => {
+        if (instant()) fn();
+        else timers.push(window.setTimeout(fn, delay));
+      };
+      const columns = [...new Set(nodes.map(node => node.dataset.column))];
+      const startWave = (i: number) => {
+        if (i === columns.length) return finish();
+        const wave = nodes.filter(node => node.dataset.column === columns[i]);
+        for (const edge of signals) {
+          if (wave.some(node => edge.dataset.to === node.dataset.node)) {
+            edge.classList.replace("pending", "flowing");
+          }
+        }
+        const start = i === 0 ? 0 : 400;
+        if (choices && review && wave.includes(review)) {
+          schedule(() => waitForReview(choices, review, () => startWave(i + 1)), start);
+          return;
+        }
+        const durations = wave.map(node => Math.min(860, 300 + Number(node.dataset.ms) * 0.6));
+        for (const [index,node] of wave.entries()) {
+          schedule(() => node.classList.replace("pending", "running"), start);
+          schedule(() => node.classList.remove("running"), start + durations[index]);
+        }
+        schedule(() => startWave(i + 1), start + Math.max(...durations));
+      };
+      startWave(0);
+    }
+
+    function activate(index: number) {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(index === i));
+        tab.tabIndex = index === i ? 0 : -1;
+        panels[i].hidden = index !== i;
+      });
+      tabs[index].focus();
+      play(panels[index]);
+    }
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => activate(i));
+      tab.addEventListener("keydown", event => {
+        const target = new Map([
+          ["ArrowRight", (i + 1) % tabs.length], ["ArrowLeft", (i + tabs.length - 1) % tabs.length],
+          ["Home", 0], ["End", tabs.length - 1],
+        ]).get(event.key);
+        if (target === undefined) return;
+        event.preventDefault();
+        activate(target);
+      });
+    });
+
+    for (const panel of panels) {
+      const dialog = panel.querySelector("dialog")!;
+      const select = dialog.querySelector("select")!;
+      const pre = dialog.querySelector<HTMLElement>(".source pre")!;
+      const lines = [...pre.querySelectorAll<HTMLElement>(".line")];
+      const inspect = () => {
+        const { start, end } = select.selectedOptions[0].dataset;
+        for (const detail of dialog.querySelectorAll<HTMLElement>("[data-detail]")) {
+          detail.hidden = detail.dataset.detail !== select.value;
+        }
+        lines.forEach((line, i) => line.classList.toggle("selected", i >= Number(start) && i < Number(end)));
+        const first = lines[Number(start)];
+        pre.scrollTop = first ? first.offsetTop - pre.offsetTop - 36 : 0;
+        pre.scrollLeft = 0;
+      };
+      select.addEventListener("change", inspect);
+      for (const button of panel.querySelectorAll<HTMLButtonElement>("[data-inspect], [data-node]")) {
+        button.addEventListener("click", () => {
+          select.value = button.dataset.node ?? "";
+          dialog.showModal();
+          inspect();
+        });
+      }
+      panel.querySelector("[data-replay]")!.addEventListener("click", () => play(panel));
+    }
+    const activePanel = () => panels.find(panel => !panel.hidden)!;
+    // Never reset a manager's decision when switching browser tabs or motion settings.
+    const finishPlayback = () => {
+      const panel = activePanel();
+      if (panel.hasAttribute("data-playing") && !panel.querySelector(".choices")) play(panel);
+    };
+    reduce.addEventListener("change", finishPlayback);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) finishPlayback();
+    });
+    play(panels[0]);
+  }
+</script>

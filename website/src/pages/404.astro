@@ -5,14 +5,27 @@ import { href } from "../lib/paths";
 ---
 
 <Base noindex markdown="404.md" title="Not found" description="That page is not on the tubeless site.">
-  <main class="wrap page-lead miss">
-    <p class="kicker">404</p>
-    <h1 class="page-title">Page not found</h1>
-    <div class="actions">
-      <a class="btn" href={href()}>Home</a>
-      <a class="btn ghost" href={href("docs")}>Docs</a>
-      <a class="btn ghost" href={href("agents")}>Agents</a>
+  <main>
+    <header class="page-hero">
+      <div class="wrap">
+        <p class="kicker">404</p>
+        <h1 class="page-title">Page not found</h1>
+        <div class="actions">
+          <a class="btn" href={href()}>Home</a>
+          <a class="btn ghost" href={href("docs")}>Docs</a>
+          <a class="btn ghost" href={href("agents")}>Agents</a>
+        </div>
+      </div>
+    </header>
+    <div class="wrap recovery-wrap">
+      <pre aria-label="Agent recovery instructions">{recoveryMarkdown()}</pre>
     </div>
-    <pre aria-label="Agent recovery instructions">{recoveryMarkdown()}</pre>
   </main>
 </Base>
+
+<style>
+  .recovery-wrap {
+    padding-top: 40px;
+    padding-bottom: 64px;
+  }
+</style>

@@ -19,7 +19,12 @@ const normalize = step("normalize", {
 export const ImportPipeline = definePipeline({
   id: "import",
   steps: [load, normalize],
-});`;
+});
+
+const rows = await ImportPipeline.runOrThrow({
+  lines: ["  Alpha ", "", "BETA"],
+});
+console.log(rows); // ["alpha", "beta"]`;
 
 export const PROJECT_SAMPLE = `import { definePipelineCommand } from "tubeless/cli";
 import { defineProject } from "tubeless/project";

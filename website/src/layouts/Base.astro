@@ -16,7 +16,7 @@ type Props = {
 };
 
 const { title, description, markdown, structuredData, noindex } = Astro.props;
-const pageTitle = title === "Tubeless" ? "Tubeless — Typed, agentic pipelines" : `${title} · Tubeless`;
+const pageTitle = title === "Tubeless" ? "Tubeless — Open-source TypeScript pipelines" : `${title} · Tubeless`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -24,7 +24,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <meta name="application-name" content="Tubeless" />
@@ -43,7 +43,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap"
       rel="stylesheet"
     />
     <meta property="og:title" content={pageTitle} />
@@ -61,13 +61,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={SOCIAL_IMAGE_URL} />
     <meta name="twitter:image:alt" content={SOCIAL_IMAGE_ALT} />
-    <meta name="theme-color" content="#e6e4de" />
+    <meta name="theme-color" content="#f7f5ef" />
     <meta name="color-scheme" content="light" />
     <PostHog />
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <div class="site-top">
+    <div class="site-top" data-site-top>
       <Rainbow />
       <SiteHeader />
     </div>

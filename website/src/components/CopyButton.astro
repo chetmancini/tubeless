@@ -1,0 +1,15 @@
+---
+type Props = { text: string; label: string };
+const { text, label } = Astro.props;
+---
+
+<button type="button" class="copy-cmd" data-copy={text} aria-label={label}>
+  <svg class="copy-icon-idle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M9 9h12v12H9z M15 9V3H3v12h6"></path>
+  </svg>
+  <svg class="copy-icon-done" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="m5 12 4 4L19 6"></path>
+  </svg>
+  <span class="copy-idle">Copy</span>
+  <span class="copy-done">Copied</span>
+</button>

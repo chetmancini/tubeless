@@ -1,0 +1,212 @@
+---
+import type { BenchPipeline, BenchStep } from "../data/bench-pipelines";
+
+type Props = { pipeline: BenchPipeline };
+const { pipeline } = Astro.props;
+const { steps, id } = pipeline;
+const columns = Math.max(...steps.map(step => step.col)) + 1;
+const x = (step: BenchStep) => 72 + step.col * 656 / (columns - 1);
+const y = (step: BenchStep) => 65 + step.row * 135;
+
+// Route both halves of a fork through the same tee. Keep straight runs
+// between the elbows for the compression fittings.
+const edges = steps.flatMap(to => to.deps.map(dep => {
+  const from = steps.find(step => step.id === dep)!;
+  const mid = (x(from) + x(to)) / 2;
+  const dy = y(to) - y(from);
+  const bend = Math.sign(dy) * 34;
+  const route = dy
+    ? `H${mid-34} q34 0 34 ${bend} v${dy-2*bend} q0 ${bend} 34 ${bend}`
+    : "";
+  return {
+    d: `M${x(from)} ${y(from)} ${route} H${x(to)}`,
+    mid, dy, to, from,
+  };
+}));
+
+const icons: Record<string, string> = {
+  load: "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+  validate: "M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8.5 11.5l2.5 2.5 5-5",
+  enrich: "M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+  normalize: "M5 3v12m-3-3 3 3 3-3M12 21V9m-3 3 3-3 3 3M19 3v12m-3-3 3 3 3-3",
+  report: "M5 2h9l5 5v15H5z M14 2v6h5 M9 17v-3m3 3v-6m3 6v-4",
+  turn1: "M4 7h16v13H4z M12 7V3M10 3h4 M9 12v2m6-2v2 M1 12v4m22-4v4",
+  read: "M4 3h16v18H4z M8 8h8m-8 4h8m-8 4h5",
+  search: "M17 10a7 7 0 1 0-14 0 7 7 0 0 0 14 0ZM15 15l6 6",
+  edit: "M3 21l1-5L17 3l4 4L8 20z M14 6l4 4",
+  verifier: "M3 12l6 6L21 6",
+  finish: "M3 3h18v14H9l-6 4z M8 10h8",
+  build: "M12 2 2 7l10 5 10-5z M2 7v10l10 5 10-5V7M12 12v10",
+  checks: "M4 6l2 2 4-5M4 16l2 2 4-5M13 6h8m-8 10h8",
+  pack: "M3 4h18v5H3z M5 9v11h14V9m-9 4h4",
+  publish: "M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6",
+  request: "M3 8h12a6 6 0 0 1 0 12H8M8 3 3 8l5 5",
+  purchase: "M5 3h14v18l-3-2-4 2-4-2-3 2z M9 8h6M9 12h6",
+  condition: "M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0z",
+  review: "M14 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0ZM2 21v-2a6 6 0 0 1 6-6h3m2 4 3 3 6-7",
+  refund: "M3 11a9 9 0 1 1 2 7M3 5v6h6M15 8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H9m3-10v2m0 8v2",
+};
+
+function paint(step: BenchStep) {
+  if (step.skipped) return "#dddacf";
+  if (step.col === 0) return "#4abaff";
+  if (step.col === columns - 1) return "#57dd93";
+  return ["#ff6757", "#ffd327", "#ffb963"][step.row];
+}
+---
+
+<div class="machine" style={`--diameter:${columns === 5 ? 10 : 12}%`}>
+  <svg viewBox="0 0 800 440" aria-hidden="true">
+    <defs>
+      <linearGradient id={`${id}-steel`} x2="0" y2="1">
+        {["#373836", "#c4c1b5", "#fffef0", "#aeaea6", "#75776f", "#44453f", "#858579"].map((color,i) =>
+          <stop offset={i / 6} stop-color={color} />
+        )}
+      </linearGradient>
+      <g id={`${id}-joint`}>
+        <rect x="-11" y="-19" width="22" height="38" rx="3" fill={`url(#${id}-steel)`} stroke="#161711" stroke-width="2" />
+        <path d="M-6-18v36M6-18v36" stroke="#151612" stroke-width="2" />
+        <path d="M-4-16v30M8-16v30" stroke="white" opacity=".45" />
+      </g>
+      <path id={`${id}-network`} d={edges.map(edge => edge.d).join(" ")} />
+    </defs>
+    <g fill="none" stroke-linejoin="round">
+      {[
+        [36, "#10110e", 0, 6], [32, "#0d0e0c", 0, 0],
+        [29, "#787970", 0, 0], [26, "#383a35", 0, 0],
+        [22, "#767971", -1, -2], [17, "#bdbfb5", -2, -4],
+        [10, "#ebece2", -4, -6], [5, "#fffef3", -6, -7],
+        [10, "#33352e", 0, 0], [6, "#746538", 0, 0],
+      ].map(([width, color, dx, dy]) => (
+        <use href={`#${id}-network`} stroke={String(color)} stroke-width={width} transform={`translate(${dx} ${dy})`} />
+      ))}
+      {edges.map(({d,to}) => (
+        <path class="signal" d={d} data-to={to.id} pathLength="1" stroke-width="5" stroke-linecap="round" />
+      ))}
+    </g>
+    {edges.map(({mid,dy,from,to}) => (
+      <g>
+        <use href={`#${id}-joint`} x={x(from)+57} y={y(from)} />
+        <use href={`#${id}-joint`} x={x(to)-57} y={y(to)} />
+        {dy !== 0 && <use href={`#${id}-joint`} transform={`translate(${mid} ${y(from)+dy/2}) rotate(90)`} />}
+        {!dy && <path d={`M${mid-6} ${y(to)-7}l7 7-7 7m10-14 7 7-7 7`} stroke="#24251f" stroke-width="3" fill="none" />}
+      </g>
+    ))}
+  </svg>
+  {steps.map(step => (
+    <button
+      type="button" data-node={step.id} data-column={step.col} data-ms={step.ms} data-skipped={step.skipped || undefined} aria-haspopup="dialog"
+      aria-label={`Inspect ${step.name}, ${step.skipped ? "skipped" : step.ms + " milliseconds"}`}
+      style={`left:${x(step)/8}%;top:${y(step)/4.4}%;--paint:${paint(step)}`}
+    >
+      <span class="hub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d={icons[step.id]} />
+        </svg>
+      </span>
+      <span class="label">{step.name}<small>{step.skipped ? "Skipped" : `${step.ms} ms`}</small></span>
+    </button>
+  ))}
+</div>
+
+<style>
+  .machine {
+    position: relative;
+    isolation: isolate;
+    container-type: inline-size;
+  }
+  .machine::before {
+    content: "";
+    position: absolute;
+    inset: -8%;
+    z-index: -1;
+    background: radial-gradient(#e8e4c934 1px, transparent 1.2px) center / 18px 18px;
+    mask-image: radial-gradient(ellipse, black 35%, transparent 74%);
+  }
+  .machine > svg {
+    display: block;
+    width: 100%;
+    filter: drop-shadow(0 7px 5px #0005);
+  }
+  .signal { stroke: #ffd12e; }
+  .signal.pending { stroke: transparent; }
+  .signal.flowing {
+    animation: fill-pipe 450ms linear both;
+    stroke-dasharray: 1;
+    filter: drop-shadow(0 0 4px #ffbd14);
+  }
+  @keyframes fill-pipe {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  button {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: var(--diameter);
+    padding: 0;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    color: #121310;
+    background: conic-gradient(from 35deg, #87877f, #383934, #aaa99e, #52534e, #e2e1d5, #87877f);
+    box-shadow: 0 0 0 2px #11120f, 0 5px 0 2px #10110e, 0 10px 14px #0009, inset 0 1px 1px #fff9;
+  }
+  button::before {
+    content: "";
+    position: absolute;
+    inset: 5%;
+    border-radius: inherit;
+    background: repeating-conic-gradient(#22241f 0deg 3deg, #575951 3deg 6deg);
+    box-shadow: 0 0 0 1px #191a15;
+  }
+  .hub {
+    position: relative;
+    width: 75%;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: linear-gradient(155deg,#fff5, transparent 60%, #0002), var(--paint);
+    box-shadow: 0 0 0 2px #161712, inset 0 2px 1px #fff8, inset 0 -3px 0 #0003;
+    transition: transform 180ms var(--ease), box-shadow 180ms;
+  }
+  .hub svg { width: 55%; }
+  button:is(:hover, :focus-visible, .running) .hub {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 2px #121310, 0 0 22px var(--paint), inset 0 2px 1px #fff9;
+  }
+  button::after {
+    content: "";
+    position: absolute;
+    min-width: 44px;
+    min-height: 44px;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%,-50%);
+  }
+  .label {
+    position: absolute;
+    top: calc(100% + 9px);
+    color: var(--paper);
+    font: 600 clamp(12px, 2.35cqw, 16px)/1.25 var(--sans);
+    white-space: nowrap;
+  }
+  small {
+    display: block;
+    color: #b1b3a8;
+    font: 400 clamp(10px, 1.85cqw, 12px)/1.55 var(--mono);
+  }
+  .pending .hub { filter: saturate(.38); }
+  button[data-skipped] .hub { filter: grayscale(1); }
+  .signal.bypassed { stroke: transparent; }
+  button.waiting .hub { box-shadow: 0 0 0 2px #171814, 0 0 24px #ffd10099; }
+  button.waiting small { color: var(--uci-yellow); }
+  .pending small, .running small { font-size: 0; }
+  .running small::after { content: "Running"; color: var(--uci-yellow); font-size: 11px; }
+  .pending small::after { content: "Queued"; font-size: 11px; }
+  @container (max-width: 465px) {
+    .label { top: calc(100% + 6px); }
+    button:not([data-skipped]) small { display: none; }
+    button[data-skipped] small { font-size: 10px; }
+  }
+</style>

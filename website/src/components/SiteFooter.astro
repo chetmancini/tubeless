@@ -1,19 +1,22 @@
 ---
+import Wordmark from "./Wordmark.astro";
 import { GITHUB_REPO, href } from "../lib/paths";
 ---
 
 <footer class="site-footer">
   <div class="wrap">
-    <p>
-      <span class="valve-mark" aria-hidden="true"></span>
-      MIT · Chet Mancini
-    </p>
-    <p>
+    <div class="footer-brand">
+      <Wordmark size="compact" />
+      <span class="footer-meta">MIT · Chet Mancini</span>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href={GITHUB_REPO} rel="noreferrer">GitHub</a>
+      <a href={href("docs")}>Docs</a>
+      <a href="https://cloud.tubeless.io/">Tubeless Cloud</a>
+      <a href={href("developers")}>Developers</a>
+      <a href={href("agents")}>Agents</a>
+      <a href={href("brand")}>Brand</a>
       <a href={href("llms.txt")}>llms.txt</a>
-      <a href={href("brand")}>brand</a>
-      <a href={href("developers")}>developers</a>
-      <a href={href("agents")}>agents</a>
-      <a href={GITHUB_REPO} rel="noreferrer">source</a>
-    </p>
+    </nav>
   </div>
 </footer>
