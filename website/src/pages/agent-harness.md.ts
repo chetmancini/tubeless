@@ -73,6 +73,8 @@ Set limits on turns, calls, nesting, and concurrency. Cancel with an AbortSignal
 
 Inspect which tools were called, what failed, and which subagent did the work. Parent and child runs stay connected in the history.
 
+[Compare Tubeless, Pi and Codex](${absUrl("docs/agents.md#coding-agent-benchmark")}) on the same four coding tasks, including pass rates, elapsed time and input tokens.
+
 Opt into durable execution with a checkpoint store, execution key and implementation version. Saved conversations, tool outcomes, child state and budgets survive a restart. Completed calls are reused; interrupted mutations return an uncertain outcome for the agent to inspect. [Try the credential-free SQLite recipe](${githubBlob("examples/agent-durable.ts")}).
 
 Supply an execution environment to put guidance, files and commands in a remote workspace. Children inherit it. [Try the environment recipe](${githubBlob("examples/agent-environment.ts")}). The default workspace uses host permissions; isolation belongs to the environment backend. [Read the durability and environment contracts](${absUrl("docs/agents.md#durable-execution")}).

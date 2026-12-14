@@ -293,11 +293,15 @@ try {
       throw new Error(`Packed tubeless artifact is missing ${relativePath}`);
     }
   }
-  if (existsSync(join(installedPackage, "docs", "superpowers"))) {
-    throw new Error("Packed tubeless artifact must not include docs/superpowers");
-  }
-  if (existsSync(join(installedPackage, "design"))) {
-    throw new Error("Packed tubeless artifact must not include design prototypes");
+  for (const path of [
+    "docs/superpowers",
+    "design",
+    "scripts/agent-benchmark",
+    "scripts/fixtures/agent-benchmark",
+  ]) {
+    if (existsSync(join(installedPackage, path))) {
+      throw new Error(`Packed tubeless artifact must not include ${path}`);
+    }
   }
   assertPackedSourceMaps(installedPackage);
   assertPackedDocumentationLinks(installedPackage);

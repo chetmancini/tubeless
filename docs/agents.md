@@ -305,6 +305,32 @@ try {
 The [scripted evaluation recipe](../examples/agent-evaluation.ts) runs without
 credentials. Use scripted models in CI and make live provider runs an explicit choice.
 
+## Coding agent benchmark
+
+Tubeless was competitive with Pi and Codex on four end-to-end JavaScript tasks.
+It matched Pi’s pass rate and came within one successful attempt of Codex.
+Pi had the lowest median runtime and input token count, followed by Tubeless.
+
+| Harness         | Attempts passed | Median time | Median input tokens |
+| --------------- | --------------: | ----------: | ------------------: |
+| Tubeless 0.4.13 |            7/12 |      16.3 s |              20,899 |
+| Pi 1.4.0        |            7/12 |      14.9 s |              13,304 |
+| Codex 0.177.4   |            8/12 |      20.2 s |              51,834 |
+
+Each harness used `gpt-5.4-mini` at low reasoning effort and ran each task three
+times in a fresh workspace. The tasks covered ledger reconciliation, a concurrent
+delivery queue, a dependency-planning CLI and a data migration. Each harness used
+its own tools to inspect the project, edit files and verify the change.
+
+All 36 attempts passed the visible checks. Only 22 also passed the hidden tests.
+For example, one solution passed the planner's library tests but left the CLI
+with a syntax error. The medians include unsuccessful attempts, and input tokens
+include cached tokens.
+
+This December 2026 pilot tested [Tubeless at `dbc01289`](https://github.com/chetmancini/tubeless/commit/dbc0128998ea4fbf37027ad12daa3d85330e00da).
+Four projects are too few to rank the harnesses across codebases. See the
+[method, individual runs and separate Claude Code results](https://github.com/chetmancini/tubeless/tree/main/scripts/agent-benchmark/results).
+
 ## Connect a model
 
 To integrate any other provider, write a `decide` callback for `defineAgentLoop`

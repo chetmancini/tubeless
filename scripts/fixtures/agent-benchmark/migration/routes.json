@@ -1,0 +1,5 @@
+[
+  { "id": "preview", "owner": "tooling", "enabled": false, "dest": "canary", "tags": ["test"] },
+  { "id": "invoices", "owner": "accounts", "dest": "queue", "timeout": 0 },
+  { "id": "support", "owner": "oncall", "enabled": true, "dest": "inbox", "tags": [] }
+]

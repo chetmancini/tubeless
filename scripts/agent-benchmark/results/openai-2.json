@@ -1,0 +1,609 @@
+{
+  "metadata": {
+    "login": false,
+    "provider": "openai",
+    "model": "gpt-5.4-mini",
+    "repeats": 2,
+    "timeoutMs": 180000,
+    "selected": ["pi", "codex", "tubeless"],
+    "cases": ["ledger", "queue", "planner", "migration"],
+    "benchmarkSha256": "c2f8e63d87e85d11fd5d905f9cef50c1f619ad39c51234bb38f6ddf0719cc4f7",
+    "effort": "low",
+    "started": "2026-12-14T04:46:25.507Z",
+    "revision": "dbc0128998ea4fbf37027ad12daa3d85330e00da",
+    "image": "sha256:84a3d47ac5d3c188edc612ee49a68293238313e8a2bf1e56c575eb0b875e04c4",
+    "versions": ["v24.22.0", "codex-cli 0.177.4", "1.4.0", "2.1.346 (Claude Code)"]
+  },
+  "summary": {
+    "complete": true,
+    "rows": [
+      {
+        "harness": "pi",
+        "expected": 8,
+        "attempts": 8,
+        "errors": 0,
+        "correct": 5,
+        "passed": 5,
+        "medianMs": 14882.5,
+        "measured": 8,
+        "medianInput": 13304,
+        "medianOutput": 1940.5,
+        "medianCalls": 10,
+        "byTask": {
+          "ledger": 1,
+          "queue": 2,
+          "planner": 2,
+          "migration": 0
+        }
+      },
+      {
+        "harness": "codex",
+        "expected": 8,
+        "attempts": 8,
+        "errors": 0,
+        "correct": 5,
+        "passed": 5,
+        "medianMs": 21106.5,
+        "measured": 8,
+        "medianInput": 52691,
+        "medianOutput": 1942,
+        "medianCalls": 5,
+        "byTask": {
+          "ledger": 1,
+          "queue": 2,
+          "planner": 1,
+          "migration": 1
+        }
+      },
+      {
+        "harness": "tubeless",
+        "expected": 8,
+        "attempts": 8,
+        "errors": 0,
+        "correct": 5,
+        "passed": 5,
+        "medianMs": 16395.5,
+        "measured": 8,
+        "medianInput": 20054,
+        "medianOutput": 1759.5,
+        "medianCalls": 9,
+        "byTask": {
+          "ledger": 1,
+          "queue": 2,
+          "planner": 2,
+          "migration": 0
+        }
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "ledger",
+      "round": 1,
+      "harness": "pi",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 9221,
+      "requests": 4,
+      "usage": {
+        "input": 10554,
+        "output": 2151,
+        "cached": 6272,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "ledger",
+      "round": 1,
+      "harness": "codex",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 32213,
+      "requests": 10,
+      "usage": {
+        "input": 97395,
+        "output": 2989,
+        "cached": 84352,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "ledger",
+      "round": 1,
+      "harness": "tubeless",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 16993,
+      "requests": 7,
+      "usage": {
+        "input": 18594,
+        "output": 1986,
+        "cached": 6656,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 1,
+      "harness": "codex",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 14259,
+      "requests": 5,
+      "usage": {
+        "input": 40834,
+        "output": 1418,
+        "cached": 30976,
+        "calls": 4
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 1,
+      "harness": "tubeless",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 11165,
+      "requests": 6,
+      "usage": {
+        "input": 13165,
+        "output": 1329,
+        "cached": 4096,
+        "calls": 7
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 1,
+      "harness": "pi",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 13274,
+      "requests": 5,
+      "usage": {
+        "input": 13603,
+        "output": 1809,
+        "cached": 8960,
+        "calls": 8
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 1,
+      "harness": "tubeless",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 13767,
+      "requests": 7,
+      "usage": {
+        "input": 17306,
+        "output": 1690,
+        "cached": 4608,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 1,
+      "harness": "pi",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 16503,
+      "requests": 6,
+      "usage": {
+        "input": 15564,
+        "output": 1840,
+        "cached": 11392,
+        "calls": 11
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 1,
+      "harness": "codex",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 21134,
+      "requests": 6,
+      "usage": {
+        "input": 50025,
+        "output": 1831,
+        "cached": 39680,
+        "calls": 5
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "migration",
+      "round": 1,
+      "harness": "pi",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 13863,
+      "requests": 5,
+      "usage": {
+        "input": 13005,
+        "output": 1963,
+        "cached": 9216,
+        "calls": 11
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "migration",
+      "round": 1,
+      "harness": "codex",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 23147,
+      "requests": 7,
+      "usage": {
+        "input": 64321,
+        "output": 2053,
+        "cached": 58880,
+        "calls": 6
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "migration",
+      "round": 1,
+      "harness": "tubeless",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 15798,
+      "requests": 9,
+      "usage": {
+        "input": 22419,
+        "output": 1445,
+        "cached": 11008,
+        "calls": 10
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "ledger",
+      "round": 2,
+      "harness": "codex",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 21079,
+      "requests": 6,
+      "usage": {
+        "input": 54240,
+        "output": 2385,
+        "cached": 50176,
+        "calls": 5
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "ledger",
+      "round": 2,
+      "harness": "tubeless",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 22402,
+      "requests": 8,
+      "usage": {
+        "input": 21097,
+        "output": 1829,
+        "cached": 8320,
+        "calls": 10
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "ledger",
+      "round": 2,
+      "harness": "pi",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 22355,
+      "requests": 6,
+      "usage": {
+        "input": 16800,
+        "output": 2283,
+        "cached": 12160,
+        "calls": 11
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 2,
+      "harness": "tubeless",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 24456,
+      "requests": 10,
+      "usage": {
+        "input": 29672,
+        "output": 3190,
+        "cached": 17408,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 2,
+      "harness": "pi",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 14835,
+      "requests": 4,
+      "usage": {
+        "input": 9270,
+        "output": 1509,
+        "cached": 5504,
+        "calls": 7
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "queue",
+      "round": 2,
+      "harness": "codex",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 19236,
+      "requests": 6,
+      "usage": {
+        "input": 51142,
+        "output": 1479,
+        "cached": 48128,
+        "calls": 5
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 2,
+      "harness": "pi",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 14930,
+      "requests": 6,
+      "usage": {
+        "input": 15902,
+        "output": 1918,
+        "cached": 12672,
+        "calls": 11
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 2,
+      "harness": "codex",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 18699,
+      "requests": 6,
+      "usage": {
+        "input": 49925,
+        "output": 1429,
+        "cached": 47360,
+        "calls": 5
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 2,
+      "harness": "tubeless",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 13986,
+      "requests": 8,
+      "usage": {
+        "input": 19011,
+        "output": 1580,
+        "cached": 7680,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "migration",
+      "round": 2,
+      "harness": "codex",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 22378,
+      "requests": 6,
+      "usage": {
+        "input": 56497,
+        "output": 2329,
+        "cached": 51840,
+        "calls": 5
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "migration",
+      "round": 2,
+      "harness": "tubeless",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 20984,
+      "requests": 9,
+      "usage": {
+        "input": 29304,
+        "output": 3247,
+        "cached": 13568,
+        "calls": 11
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "migration",
+      "round": 2,
+      "harness": "pi",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 15495,
+      "requests": 4,
+      "usage": {
+        "input": 10743,
+        "output": 2124,
+        "cached": 6144,
+        "calls": 9
+      },
+      "failure": null,
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    }
+  ]
+}

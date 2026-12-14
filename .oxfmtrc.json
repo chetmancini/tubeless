@@ -5,5 +5,11 @@
   "trailingComma": "es5",
   "printWidth": 100,
   "sortPackageJson": false,
-  "ignorePatterns": ["dist", "node_modules", "bun.lock", "website"]
+  "ignorePatterns": [
+    "dist",
+    "node_modules",
+    "bun.lock",
+    "website",
+    "scripts/fixtures/agent-benchmark"
+  ]
 }

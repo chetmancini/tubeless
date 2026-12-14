@@ -74,6 +74,7 @@
     "typecheck": "bun run build && bun run typecheck:run",
     "typecheck:run": "tsrs -p examples/tsconfig.json --noEmit && tsrs -p tsconfig.automation.json --noEmit && tsrs -p tsconfig.test.json --noEmit && tsrs -p design/tsconfig.json",
     "pack:verify": "node scripts/verify-packed-artifact.mjs",
+    "eval:compare": "bun run build && node scripts/agent-benchmark/benchmark.ts",
     "eval:agent": "bun run build && node scripts/eval-agent.mjs"
   },
   "devDependencies": {

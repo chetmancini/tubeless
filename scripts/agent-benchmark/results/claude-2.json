@@ -1,0 +1,132 @@
+{
+  "metadata": {
+    "login": true,
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "repeats": 1,
+    "timeoutMs": 180000,
+    "selected": ["claude"],
+    "cases": ["ledger", "queue", "planner", "migration"],
+    "benchmarkSha256": "c2f8e63d87e85d11fd5d905f9cef50c1f619ad39c51234bb38f6ddf0719cc4f7",
+    "effort": "low",
+    "loginVersion": "2.1.346 (Claude Code)",
+    "started": "2026-12-14T04:49:10.334Z",
+    "revision": "dbc0128998ea4fbf37027ad12daa3d85330e00da",
+    "image": "sha256:84a3d47ac5d3c188edc612ee49a68293238313e8a2bf1e56c575eb0b875e04c4",
+    "versions": ["v24.22.0", "codex-cli 0.177.4", "1.4.0", "2.1.346 (Claude Code)"]
+  },
+  "summary": {
+    "complete": true,
+    "rows": [
+      {
+        "harness": "claude",
+        "expected": 4,
+        "attempts": 4,
+        "errors": 0,
+        "correct": 2,
+        "passed": 2,
+        "medianMs": 27893,
+        "measured": 4,
+        "medianInput": 68811.5,
+        "medianOutput": 1999,
+        "medianCalls": 10,
+        "byTask": {
+          "ledger": 0,
+          "queue": 1,
+          "planner": 1,
+          "migration": 0
+        }
+      }
+    ]
+  },
+  "samples": [
+    {
+      "id": "ledger",
+      "round": 1,
+      "harness": "claude",
+      "hash": "1677c244327421fb267a52eae11a853e4f0b239d3cd4a0bdbe0fc41d97afdd7b",
+      "durationMs": 87363,
+      "requests": null,
+      "failure": null,
+      "usage": {
+        "input": 220011,
+        "output": 6553,
+        "cached": 209655,
+        "calls": 18
+      },
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    },
+    {
+      "id": "queue",
+      "round": 1,
+      "harness": "claude",
+      "hash": "782498d91eadc5688b8e5220ce1b7d78fff2197ad24181039a118e0218eb5730",
+      "durationMs": 16588,
+      "requests": null,
+      "failure": null,
+      "usage": {
+        "input": 33385,
+        "output": 1133,
+        "cached": 30872,
+        "calls": 4
+      },
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "planner",
+      "round": 1,
+      "harness": "claude",
+      "hash": "4c7d5e67490da14bd887cf8ad48bb35fa660109209fad423d689df5ca6a41602",
+      "durationMs": 33917,
+      "requests": null,
+      "failure": null,
+      "usage": {
+        "input": 75533,
+        "output": 2511,
+        "cached": 70940,
+        "calls": 11
+      },
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": true
+      },
+      "passed": true
+    },
+    {
+      "id": "migration",
+      "round": 1,
+      "harness": "claude",
+      "hash": "f1d1230c5bff397330a9d894d4b8c49528218154ca063a62197cc36fcf850970",
+      "durationMs": 21869,
+      "requests": null,
+      "failure": null,
+      "usage": {
+        "input": 62090,
+        "output": 1487,
+        "cached": 58619,
+        "calls": 9
+      },
+      "checks": {
+        "scope": true,
+        "verified": true,
+        "visible": true,
+        "hidden": false
+      },
+      "passed": false
+    }
+  ]
+}

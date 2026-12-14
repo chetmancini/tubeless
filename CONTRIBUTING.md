@@ -28,6 +28,9 @@ fast mode disabled. Packed-consumer checks compile a fixture for every public en
 point with the pinned and oldest supported TypeScript (`typescript-floor`) under
 `NodeNext` and `Bundler` resolution.
 
+For end-to-end agent comparisons, see the [coding agent benchmark](scripts/agent-benchmark/README.md).
+Its live runs are opt-in and use provider credits.
+
 ### Fast loops
 
 Tests and type checks resolve `tubeless` from `dist/`, so they need a build after
