@@ -9,7 +9,7 @@ const dockerfile = "railway/Dockerfile";
  * this repository's devDependencies and its pinned Bun. The Dockerfile runs the
  * supported Bun floor, which the runtime lanes in CI exercise.
  */
-export const RAILWAY_IAC_VERSION = "3.20.3";
+export const RAILWAY_IAC_VERSION = "3.22.0";
 export const RAILWAY_BUN_VERSION = "1.3.14";
 
 export const railwayScaffold: DeployTargetScaffold = {
