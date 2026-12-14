@@ -246,8 +246,12 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
   a task-neutral prompt, so `instructions` is their main guidance.
 - Grant autonomous agents only the tools they need with `defaultTools`; all of
   `read`, `write`, `edit`, `bash`, `list`, `search` are granted otherwise.
-- Validate every tool input and output. Keep provider calls and credentials in
-  application code, forward cancellation, and bound questions and observations.
+- Validate every tool input and output. In `defineAgent`, a missing tool or invalid
+  input rejects the entire batch and returns feedback for correction. Supply
+  non-sensitive issue paths. Scripted loops fail immediately. Put calls that depend
+  on success in separate turns. See [batch recovery](./agents.md#correct-a-rejected-batch).
+- Keep provider calls and credentials in application code, forward cancellation,
+  and bound questions and observations.
 - Capture content only with an explicit, redacted `transcript`; it is independent of
   `--trace` and `--store`. Code mode (`codemode: true`) is off by default; use it
   only for loops, aggregation, or large tool inventories.

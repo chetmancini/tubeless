@@ -195,12 +195,8 @@ export function compileCodemodeTool(
       const nested: PipelineStepContext<object> = { ...context, signal };
       let prepared: PreparedCall;
       try {
-        [prepared] = (await prepareCalls(
-          [{ id, tool: name, input }],
-          registry,
-          nested,
-          call.turn
-        )) as [PreparedCall];
+        const batch = await prepareCalls([{ id, tool: name, input }], registry, nested, call.turn);
+        [prepared] = batch.calls;
       } catch (error) {
         if (signal.aborted || (error as { code?: unknown }).code === "TUBELESS_AGENT_LIMIT_REACHED")
           throw error;

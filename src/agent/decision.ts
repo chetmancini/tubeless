@@ -2,11 +2,15 @@ import { setExecutionScope } from "../core/execution-scope.js";
 import { PreparedOptions } from "../core/prepared-options.js";
 import { agentScope, type AgentExecutionScope } from "./execution-scope.js";
 import type { PipelinePlan, PipelineStepContext } from "../core/pipeline-types.js";
-import { validateStandardSchema } from "../core/pipeline-validation.js";
+import {
+  PipelineBoundaryValidationError,
+  validateStandardSchema,
+} from "../core/pipeline-validation.js";
 import { throwIfAborted } from "../utilities/abort.js";
 import { agentError } from "./agent-errors.js";
-import { isAgentCallId, isPlainRecord } from "./agent-values.js";
-import type { SavedCall } from "./checkpoint-format.js";
+import { isAgentCallId, isAgentToolName, isPlainRecord } from "./agent-values.js";
+import { inputErrorMessage } from "./default-tool-schema.js";
+import type { CallOutcome, SavedCall } from "./checkpoint-format.js";
 import type { CompiledTool, ToolInvocation } from "./tools.js";
 
 type PreparedTool =
@@ -80,12 +84,76 @@ export function decisionEnvelope(
   return { kind: "continue", calls: value.calls };
 }
 
+type ProposedCall = { id: string; tool: string; input: unknown };
+
+export type PreparedBatch =
+  | { kind: "continue"; calls: PreparedCall[] }
+  | { kind: "rejected"; calls: []; outcomes: CallOutcome[] };
+
+// Providers require one result per call even though no calls were admitted.
+function rejectBatch(
+  calls: readonly ProposedCall[],
+  failedId: string,
+  code: string,
+  message: string
+): PreparedBatch {
+  const skipped = {
+    code: "TUBELESS_AGENT_BATCH_REJECTED",
+    message: "No calls ran. Correct the failed call and resubmit any needed calls.",
+  };
+  const outcomes = calls.map(({ id, tool }): CallOutcome => ({
+    id,
+    tool,
+    ok: false,
+    error: id === failedId ? { code, message } : skipped,
+  }));
+  return { kind: "rejected", calls: [], outcomes };
+}
+
+async function prepareInvocation(
+  call: ProposedCall,
+  tool: CompiledTool,
+  context: PipelineStepContext<object>,
+  turn: number
+): Promise<PreparedTool | PipelineBoundaryValidationError> {
+  const validate = () =>
+    validateStandardSchema(tool.inputSchema, call.input, `Agent tool ${tool.name} input`);
+  const preparePipeline = async (
+    child: PipelineCall["tool"],
+    scope: AgentExecutionScope,
+    options: object
+  ): Promise<PreparedTool> => {
+    const preparedOptions = await PreparedOptions.prepare(
+      child.pipeline.optionsSchema,
+      options,
+      `Pipeline ${child.pipeline.id} options`
+    );
+    return { kind: "pipeline", tool: child, options, preparedOptions, scope };
+  };
+  let input: unknown;
+  let scope: AgentExecutionScope;
+  try {
+    if (tool.kind === "handler") return { kind: "handler", tool, input: await validate() };
+    scope = agentScope(context)!.delegate(turn, call.id);
+    // SAFETY: preparation checks the validated child options are an object.
+    if (!tool.mapOptions) return await preparePipeline(tool, scope, call.input as object);
+    input = await validate();
+  } catch (error) {
+    throwIfAborted(context.signal, "Agent batch validation");
+    if (!(error instanceof PipelineBoundaryValidationError) || !error.issues.length) throw error;
+    return error;
+  }
+  // Mapping and validation of application-produced child options are always fatal.
+  return preparePipeline(tool, scope, tool.mapOptions(input));
+}
+
 export async function prepareCalls(
   values: readonly unknown[],
   registry: ReadonlyMap<string, CompiledTool>,
   context: PipelineStepContext<object>,
-  turn: number
-): Promise<PreparedCall[]> {
+  turn: number,
+  source: "model" | "script" = "script"
+): Promise<PreparedBatch> {
   const ids = new Set<string>();
   const calls = Array.from(values, (call: unknown) => {
     if (
@@ -100,44 +168,34 @@ export async function prepareCalls(
     ids.add(call.id);
     return { id: call.id, tool: call.tool, input: call.input };
   });
-  const entries = calls.map((call) => {
+  const resolved: { call: ProposedCall; tool: CompiledTool }[] = [];
+  for (const call of calls) {
     const tool = registry.get(call.tool);
-    if (!tool) return invalid(`Unknown agent tool: ${call.tool}`);
-    return { call, tool };
-  });
-  const prepared: PreparedCall[] = [];
-  for (const { call, tool } of entries) {
-    throwIfAborted(context.signal, "Agent batch validation");
-    let invocation: PreparedTool;
-    if (tool.kind === "pipeline") {
-      const scope = agentScope(context)!.delegate(turn, call.id);
-      const input = tool.mapOptions
-        ? await validateStandardSchema(
-            tool.inputSchema,
-            call.input,
-            `Agent tool ${call.tool} input`
-          )
-        : call.input;
-      // SAFETY: the private preparation boundary checks object shape, even for schema-less children.
-      const options = tool.mapOptions ? tool.mapOptions(input) : (input as object);
-      const preparedOptions = await PreparedOptions.prepare(
-        tool.pipeline.optionsSchema,
-        options,
-        `Pipeline ${tool.pipeline.id} options`
-      );
-      invocation = { kind: "pipeline", tool, options, preparedOptions, scope };
-    } else {
-      const input = await validateStandardSchema(
-        tool.inputSchema,
-        call.input,
-        `Agent tool ${call.tool} input`
-      );
-      invocation = { kind: "handler", tool, input };
+    if (!tool) {
+      const message = `Unknown agent tool: ${call.tool}`;
+      if (source !== "model" || !calls.every(({ tool }) => isAgentToolName(tool)))
+        return invalid(message);
+      return rejectBatch(calls, call.id, "TUBELESS_AGENT_UNKNOWN_TOOL", message);
     }
+    resolved.push({ call, tool });
+  }
+  const prepared: PreparedCall[] = [];
+  for (const { call, tool } of resolved) {
     throwIfAborted(context.signal, "Agent batch validation");
+    const invocation = await prepareInvocation(call, tool, context, turn);
+    throwIfAborted(context.signal, "Agent batch validation");
+    if (invocation instanceof PipelineBoundaryValidationError) {
+      if (source !== "model") throw invocation;
+      return rejectBatch(
+        calls,
+        call.id,
+        "TUBELESS_AGENT_INVALID_TOOL_INPUT",
+        inputErrorMessage(tool.inputSchema, invocation)
+      );
+    }
     prepared.push({ ...invocation, id: call.id, plan: planCall(tool, context, "decision") });
   }
-  return prepared;
+  return { kind: "continue", calls: prepared };
 }
 
 export function saveCalls(calls: readonly PreparedCall[]): SavedCall[] {

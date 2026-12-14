@@ -43,6 +43,7 @@ export type RuntimeAgentDefinition<
   AgentDefinition<Id, Options, Result, State, Registry, Codemode, Defaults>,
   "decide" | "dryRun"
 > & {
+  readonly source: "model" | "script";
   readonly checkDescriptors?: AgentModel["checkDescriptors"];
   /** Restore a model session from an acknowledged finish snapshot without another decision. */
   readonly onCompletedReplay?: (state: AgentState<State>) => void;
@@ -82,8 +83,7 @@ export function compileAgent<
   const Codemode extends CodemodeSetting = false,
   const Defaults extends DefaultAgentToolName = DefaultAgentToolName,
 >(
-  definition: RuntimeAgentDefinition<Id, Options, Result, State, Registry, Codemode, Defaults>,
-  resolveCwd = false
+  definition: RuntimeAgentDefinition<Id, Options, Result, State, Registry, Codemode, Defaults>
 ): Pipeline<Input<Options>, Output<Result>, "agent", "agent", Id> & {
   readonly optionsSchema: Options;
   readonly definition: PipelineDefinitionSnapshot;
@@ -130,11 +130,19 @@ export function compileAgent<
       "TUBELESS_AGENT_INVALID_DEFINITION",
       "Agent capability inventory exceeds 4096 tools"
     );
+  const exclusive = new Set<CompiledTool>();
   const tools = new Map(
     entries.map(([name, tool]) => {
       if (!isAgentToolName(name))
         throw agentError("TUBELESS_AGENT_INVALID_DEFINITION", `Invalid tool name: ${name}`);
-      return [name, compileTool(config.id, name, tool)];
+      const compiled = compileTool(config.id, name, tool);
+      // Scheduling belongs to the built-in capability, even if a custom tool shares its name.
+      if (
+        config.source === "model" &&
+        (tool === defaultTools.write || tool === defaultTools.edit || tool === defaultTools.bash)
+      )
+        exclusive.add(compiled);
+      return [name, compiled];
     })
   );
   if (config.codemode && tools.size === 0)
@@ -170,7 +178,13 @@ export function compileAgent<
       );
     }
   }
-  const turn = createAgentTurn(config, registry, limits, { capabilities, resultJsonSchema });
+  const turn = createAgentTurn(
+    config,
+    registry,
+    limits,
+    { capabilities, resultJsonSchema },
+    exclusive
+  );
   const { iteratePipeline } = createSteps(config.inputSchema);
   const agent = iteratePipeline("agent", {
     name: "Agent",
@@ -195,7 +209,7 @@ export function compileAgent<
   const run = compiledAgent.run;
   compiledAgent.run = (inputs, context) =>
     runAgentInvocation(
-      { ...config, limits, resolveCwd, definition: pipeline.definition },
+      { ...config, limits, resolveCwd: config.source === "model", definition: pipeline.definition },
       context,
       (scoped) => run(inputs, scoped)
     );

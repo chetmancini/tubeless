@@ -17,6 +17,18 @@ export interface ProviderCall {
   input: unknown;
 }
 
+/** Validate the shared history envelope before compaction or a provider request. */
+export function providerHistory(provider: string, request: AgentModelRequest, turn: number) {
+  const { conversation, outcomes } = request;
+  const newPrompt = turn === 1 && outcomes.length === 0;
+  if (conversation === null) return { history: [], newPrompt };
+  if (!Array.isArray(conversation) || !conversation.every(record))
+    throw new Error(`Invalid ${provider} conversation state`);
+  if (newPrompt && !conversation.length)
+    throw new Error(`Cannot resume an empty ${provider} conversation`);
+  return { history: conversation, newPrompt };
+}
+
 export function providerCallInput(label: string, tool: string, args: unknown): unknown {
   const field = tool === FINISH_TOOL.name ? FINISH_TOOL.field : TOOL_INPUT_FIELD;
   if (!record(args) || Object.keys(args).length !== 1 || !Object.hasOwn(args, field))

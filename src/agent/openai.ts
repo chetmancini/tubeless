@@ -10,12 +10,13 @@ import {
 } from "./provider-limits.js";
 import { providerBaseUrl, withProviderDeadline, withProviderRetry } from "./provider-http.js";
 import { record } from "./provider-schema.js";
-import { openaiDecision, outputItems, parameter } from "./openai-protocol.js";
+import { checkOpenAIHistory, openaiDecision, outputItems, parameter } from "./openai-protocol.js";
 import {
   FINISH_INSTRUCTIONS,
   FINISH_TOOL,
   TOOL_INPUT_FIELD,
   boundedToolOutputs,
+  providerHistory,
 } from "./provider-tools.js";
 import { modelRequestReporter } from "./provider-usage.js";
 import { throwIfAborted } from "../utilities/abort.js";
@@ -131,13 +132,9 @@ export function openaiModel(options: OpenAIModelOptions = {}): AgentModel {
                 )
               )
           );
-        if (
-          request.conversation !== null &&
-          (!Array.isArray(request.conversation) || !request.conversation.every(record))
-        )
-          throw new Error("Invalid OpenAI conversation state");
-        const newPrompt = context.turn === 1 && request.outcomes.length === 0;
-        let input: unknown[] = request.conversation === null ? [] : [...request.conversation];
+        const { history, newPrompt } = providerHistory("OpenAI", request, context.turn);
+        if (newPrompt) checkOpenAIHistory(history);
+        let input: unknown[] = [...history];
         if (request.conversation === null || newPrompt)
           input.push({ role: "user", content: request.task });
         const compactRequest = { model: selectedModel, instructions: request.instructions, input };

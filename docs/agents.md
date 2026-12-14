@@ -158,9 +158,11 @@ const resumed = createAgentSession(agent, { conversation: await loadConversation
   runs keep the previous one. `clear()` starts fresh.
 - Runs are sequential: a run during another rejects with `TUBELESS_AGENT_SESSION_BUSY`.
   Each run still gets fresh limits and its own trace.
-- A persisted conversation must come from the same provider adapter. Typed agents
-  work; `defineAgentLoop` agents have no provider conversation and are rejected.
-- Sessions use the configuration captured at `defineAgent` time.
+- Resume with the same provider. Both adapters reject empty histories and unfinished
+  calls on resume. Omit `conversation` or pass `null` to start fresh. Explicit
+  `undefined` raises `TUBELESS_AGENT_SESSION_MISSING_HISTORY`.
+- Sessions use the captured `defineAgent` configuration, including typed agents.
+  `defineAgentLoop` has no provider conversation.
 - With a [durable agent](#durable-execution), replaying a completed task restores its
   final conversation without repeating work. Use a distinct execution key per task.
   Checkpoints written by older versions may lack it: replay returns the saved answer
@@ -531,8 +533,11 @@ dependent steps from running.
   SIGKILL after 250 ms. Descendants that escape the group may survive.
 - Read, list and search run in dry runs; write, edit and bash are skipped, and a
   turn requiring a skipped result fails.
-- Calls in a batch may run concurrently; put dependent filesystem changes in
-  successive turns. Writes and edits to one file are serialized in-process and
+- With `defineAgent`, raise `limits.maxConcurrency` to overlap reads. Each built-in
+  `write`, `edit` or `bash` waits for earlier calls and runs alone. Recoverable
+  errors allow later calls to run, so put dependencies in a later turn. Custom
+  replacements, scripted loops and code mode scripts own their ordering.
+- Local writes and edits to one file are serialized in-process and
   replaced atomically (staged in a sibling temp directory, so the destination
   directory must be writable and searchable). Symlinks are followed; permissions
   are preserved; other hard links keep the old contents. Operations are not
@@ -599,14 +604,25 @@ preview handlers.
 { kind: "finish", result: "The raw result schema input" }
 ```
 
-The return type is `unknown` because every decision is validated, including typed
-provider responses; `AgentDecision<typeof tools, RawResult>` helps typed fixtures.
-Empty batches, duplicate call IDs, unknown tools, extra fields and malformed
-arguments fail, and a decision cannot both finish and schedule calls.
+Every decision is validated as `unknown`. Use `AgentDecision<typeof tools, RawResult>`
+for typed fixtures. Empty batches, duplicate IDs, malformed envelopes and mixed
+finish/tool decisions fail. After an accepted batch, `reduce(state, outcomes)`
+runs once with outcomes in decision order unless a fatal error stops the run.
 
-All arguments in a batch are validated before any handler starts. Calls may finish in
-any order, but `reduce(state, outcomes)` sees decision order and runs once after the
-whole batch succeeds. Put dependencies between calls in a later turn.
+### Correct a rejected batch
+
+`defineAgent` validates the whole batch before dispatch. On rejection **no calls run**.
+The next request carries an error per call ID in decision order.
+
+- `TUBELESS_AGENT_UNKNOWN_TOOL` identifies an unavailable tool.
+- `TUBELESS_AGENT_INVALID_TOOL_INPUT` reports workspace argument limits and overages.
+  Custom schemas expose only issue paths. Keep sensitive values out of paths.
+- `TUBELESS_AGENT_BATCH_REJECTED` marks the other calls. Resubmit any still needed.
+
+A proposal must fit the call budget. Rejections cost a turn and decision but zero
+calls. Durable agents save the feedback. Thrown validators, bad mapped options,
+invalid outputs and invalid finish results fail the run. `defineAgentLoop` also
+fails on unknown tools and invalid arguments.
 
 State is owned per invocation and must be finite primitives, arrays and plain
 records; cycles, class instances, functions and handles are rejected, so keep
@@ -675,10 +691,12 @@ const model = anthropicModel({
   summaries and native conversation state never enter these events.
 - Delivery awaits the sink within the decision deadline. Pass the supplied signal
   into async I/O; interruption notices may arrive already aborted.
-- A successful `end` means the provider response completed, not that the result
-  passed validation. Failed streams commit no conversation. After a successful HTTP
-  response, streaming failures are not retried, so shown text is never silently
-  replayed; discard partial text or keep it labelled as interrupted.
+- Each attempt emits `end` before result validation. Disconnects before public
+  text can retry within `maxRetries` and the deadline. Visible text, malformed
+  events and provider errors prevent retries. Discard interrupted text or label
+  it partial. Failed streams commit no conversation.
+- Abort the run signal to cancel. Independent model aborts and provider deadlines
+  fail the run. Use a fresh signal for each prompt.
 - The sink owns filtering. Filter live content before writing it, redact transcripts
   separately with `transcript.redact`, and sanitize terminal control characters
   yourself. Use `streamId` for state when sensitive values span deltas.
@@ -733,7 +751,8 @@ Each version-1 record has `agentId`, `runId` (joins structural history),
 
 Capture excludes opaque conversation state, encrypted reasoning, thinking blocks and
 raw HTTP bodies; it is not a replayable provider conversation. A recorded proposal
-can still fail validation, and fatal error details stay in structural history.
+can still fail validation. A rejected batch records outcomes without any dispatched
+`call` events. Fatal error details stay in structural history.
 Child agents need their own explicit `transcript`. Plans and skipped dry runs emit
 nothing.
 

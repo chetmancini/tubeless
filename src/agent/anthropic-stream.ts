@@ -1,5 +1,5 @@
 import { record } from "./provider-schema.js";
-import { parseProviderEvent } from "./provider-sse.js";
+import { InterruptedStreamError, parseProviderEvent } from "./provider-sse.js";
 import type { AgentTextProtocol } from "./text-stream.js";
 
 /** Assemble native tool/thinking blocks privately; only text blocks reach the text port. */
@@ -91,5 +91,5 @@ export const readAnthropicStream: AgentTextProtocol = async (events, write) => {
       return message;
     }
   }
-  throw new Error("Anthropic stream interrupted before completion");
+  throw new InterruptedStreamError("Anthropic stream interrupted before completion");
 };

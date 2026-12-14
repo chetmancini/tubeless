@@ -207,10 +207,20 @@ export class AgentCheckpointSession {
       saved.decision.calls[index] = change(call);
     });
   }
-  advance(key: string, execution: SavedAgent["execution"]): Promise<void> {
+  advance(
+    key: string,
+    execution: SavedAgent["execution"],
+    batch: "continue" | "rejected"
+  ): Promise<void> {
     return this.update((checkpoint) => {
-      const saved = callingAgent(checkpoint, key);
-      if (saved.decision.calls.some((call) => call.status !== "completed"))
+      const saved = checkpoint.agents[key];
+      // A rejected proposal advances directly from decide, without any call receipts.
+      if (saved?.phase !== (batch === "rejected" ? "decide" : "calls"))
+        throw new Error("Agent checkpoint does not match the batch");
+      if (
+        saved.phase === "calls" &&
+        saved.decision.calls.some((call) => call.status !== "completed")
+      )
         throw new Error("Agent call batch has unfinished work");
       checkpoint.agents[key] = { metadata: saved.metadata, execution, phase: "decide" };
     });

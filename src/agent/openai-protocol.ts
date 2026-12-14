@@ -7,6 +7,19 @@ export function outputItems(body: unknown): Record<string, unknown>[] {
   return body.output;
 }
 
+/** A new prompt cannot supply missing outputs from an earlier tool batch. */
+export function checkOpenAIHistory(history: readonly Record<string, unknown>[]) {
+  const pending = new Set<string>();
+  for (const item of history) {
+    if (item.type !== "function_call" && item.type !== "function_call_output") continue;
+    if (typeof item.call_id !== "string" || !item.call_id.trim())
+      throw new Error("Invalid OpenAI conversation call ID");
+    if (item.type === "function_call") pending.add(item.call_id);
+    else pending.delete(item.call_id);
+  }
+  if (pending.size) throw new Error("OpenAI conversation has unfinished tool calls");
+}
+
 export function openaiDecision(output: readonly Record<string, unknown>[]) {
   const calls: ProviderCall[] = [];
   for (const item of output) {

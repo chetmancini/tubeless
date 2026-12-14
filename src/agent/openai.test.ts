@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineAgent, defineTool, type AgentModelRequest } from "./agent.js";
+import { createAgentSession, defineAgent, defineTool, type AgentModelRequest } from "./agent.js";
 import { openaiModel } from "./openai.js";
 
 const directories: string[] = [];
@@ -579,6 +579,25 @@ describe("OpenAI model", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("refuses incomplete persisted batches before any request or compaction", async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const agent = defineAgent({
+      id: "unfinished",
+      projectContext: false,
+      model: openaiModel({ apiKey: "fixture", compactAfterBytes: 1 }),
+    });
+    const session = createAgentSession(agent, {
+      conversation: [
+        call("read", {}, "a"),
+        call("read", {}, "b"),
+        { type: "function_call_output", call_id: "b", output: "ok" },
+      ],
+    });
+    await expect(session.runOrThrow({ task: "Continue" })).rejects.toThrow("unfinished tool calls");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it.each([
     { status: "incomplete", output: [finish()] },
     { status: "completed", output: [call("_finish", { answer: "bad" }), call("list", {})] },
@@ -591,7 +610,6 @@ describe("OpenAI model", () => {
       status: "completed",
       output: [{ ...call("list", {}), arguments: '{"input":{},"extra":true}' }],
     },
-    { status: "completed", output: [call("not_registered", {})] },
     { status: "completed", output: [] },
   ])("fails invalid model output without starting another request: %j", async (body) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(body));

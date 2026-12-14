@@ -1,5 +1,5 @@
 import { record } from "./provider-schema.js";
-import { parseProviderEvent } from "./provider-sse.js";
+import { InterruptedStreamError, parseProviderEvent } from "./provider-sse.js";
 import { outputItems } from "./openai-protocol.js";
 import type { AgentTextProtocol } from "./text-stream.js";
 
@@ -65,5 +65,5 @@ export const readOpenAIStream: AgentTextProtocol = async (events, write) => {
     if (reconciled.size !== parts.size) throw new Error("OpenAI stream missing final text block");
     return body;
   }
-  throw new Error("OpenAI stream interrupted before completion");
+  throw new InterruptedStreamError("OpenAI stream interrupted before completion");
 };

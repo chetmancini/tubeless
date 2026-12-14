@@ -32,16 +32,22 @@ import {
 
 const fileLimit = `${MAX_FILE_BYTES / (1024 * 1024)} MiB`;
 const outputLimit = `${MAX_OUTPUT_BYTES / 1024} KiB`;
-const path = wireString({ maxLength: 4096 });
-function utf8Text(maxBytes: number, allowEmpty = true) {
-  return wireRefine(wireString({ allowEmpty, maxLength: maxBytes }), (value) => {
-    if (new TextEncoder().encode(value).length > maxBytes)
-      throw new Error(`Text exceeds ${maxBytes} UTF-8 bytes`);
-  });
+const encoder = new TextEncoder();
+function boundedText(maxLength: number, unit: "code units" | "UTF-8 bytes", allowEmpty = false) {
+  const string = wireString({ allowEmpty });
+  return wireRefine(
+    string,
+    (value, path) => {
+      const size = unit === "code units" ? value.length : encoder.encode(value).length;
+      if (size > maxLength)
+        throw new Error(`${path} exceeds ${maxLength} ${unit} by ${size - maxLength}`);
+    },
+    { ...string.jsonSchema, maxLength }
+  );
 }
+const path = boundedText(4096, "code units");
 
 function checkOutputBytes(parts: readonly string[]) {
-  const encoder = new TextEncoder();
   let bytes = 0;
   for (const part of parts) {
     bytes += encoder.encode(part).length;
@@ -50,14 +56,14 @@ function checkOutputBytes(parts: readonly string[]) {
   }
 }
 
-const text = utf8Text(MAX_FILE_BYTES);
+const text = boundedText(MAX_FILE_BYTES, "UTF-8 bytes", true);
 const count = wireNumber({ integer: true, minimum: 0 });
 function positive(maximum: number) {
   const number = wireNumber({ integer: true, minimum: 1 });
   return wireRefine(
     number,
-    (value) => {
-      if (value > maximum) throw new Error(`Expected a value at most ${maximum}`);
+    (value, path) => {
+      if (value > maximum) throw new Error(`${path} exceeds ${maximum} by ${value - maximum}`);
     },
     { ...number.jsonSchema, maximum }
   );
@@ -81,9 +87,16 @@ const listEntries: WireSchema<Readonly<Awaited<ReturnType<AgentEnvironment["list
 const searchMatches: WireSchema<
   Readonly<Awaited<ReturnType<AgentEnvironment["search"]>>["matches"]>
 > = wireRefine(
-  wireArray(wireObject({ path, line: count, text: utf8Text(MAX_SEARCH_SNIPPET_BYTES) }), {
-    maxItems: MAX_SEARCH_MATCHES,
-  }),
+  wireArray(
+    wireObject({
+      path,
+      line: count,
+      text: boundedText(MAX_SEARCH_SNIPPET_BYTES, "UTF-8 bytes", true),
+    }),
+    {
+      maxItems: MAX_SEARCH_MATCHES,
+    }
+  ),
   (matches) => checkOutputBytes(matches.flatMap(({ path, text }) => [path, text]))
 );
 
@@ -110,7 +123,7 @@ export const defaultTools = Object.freeze({
     }),
     outputSchema: toolObject({
       path,
-      content: utf8Text(MAX_OUTPUT_BYTES),
+      content: boundedText(MAX_OUTPUT_BYTES, "UTF-8 bytes", true),
       startLine: count,
       endLine: count,
       totalLines: count,
@@ -137,7 +150,7 @@ export const defaultTools = Object.freeze({
     description: `Replace one exact occurrence of oldText with newText in a UTF-8 file up to ${fileLimit}. Missing or ambiguous matches fail without writing. Atomic replacement requires a writable parent directory and permission to preserve existing ownership. Skipped in dry runs.`,
     inputSchema: toolObject({
       path,
-      oldText: utf8Text(MAX_FILE_BYTES, false),
+      oldText: boundedText(MAX_FILE_BYTES, "UTF-8 bytes"),
       newText: text,
     }),
     outputSchema: written,
@@ -149,15 +162,15 @@ export const defaultTools = Object.freeze({
   bash: defineToolWithActivity({
     description: `Run bash in the run cwd or a supplied cwd. Return stdout, stderr, exitCode, signal, timedOut and truncated. timeoutMs defaults to ${DEFAULT_BASH_TIMEOUT_MS} (maximum ${MAX_BASH_TIMEOUT_MS}); combined output is capped at ${outputLimit}. Use null for defaults. Skipped in dry runs.`,
     inputSchema: toolObject({
-      command: wireString({ maxLength: 32_768 }),
+      command: boundedText(32_768, "code units"),
       cwd: optionalToolField(path),
       timeoutMs: optionalToolField(positive(MAX_BASH_TIMEOUT_MS)),
     }),
     outputSchema: toolObject(
       {
         cwd: path,
-        stdout: utf8Text(MAX_OUTPUT_BYTES),
-        stderr: utf8Text(MAX_OUTPUT_BYTES),
+        stdout: boundedText(MAX_OUTPUT_BYTES, "UTF-8 bytes", true),
+        stderr: boundedText(MAX_OUTPUT_BYTES, "UTF-8 bytes", true),
         exitCode: wireUnion([count, nullValue]),
         signal: wireUnion([path, nullValue]),
         timedOut: wireBoolean(),
@@ -191,7 +204,7 @@ export const defaultTools = Object.freeze({
     replay: "safe",
     description: `Search for literal, case-sensitive text in a file or directory (default run cwd), traversing entries in filename order. Skip .git, node_modules and nested symlinks. Count binary/oversized files (over ${fileLimit}) and unavailable descendants in skippedFiles. Examine at most ${MAX_SEARCH_ENTRIES} entries and ${MAX_SEARCH_DEPTH} directory levels; return up to ${MAX_SEARCH_MATCHES} matching lines and ${outputLimit}. Long-line snippets shift to the match and cap at ${MAX_SEARCH_SNIPPET_BYTES} bytes. Use null for the default path.`,
     inputSchema: toolObject({
-      query: wireString({ maxLength: 4096 }),
+      query: boundedText(4096, "code units"),
       path: optionalToolField(path),
     }),
     outputSchema: toolObject({

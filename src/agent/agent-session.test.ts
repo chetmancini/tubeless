@@ -411,6 +411,33 @@ describe("agent sessions", () => {
     expect(() => createAgentSession(loop)).toThrow("requires an agent from defineAgent");
   });
 
+  it("distinguishes a missing stored conversation from an intentionally fresh session", () => {
+    const chat = agent(chatModel().model);
+    expect(() => createAgentSession(chat, { conversation: undefined })).toThrow(
+      "Missing saved conversation"
+    );
+    expect(createAgentSession(chat, { conversation: null }).conversation).toBeNull();
+  });
+
+  it("treats an independent provider abort as a failure and isolates late stops", async () => {
+    const first = new AbortController();
+    const session = createAgentSession(
+      agent((request, context) => {
+        if (request.task === "abort") throw new DOMException("provider stopped", "AbortError");
+        if (request.task === "next") first.abort();
+        expect(context.signal?.aborted).not.toBe(true);
+        return {
+          conversation: [request.task],
+          decision: { kind: "finish", result: { answer: request.task } },
+        };
+      })
+    );
+    await session.runOrThrow({ task: "first" }, undefined, { signal: first.signal });
+    expect((await session.run({ task: "abort" })).status).toBe("failed");
+    expect(session.conversation).toEqual(["first"]);
+    expect(await session.runOrThrow({ task: "next" })).toEqual({ answer: "next" });
+  });
+
   it("supports typed agents", async () => {
     const { model, requests } = chatModel();
     const typed = defineAgent({

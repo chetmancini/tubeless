@@ -3,6 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import { stdioTransport } from "./mcp-stdio.js";
 
 describe("MCP stdio shutdown", () => {
+  it.skipIf(process.platform === "win32")(
+    "tolerates a permission race on the final sweep after close",
+    async () => {
+      const transport = await stdioTransport(
+        "short-lived",
+        { command: process.execPath, args: ["-e", "process.stdin.resume()"] },
+        { receive() {}, fail() {} }
+      );
+      const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+        throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+      });
+      try {
+        await transport.close();
+        expect(kill).toHaveBeenCalledExactlyOnceWith(expect.any(Number), "SIGKILL");
+      } finally {
+        kill.mockRestore();
+      }
+    }
+  );
+
   it.skipIf(process.platform === "win32").each([false, true])(
     "bounds cleanup with an escaped descendant: %s",
     async (escaped) => {

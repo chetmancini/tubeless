@@ -1,6 +1,7 @@
 import { utf8ByteLength } from "./provider-utf8.js";
 import { MAX_RESPONSE_BYTES } from "./provider-limits.js";
-import { readProviderEvents } from "./provider-sse.js";
+import { ProviderRequestError } from "./provider-http.js";
+import { InterruptedStreamError, readProviderEvents } from "./provider-sse.js";
 import type { Awaitable } from "./agent-types.js";
 import { awaitWithAbort, throwIfAborted } from "../utilities/abort.js";
 
@@ -34,7 +35,7 @@ export async function readAgentText(
   const identity = { streamId: globalThis.crypto.randomUUID(), provider, turn };
   const label = provider === "openai" ? "OpenAI" : "Anthropic";
   let bytes = 0;
-  let completed = false;
+  let body: Record<string, unknown>;
   const deliver = async (event: AgentTextEvent) => {
     try {
       await awaitWithAbort(
@@ -48,7 +49,7 @@ export async function readAgentText(
     }
   };
   try {
-    const body = await protocol(readProviderEvents(response, signal, label), async (text) => {
+    body = await protocol(readProviderEvents(response, signal, label), async (text) => {
       bytes += utf8ByteLength(text);
       if (bytes > 1_048_576) throw new Error("Agent text stream exceeds 1 MiB");
       for (let start = 0; start < text.length;) {
@@ -61,15 +62,16 @@ export async function readAgentText(
     });
     if (utf8ByteLength(JSON.stringify(body)) > MAX_RESPONSE_BYTES)
       throw new Error(`${label} stream response exceeds 2 MiB`);
-    completed = true;
-    return body;
-  } finally {
-    const ending = deliver({
-      ...identity,
-      kind: "end",
-      status: completed ? "completed" : "interrupted",
-    });
-    if (completed) await ending;
-    else await ending.catch(() => {});
+  } catch (error) {
+    const ending = deliver({ ...identity, kind: "end", status: "interrupted" });
+    // Never replay visible text or retry past a failed sink.
+    if (bytes === 0 && !signal.aborted && error instanceof InterruptedStreamError) {
+      await ending;
+      throw new ProviderRequestError(error.message, { retryable: true });
+    }
+    await ending.catch(() => {}); // Preserve the original failure.
+    throw error;
   }
+  await deliver({ ...identity, kind: "end", status: "completed" });
+  return body;
 }

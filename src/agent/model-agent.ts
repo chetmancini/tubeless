@@ -1,3 +1,4 @@
+import { isAbortError } from "../utilities/abort.js";
 import type { AgentDurability } from "./checkpoint-types.js";
 import type { AgentEnvironmentProvider } from "./environment.js";
 import type {
@@ -180,47 +181,52 @@ function compileModelAgent<Options extends StandardSchemaV1<object, object>>(
     ModelState,
     Tools,
     CodemodeSetting
-  >(
-    {
-      ...config,
-      codemode,
-      checkDescriptors: model.checkDescriptors,
-      inputSchema: config.inputSchema ?? taskInput,
-      resultSchema: config.resultSchema ?? answer,
-      onCompletedReplay: session && ((state) => session.observe(state.conversation)),
-      initialState: (options): ModelState => {
-        describe(options);
-        return { conversation: session?.seed() ?? null, outcomes: [] };
-      },
-      decide: async (state, context) => {
-        const prompt =
-          state.instructions ??
-          (await modelInstructions(context, instructions, projectContext, codemode !== false));
-        const request = {
-          instructions: prompt,
-          task: describe(context.options),
-          conversation: state.conversation,
-          outcomes: state.outcomes,
-        };
-        await agentTranscript(context)?.record(context.turn, {
-          kind: "prompt",
-          instructions: prompt,
-          task: request.task,
-        });
-        const response = await model(request, context);
-        // Sessions keep the finish response's conversation, which is never reduced into state.
-        session?.observe(response.conversation);
-        return {
-          decision: response.decision,
-          state: {
-            instructions: prompt,
-            conversation: response.conversation,
-            outcomes: [],
-          },
-        };
-      },
-      reduce: (state, outcomes) => ({ ...state, outcomes }),
+  >({
+    ...config,
+    source: "model",
+    codemode,
+    checkDescriptors: model.checkDescriptors,
+    inputSchema: config.inputSchema ?? taskInput,
+    resultSchema: config.resultSchema ?? answer,
+    onCompletedReplay: session && ((state) => session.observe(state.conversation)),
+    initialState: (options): ModelState => {
+      describe(options);
+      return { conversation: session?.seed() ?? null, outcomes: [] };
     },
-    true
-  );
+    decide: async (state, context) => {
+      const prompt =
+        state.instructions ??
+        (await modelInstructions(context, instructions, projectContext, codemode !== false));
+      const request = {
+        instructions: prompt,
+        task: describe(context.options),
+        conversation: state.conversation,
+        outcomes: state.outcomes,
+      };
+      await agentTranscript(context)?.record(context.turn, {
+        kind: "prompt",
+        instructions: prompt,
+        task: request.task,
+      });
+      let response;
+      try {
+        response = await model(request, context);
+      } catch (error) {
+        if (!context.signal?.aborted && isAbortError(error))
+          throw new Error("Agent model aborted the request", { cause: error });
+        throw error;
+      }
+      // Sessions keep the finish response's conversation, which is never reduced into state.
+      session?.observe(response.conversation);
+      return {
+        decision: response.decision,
+        state: {
+          instructions: prompt,
+          conversation: response.conversation,
+          outcomes: [],
+        },
+      };
+    },
+    reduce: (state, outcomes) => ({ ...state, outcomes }),
+  });
 }

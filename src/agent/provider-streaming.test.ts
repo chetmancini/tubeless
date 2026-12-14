@@ -1,8 +1,11 @@
+import { once } from "node:events";
+import { defer } from "../core/child-pipeline.test-support.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   defineAgent,
   createAgentSession,
   type AgentTextEvent,
+  type AgentTextSink,
   type AgentTranscriptRecord,
 } from "./agent.js";
 import { openaiModel } from "./openai.js";
@@ -128,6 +131,11 @@ function stream(events: unknown[], split = 17, newline = "\n") {
     { headers: { "content-type": "text/event-stream" } }
   );
 }
+const collect =
+  (events: AgentTextEvent[]): AgentTextSink =>
+  (event) => {
+    events.push(event);
+  };
 const protocols = [
   { name: "openai" as const, model: openaiModel, events: openaiEvents },
   { name: "anthropic" as const, model: anthropicModel, events: anthropicEvents },
@@ -138,15 +146,11 @@ const agent = (model: ReturnType<typeof openaiModel>, transcript?: AgentTranscri
     model,
     projectContext: false,
     defaultTools: [],
-    ...(transcript
-      ? {
-          transcript: {
-            write: (event) => {
-              transcript.push(event);
-            },
-          },
-        }
-      : {}),
+    transcript: transcript && {
+      write(event) {
+        transcript.push(event);
+      },
+    },
   });
 
 describe.each(protocols)("$name public text streaming", ({ name, model, events }) => {
@@ -158,15 +162,7 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
       const fetcher = vi.fn<typeof fetch>().mockResolvedValue(stream(events(), 1, newline));
       vi.stubGlobal("fetch", fetcher);
       const session = createAgentSession(
-        agent(
-          model({
-            apiKey: "fixture",
-            text(event) {
-              observed.push(event);
-            },
-          }),
-          records
-        )
+        agent(model({ apiKey: "fixture", text: collect(observed) }), records)
       );
       const run = await session.run({ task: "hello" });
       expect(run.status).toBe("completed");
@@ -199,14 +195,8 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
 
   it("delivers text before completion and waits for the sink before consuming more events", async () => {
     const observed: AgentTextEvent[] = [];
-    let release!: () => void;
-    let sawDelta!: () => void;
-    const started = new Promise<void>((resolve) => {
-      sawDelta = resolve;
-    });
-    const blocked = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const started = defer();
+    const blocked = defer();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stream(events(), 100_000)));
     let finished = false;
     const running = agent(
@@ -215,8 +205,8 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
         async text(event) {
           observed.push(event);
           if (event.kind === "delta") {
-            sawDelta();
-            await blocked;
+            started.resolve();
+            await blocked.promise;
           }
         },
       })
@@ -226,27 +216,52 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
         finished = true;
         return run;
       });
-    await started;
+    await started.promise;
     expect(finished).toBe(false);
     expect(observed).toHaveLength(1);
-    release();
+    blocked.resolve();
     expect((await running).status).toBe("completed");
     expect(observed.at(-1)).toMatchObject({ kind: "end", status: "completed" });
   });
 
-  it("marks truncated streams interrupted, never retries accepted streams or commits their conversation", async () => {
+  it("retries a disconnected stream before public text with a fresh stream ID", async () => {
+    const observed: AgentTextEvent[] = [];
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(stream(events().slice(0, 1)))
+      .mockResolvedValueOnce(stream(events()));
+    vi.stubGlobal("fetch", fetcher);
+    const session = createAgentSession(
+      agent(model({ apiKey: "fixture", maxRetries: 1, text: collect(observed) }))
+    );
+    expect(await session.runOrThrow({ task: "hi" })).toEqual({ answer: "Done" });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[0][1]!.body).toEqual(fetcher.mock.calls[1][1]!.body);
+    expect(observed).toMatchObject([
+      { kind: "end", status: "interrupted" },
+      { kind: "delta", text: "Hello 🌍" },
+      { kind: "end", status: "completed" },
+    ]);
+    expect(observed[0].streamId).not.toBe(observed[1].streamId);
+  });
+
+  it("does not retry when the sink rejects the interruption notice", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(stream([]));
+    vi.stubGlobal("fetch", fetcher);
+    const text = () => {
+      throw new Error("private");
+    };
+    const run = agent(model({ apiKey: "fixture", text })).runOrThrow({ task: "hi" });
+    await expect(run).rejects.toThrow("Agent text sink failed");
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("marks truncated streams interrupted and never replays visible text or commits their conversation", async () => {
     const observed: AgentTextEvent[] = [];
     const fetcher = vi.fn().mockResolvedValue(stream(events().slice(0, -1)));
     vi.stubGlobal("fetch", fetcher);
     const session = createAgentSession(
-      agent(
-        model({
-          apiKey: "fixture",
-          text(event) {
-            observed.push(event);
-          },
-        })
-      )
+      agent(model({ apiKey: "fixture", text: collect(observed) }))
     );
     const run = await session.run({ task: "hi" });
     expect(run.status).toBe("failed");
@@ -269,15 +284,8 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
           text(event, signal) {
             observed.push(event);
             if (event.kind === "end") return;
-            const pending = new Promise<void>((resolve) => {
-              signal.addEventListener(
-                "abort",
-                () => {
-                  released = true;
-                  resolve();
-                },
-                { once: true }
-              );
+            const pending = once(signal, "abort").then(() => {
+              released = true;
             });
             if (reason === "caller") controller.abort();
             return pending;
@@ -304,16 +312,8 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
             observed.push(event);
             return;
           }
-          await new Promise<void>((resolve) =>
-            signal.addEventListener(
-              "abort",
-              () => {
-                released = true;
-                resolve();
-              },
-              { once: true }
-            )
-          );
+          await once(signal, "abort");
+          released = true;
         },
       })
     ).run({ task: "hi" });
@@ -361,14 +361,7 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
       )
       .mockResolvedValueOnce(stream(events()));
     vi.stubGlobal("fetch", fetcher);
-    await agent(
-      model({
-        apiKey: "fixture",
-        text(event) {
-          observed.push(event);
-        },
-      })
-    ).runOrThrow({ task: "hi" });
+    await agent(model({ apiKey: "fixture", text: collect(observed) })).runOrThrow({ task: "hi" });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(observed.filter((event) => event.kind === "delta")).toHaveLength(1);
     expect(observed.filter((event) => event.kind === "end")).toHaveLength(1);
@@ -422,14 +415,9 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
           ];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stream(oversized, 100_000)));
     const observed: AgentTextEvent[] = [];
-    const run = await agent(
-      model({
-        apiKey: "fixture",
-        text(event) {
-          observed.push(event);
-        },
-      })
-    ).run({ task: "hi" });
+    const run = await agent(model({ apiKey: "fixture", text: collect(observed) })).run({
+      task: "hi",
+    });
     expect(run.status).toBe("failed");
     expect(run.errors[0].message).toContain("response exceeds 2 MiB");
     expect(observed).toEqual([expect.objectContaining({ kind: "end", status: "interrupted" })]);
@@ -464,9 +452,7 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
     const transport = model({
       apiKey: "fixture",
       compactAfterBytes: 1,
-      text(event) {
-        observed.push(event);
-      },
+      text: collect(observed),
     });
     await agent((request, context) =>
       transport({ ...request, conversation: [{ role: "user", content: "old prompt" }] }, context)
@@ -505,14 +491,9 @@ describe.each(protocols)("$name public text streaming", ({ name, model, events }
 it("rejects OpenAI final-text mismatch without committing a conversation", async () => {
   const observed: AgentTextEvent[] = [];
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(stream(openaiEvents("partial", "different"))));
-  const run = await agent(
-    openaiModel({
-      apiKey: "fixture",
-      text(event) {
-        observed.push(event);
-      },
-    })
-  ).run({ task: "hi" });
+  const run = await agent(openaiModel({ apiKey: "fixture", text: collect(observed) })).run({
+    task: "hi",
+  });
   expect(run.status).toBe("failed");
   expect(run.errors[0].message).toContain("text does not match final response");
   expect(observed.at(-1)).toMatchObject({ status: "interrupted" });
@@ -530,9 +511,7 @@ it("bounds text and splits Unicode without cutting code points", async () => {
     },
     "openai",
     1,
-    (event) => {
-      observed.push(event);
-    },
+    collect(observed),
     signal
   );
   await expect(running).rejects.toThrow("exceeds");

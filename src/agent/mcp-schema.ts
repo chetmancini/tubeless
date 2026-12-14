@@ -1,3 +1,4 @@
+import { toolDecoder } from "./default-tool-schema.js";
 import type { StandardSchemaV1 } from "../core/pipeline-types.js";
 import { canonicalJsonValue } from "../utilities/canonical-json.js";
 import { renderSchemaType } from "./codemode-declarations.js";
@@ -232,20 +233,11 @@ export function mcpInputSchema(inputSchema: unknown): StandardSchemaV1<Record<st
   const charge = expansionBudget();
   charge(inputSchema, 0);
   const descriptor = strict(inputSchema, { root: inputSchema, optional, charge });
-  return {
-    "~standard": {
-      version: 1,
-      vendor: "tubeless-mcp",
-      jsonSchema: { input: () => descriptor },
-      validate(value) {
-        try {
-          return { value: decode(descriptor, value, "input", optional) as Record<string, unknown> };
-        } catch (error) {
-          return { issues: [{ message: error instanceof Error ? error.message : String(error) }] };
-        }
-      },
-    },
-  };
+  return toolDecoder(
+    "tubeless-mcp",
+    { input: () => descriptor },
+    (value) => decode(descriptor, value, "input", optional) as Record<string, unknown>
+  );
 }
 
 /** Content and optional structured data returned by an MCP tool call. */

@@ -60,13 +60,21 @@ async function fileOperation<T>(context: Context, work: () => Promise<T>): Promi
   }
 }
 
+function checkFileSize(bytes: number, label: string, lowerBound = false) {
+  if (bytes > MAX_FILE_BYTES)
+    throw new ToolError(
+      "FILE_TOO_LARGE",
+      `${label} exceeds 1 MiB by ${lowerBound ? "at least " : ""}${bytes - MAX_FILE_BYTES} bytes`
+    );
+}
+
 async function readText(path: string, signal?: AbortSignal): Promise<string> {
   throwIfAborted(signal, "Read file");
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const info = await file.stat();
     if (!info.isFile()) throw new ToolError("NOT_FILE", "Expected a regular file");
-    if (info.size > MAX_FILE_BYTES) throw new ToolError("FILE_TOO_LARGE", "File exceeds 1 MiB");
+    checkFileSize(info.size, "File");
     const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
     let length = 0;
     while (length < buffer.length) {
@@ -75,7 +83,7 @@ async function readText(path: string, signal?: AbortSignal): Promise<string> {
       if (bytesRead === 0) break;
       length += bytesRead;
     }
-    if (length > MAX_FILE_BYTES) throw new ToolError("FILE_TOO_LARGE", "File exceeds 1 MiB");
+    checkFileSize(length, "File", true);
     const bytes = buffer.subarray(0, length);
     if (bytes.includes(0)) throw new ToolError("NOT_TEXT", "Expected a UTF-8 text file");
     try {
@@ -166,7 +174,7 @@ async function withPathLock<T>(path: string, work: () => Promise<T>): Promise<T>
 
 async function writeContent(path: string, content: string, context: Context) {
   const bytes = Buffer.byteLength(content);
-  if (bytes > MAX_FILE_BYTES) throw new ToolError("FILE_TOO_LARGE", "Content exceeds 1 MiB");
+  checkFileSize(bytes, "Content");
   const { destination, info } = await writeDestination(path, context.signal);
   if (info && !info.isFile()) throw new ToolError("NOT_FILE", "Expected a regular file");
   if (info) await access(destination, constants.W_OK);

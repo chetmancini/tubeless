@@ -28,6 +28,7 @@ import {
   FINISH_TOOL,
   TOOL_INPUT_FIELD,
   boundedToolOutputs,
+  providerHistory,
 } from "./provider-tools.js";
 import { modelRequestReporter } from "./provider-usage.js";
 import { throwIfAborted } from "../utilities/abort.js";
@@ -134,20 +135,9 @@ export function anthropicModel(options: AnthropicModelOptions = {}): AgentModel 
         throwIfAborted(signal, "Anthropic decision");
         const tools = anthropicTools(context, strict);
         const reportRequest = modelRequestReporter("anthropic", selectedModel, context);
-        if (
-          request.conversation !== null &&
-          (!Array.isArray(request.conversation) || !request.conversation.every(record))
-        )
-          throw new Error("Invalid Anthropic conversation state");
-        // A restored session starts a new prompt with no tool outcomes. Close _finish
-        // before appending that prompt; the Messages API rejects a second user message.
-        const newPrompt = context.turn === 1 && request.outcomes.length === 0;
-        let messages: unknown[] =
-          request.conversation === null
-            ? []
-            : newPrompt
-              ? closeFinishedTools(request.conversation)
-              : [...request.conversation];
+        const { history: prior, newPrompt } = providerHistory("Anthropic", request, context.turn);
+        // Close _finish before appending the next prompt to the same user message.
+        let messages: unknown[] = newPrompt ? closeFinishedTools(prior) : [...prior];
         const withPrompt = (history: readonly unknown[]) =>
           newPrompt ? appendUserText(history, request.task) : [...history];
         const send = (endpointLabel: string, payload: { messages: unknown[] }, beta: boolean) => {

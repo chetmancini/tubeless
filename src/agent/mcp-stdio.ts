@@ -33,7 +33,13 @@ export async function stdioTransport(
     detached: grouped,
     windowsHide: true,
   });
-  const exited = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  let closed = false;
+  const exited = new Promise<void>((resolve) =>
+    child.once("close", () => {
+      closed = true;
+      resolve();
+    })
+  );
   let closing: Promise<void> | undefined;
   const kill = (signal: NodeJS.Signals) => {
     if (child.pid === undefined) return;
@@ -41,7 +47,14 @@ export async function stdioTransport(
       if (grouped) process.kill(-child.pid, signal);
       else child.kill(signal);
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+      // The final sweep can race with removal of an already closed process group.
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        (error.code === "ESRCH" || (grouped && closed && error.code === "EPERM"))
+      )
+        return;
+      throw error;
     }
   };
   const waitForClose = () =>
@@ -106,11 +119,11 @@ export async function stdioTransport(
           await waitForClose();
         } finally {
           // A launcher may exit before its descendants, or a descendant may escape its group.
-          kill("SIGKILL");
           child.stdin.destroy();
           child.stdout.destroy();
           child.stderr.destroy();
           child.unref();
+          kill("SIGKILL");
         }
       })();
       return closing;

@@ -58,6 +58,11 @@ export function createAgentSession<Input extends object, Result>(
       "TUBELESS_AGENT_INVALID_DEFINITION",
       "createAgentSession requires an agent from defineAgent"
     );
+  if (Object.hasOwn(options, "conversation") && options.conversation === undefined)
+    throw agentError(
+      "TUBELESS_AGENT_SESSION_MISSING_HISTORY",
+      "Missing saved conversation. Omit conversation to start a fresh session."
+    );
   let committed: unknown = ownState(options.conversation ?? null);
   // Track observation separately: a provider may legitimately return an undefined conversation.
   let latest: unknown;

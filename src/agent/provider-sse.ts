@@ -4,6 +4,9 @@ import { EventStreamError, readEventStream } from "./event-stream.js";
 import { MAX_RESPONSE_BYTES } from "./provider-limits.js";
 import { record } from "./provider-schema.js";
 
+/** Connection loss or premature EOF. Protocol and provider errors are distinct. */
+export class InterruptedStreamError extends Error {}
+
 const MAX_EVENT_BYTES = MAX_RESPONSE_BYTES + 4096;
 const EVENT_ERRORS = {
   "stream-size": "stream exceeds 16 MiB",
@@ -33,9 +36,9 @@ export async function* readProviderEvents(
     });
   } catch (error) {
     throwIfAborted(signal, `${provider} stream`);
-    const detail =
-      error instanceof EventStreamError ? EVENT_ERRORS[error.kind] : "stream interrupted";
-    throw new Error(`${provider} ${detail}`);
+    if (error instanceof EventStreamError)
+      throw new Error(`${provider} ${EVENT_ERRORS[error.kind]}`);
+    throw new InterruptedStreamError(`${provider} stream interrupted`);
   }
 }
 

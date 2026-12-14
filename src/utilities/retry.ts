@@ -46,19 +46,6 @@ export interface RetryAttemptContext {
 /** Operation invoked once per retry attempt until it succeeds or the policy stops. */
 export type RetryOperation<T> = (context: RetryAttemptContext) => Promise<T>;
 
-function computeDelayMs(attempt: number, baseDelayMs: number, options: RetryOptions): number {
-  // Bound by the timer ceiling even without an explicit maxDelayMs: a larger
-  // delay would overflow setTimeout and fire almost immediately instead of waiting.
-  const maxDelayMs = Math.min(options.maxDelayMs ?? Number.POSITIVE_INFINITY, MAX_TIMEOUT_DELAY_MS);
-  const raw = baseDelayMs * 2 ** (attempt - 1);
-  const capped = Math.min(raw, maxDelayMs);
-  if (!options.jitter) {
-    return capped;
-  }
-  const jittered = capped + (options.random ?? Math.random)() * capped * 0.1;
-  return Math.min(jittered, maxDelayMs);
-}
-
 function throwIfAborted(signal?: AbortSignal): void {
   throwIfSignalAborted(signal, "Retry");
 }
@@ -95,29 +82,22 @@ export async function withRetry<T>(
     throw new Error(`maxDelayMs must be a non-negative finite number, got ${options.maxDelayMs}`);
   }
 
-  let lastError: unknown;
+  // Double a bounded delay instead of exponentiating the attempt count (0 * Infinity is NaN).
+  const ceiling = Math.min(options.maxDelayMs ?? MAX_TIMEOUT_DELAY_MS, MAX_TIMEOUT_DELAY_MS);
+  let backoff = Math.min(baseDelayMs, ceiling);
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     throwIfAborted(options.signal);
     try {
-      return await operation({
-        attempt,
-        maxAttempts,
-        signal: options.signal,
-      });
+      return await operation({ attempt, maxAttempts, signal: options.signal });
     } catch (error) {
-      lastError = error;
-      if (attempt >= maxAttempts) {
-        break;
-      }
-      if (options.shouldRetry && !options.shouldRetry(error, attempt)) {
+      if (attempt >= maxAttempts || (options.shouldRetry && !options.shouldRetry(error, attempt)))
         throw error;
-      }
-      const delayMs = computeDelayMs(attempt, baseDelayMs, options);
+      const jitter = options.jitter ? (options.random ?? Math.random)() * backoff * 0.1 : 0;
+      const delayMs = Math.min(backoff + jitter, ceiling);
+      backoff = Math.min(backoff * 2, ceiling);
       onRetry?.(attempt, error, delayMs);
       await sleepBeforeRetry(delayMs, options);
     }
   }
-
-  throw lastError;
 }

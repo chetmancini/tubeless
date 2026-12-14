@@ -37,6 +37,22 @@ afterEach(async () => {
 });
 
 describe("workspace file reads", () => {
+  it("reports the actual file size overage on reads and edits", async () => {
+    const context = await workspace();
+    await fs.writeFile(join(context.cwd, "target"), "a".repeat(1048581));
+    await expect(readTool({ path: "target" }, context)).rejects.toMatchObject({
+      code: "FILE_TOO_LARGE",
+      message: "File exceeds 1 MiB by 5 bytes",
+    });
+    await fs.writeFile(join(context.cwd, "target"), "x" + "a".repeat(1048575));
+    await expect(
+      editTool({ path: "target", oldText: "x", newText: "🌍" }, context)
+    ).rejects.toMatchObject({
+      code: "FILE_TOO_LARGE",
+      message: "Content exceeds 1 MiB by 3 bytes",
+    });
+  });
+
   it.each([
     { text: "alpha\r\nbeta\r\n", startLine: 1, maxLines: 200, expected: "alpha\r\nbeta\r\n" },
     {

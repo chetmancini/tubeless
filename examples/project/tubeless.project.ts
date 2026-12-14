@@ -74,7 +74,8 @@ export default defineProject(
     // For credential-free evaluations with owned fixtures, run ../agent-evaluation.ts's helper.
     OpenAIAgentCommand,
     // Live model decisions and tools share the physical run cwd, including through symlinks.
-    // Scoped guidance precedes nested file operations and task commands in separate turns.
+    // The coding agents overlap independent reads. Built-in writes, edits and bash run in order.
+    // Keep guidance and work that depends on its contents in separate turns.
     CodingAgent,
     // Chat with this credential-free agent: tubeless agent chat-agent --project this-file.
     ChatAgent,

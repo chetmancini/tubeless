@@ -132,6 +132,26 @@ describe("withRetry", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    [0, 0],
+    [Number.MIN_VALUE, 2 ** -49],
+  ])("keeps long retry sequences finite for a base of %s", async (baseDelayMs, expected) => {
+    const delays: number[] = [];
+    await withRetry(
+      async ({ attempt }) => {
+        if (attempt < 1027) throw new Error("retry");
+      },
+      {
+        maxAttempts: 1027,
+        baseDelayMs,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      }
+    );
+    expect(delays.at(-1)).toBe(expected);
+  });
+
   it("caps backoff at maxDelayMs", async () => {
     vi.useFakeTimers();
     const operation = vi

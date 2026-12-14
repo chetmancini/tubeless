@@ -84,6 +84,7 @@ export function defineAgentLoop<
     );
   return compileAgent<Id, Options, Result, State, Registry, Codemode, Defaults>({
     ...definition,
+    source: "script",
     decide: async (state, context) => ({ decision: await decide(state, context), state }),
     dryRun:
       dryRun && (async (state, context) => ({ decision: await dryRun(state, context), state })),
