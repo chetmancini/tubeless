@@ -46,8 +46,8 @@ function projectImport(projectExport: string, specifier: string): string {
  * `@cloudflare/vite-plugin`, so all three are required and pinned together.
  */
 export const CLOUDFLARE_DEV_DEPENDENCIES = {
-  cf: "1.0.0-rc.8",
-  vite: "8.4.1",
+  cf: "1.0.0-rc.9",
+  vite: "8.4.2",
   "@cloudflare/vite-plugin": "2.0.0-rc.8",
 } as const;
 
