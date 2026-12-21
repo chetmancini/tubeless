@@ -27,7 +27,9 @@ describe("parameterized step recipe", () => {
         expectTypeOf(inputs["bounded-quantities"]).toEqualTypeOf<number>();
         expectTypeOf(inputs["valid-prices"]).toEqualTypeOf<number>();
         expectTypeOf<"typo">().not.toExtend<keyof typeof inputs>();
-        return Object.values(inputs).reduce((sum, count) => sum + count, 0);
+        return (
+          inputs["positive-quantities"] + inputs["bounded-quantities"] + inputs["valid-prices"]
+        );
       },
     });
     const pipeline = definePipeline({ id: "joined", steps: [quantities, prices, ...checks, join] });

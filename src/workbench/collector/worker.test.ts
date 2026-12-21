@@ -246,7 +246,10 @@ describe("supervised collector workers over HTTPS", { timeout: 15_000 }, () => {
     );
     expect(state.requests.filter((request) => request.operation === "failure")).toEqual([]);
     expect(state.fixture.readLaunch("launch")?.state).toBe("running");
-    process.kill(worker.pid!, 0);
+    const pid = worker.pid;
+    expect(pid).toEqual(expect.any(Number));
+    if (pid === undefined) throw new Error("worker pid missing");
+    process.kill(pid, 0);
     state.unavailableControl = false;
     expect(await worker.completed).toMatchObject({
       code: 0,
