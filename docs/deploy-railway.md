@@ -21,7 +21,7 @@ installed and signed in:
 
 ```sh
 bunx tubeless init railway
-bun add -d --exact railway@3.22.0
+bun add -d --exact railway@3.23.1
 railway init --name tubeless-studio
 export PATH="$PWD/node_modules/.bin:$PATH"
 railway config plan --file railway/railway.ts
