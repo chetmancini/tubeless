@@ -52,7 +52,7 @@ nothing. Pass `-p <project-file>` when the project is not `./tubeless.project.ts
 Then run the steps it prints:
 
 ```sh
-bun add tubeless && bun add -d --exact cf@1.0.0-rc.9 vite@8.4.4 @cloudflare/vite-plugin@2.0.0-rc.8   # npm install -D -E … / pnpm add -D -E …
+bun add tubeless && bun add -d --exact cf@1.0.0-rc.9 vite@8.4.5 @cloudflare/vite-plugin@2.2.3   # npm install -D -E … / pnpm add -D -E …
 grep -qxF '.cloudflare/' .gitignore 2>/dev/null || printf '\n.cloudflare/\n' >> .gitignore   # cf build output and generated types
 npx cf auth login
 npx cf dev            # Studio on http://localhost:8787 (Access is skipped only on localhost)

@@ -78,7 +78,7 @@
     "eval:agent": "bun run build && node scripts/eval-agent.mjs"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-rc.8",
+    "@cloudflare/vite-plugin": "2.2.3",
     "@dagster-io/dagster-pipes": "0.1.0",
     "@inngest/test": "1.0.0",
     "@interfere/landmines": "0.4.0",
@@ -87,28 +87,28 @@
     "@temporalio/testing": "1.28.0",
     "@temporalio/worker": "1.28.0",
     "@temporalio/workflow": "1.28.0",
-    "@types/aws-lambda": "8.10.165",
+    "@types/aws-lambda": "8.10.166",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
     "ajv": "8.20.0",
     "cf": "1.0.0-rc.9",
-    "inngest": "4.28.0",
-    "knip": "6.56.2",
+    "inngest": "4.28.1",
+    "knip": "6.57.0",
     "miniflare": "5.20261203.0-beta",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.4",
-    "railway": "3.23.1",
-    "tsrs": "7.1.0-rc.5",
-    "typescript": "7.0.2",
+    "railway": "3.26.0",
+    "tsrs": "7.1.0",
+    "typescript": "7.1.2",
     "typescript-floor": "npm:typescript@5.4.5",
-    "vite": "8.4.4",
+    "vite": "8.4.5",
     "vitest": "5.1.2"
   },
   "overrides": {
-    "rimraf": "6.1.4"
+    "rimraf": "6.1.6"
   },
   "exports": {
     "./agent/node": {

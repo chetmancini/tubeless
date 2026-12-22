@@ -47,8 +47,8 @@ function projectImport(projectExport: string, specifier: string): string {
  */
 export const CLOUDFLARE_DEV_DEPENDENCIES = {
   cf: "1.0.0-rc.9",
-  vite: "8.4.4",
-  "@cloudflare/vite-plugin": "2.0.0-rc.8",
+  vite: "8.4.5",
+  "@cloudflare/vite-plugin": "2.2.3",
 } as const;
 
 export const CLOUDFLARE_REMOTE_SETTINGS = "cloudflare/remote.json";
