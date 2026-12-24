@@ -25,10 +25,11 @@ const typecheck = checkStep(
 const docs = checkStep("docs", "Validate the documentation learning surface.", "docs:check");
 const api = checkStep("api", "Verify the generated public API reference.", "api:check");
 const studio = checkStep("studio", "Verify the generated Studio client.", "studio:check");
+const tla = checkStep("tla", "Model-check bounded TypeScript invariants with TLA-ts.", "tla:run");
 const test = checkStep("test", "Run the package test suite.", "test:run");
 const pack = checkStep("pack", "Smoke-test the publishable package artifact.", "pack:verify");
 
-const checks = [lint, knip, format, typecheck, docs, api, studio, test, pack] as const;
+const checks = [lint, knip, format, typecheck, docs, api, studio, tla, test, pack] as const;
 const qualityGate = step("quality-gate", {
   dependsOn: checks,
   description: "Require every package verification step to succeed.",

@@ -40,6 +40,28 @@ rebuilds. `make watch` rebuilds `src/` on change, regenerates the Studio client,
 and re-runs tests; `make studio-check` fails when the served bundle does not match
 its sources.
 
+### Bounded verification
+
+`bun run tla` builds the package and runs [TLA-ts](https://tla-ts.com/llms.txt).
+Use `bun run tla:run` with a current build. The same check runs in `make check`
+and the Node 24 PR job. A failure prints the model, invariant and counterexample
+in the job log and the Tubeless trace.
+
+The [models](scripts/tla/) call the built package directly. They check graph
+ordering, dependency skips, agent limits, batch results, retries, cancellation
+and rate limiting. For example, the rate limiter model tries three calls with
+four intervals, sequential or queued callers and an on-time or late timer.
+A pass covers the stated properties and finite inputs. It does not cover every
+asynchronous interleaving or replace the runtime tests.
+
+To extend coverage, add a `scripts/tla/*.tla.ts` file. Keep each input in model
+state so the trace identifies the failing case. Register the expected input
+count and invariant names in [coverage.ts](scripts/tla/coverage.ts). The gate
+rejects skipped exports, missing invariants and incomplete searches. When
+upgrading `tla`, check its frame and search output against that guard.
+
+### Code quality
+
 Run `make lint` while editing. Oxlint treats correctness findings and unused
 disable directives as errors. If a rule misreads an intentional edge case, name
 the rule on the affected line and explain why. Keep executable examples on

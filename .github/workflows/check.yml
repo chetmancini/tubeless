@@ -53,7 +53,7 @@ jobs:
       # run the complete gate once on node 24. Runtime lanes run the whole test
       # suite and the pack smoke test on the minimum supported Node (22.18.0)
       # and on Node 26.
-      - name: Check
+      - name: Check (including TLA-ts)
         if: matrix.node == 24
         run: make check
       - name: Test and pack
