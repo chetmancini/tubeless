@@ -69,6 +69,15 @@ describe("createAbortError", () => {
     expect(createAbortError(controller.signal, "Retry").message).toBe("Retry aborted: stop");
   });
 
+  it.each([
+    [Symbol("stop"), "Retry aborted: Symbol(stop)"],
+    [Object.create(null), "Retry aborted"],
+  ] as const)("handles an unusual abort reason at index %#", (reason, message) => {
+    const error = createAbortError(AbortSignal.abort(reason), "Retry");
+    expect(error.message).toBe(message);
+    expect(isAbortError(error)).toBe(true);
+  });
+
   it("passes an Error reason through unchanged instead of wrapping it", () => {
     const reason = new Error("network down");
     const controller = new AbortController();
@@ -100,6 +109,22 @@ describe("throwIfAborted", () => {
 });
 
 describe("abortableSleep", () => {
+  it.each([Symbol("stop"), Object.create(null)])(
+    "settles and clears the timer for unusual abort reason %#",
+    async (reason) => {
+      vi.useFakeTimers();
+      try {
+        const controller = new AbortController();
+        const pending = abortableSleep(100, controller.signal, "Retry");
+        controller.abort(reason);
+        await expect(pending).rejects.toSatisfy(isAbortError);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it("resolves immediately for a zero or negative duration without touching the signal", async () => {
     const controller = new AbortController();
     await expect(abortableSleep(0, controller.signal, "Retry")).resolves.toBeUndefined();

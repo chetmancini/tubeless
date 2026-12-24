@@ -1,11 +1,10 @@
-import { abortableSleep, throwIfAborted } from "./abort.js";
+import { createAbortError, MAX_TIMEOUT_DELAY_MS, throwIfAborted } from "./abort.js";
 
-/** Serialize reservations at a fixed minimum interval with cancellation support. */
+/** Resolve waits in arrival order, at least one interval apart, with cancellation support. */
 export class RateLimiter {
   private nextAt = 0;
-  /** Slot of the most recent wait that actually resolved, i.e. whose operation started. */
-  private lastStartedSlot: number | undefined;
-  private readonly pending: { slot: number }[] = [];
+  private readonly pending = new Set<() => void>();
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly intervalMs: number) {
     if (!Number.isFinite(intervalMs)) {
@@ -13,43 +12,47 @@ export class RateLimiter {
     }
   }
 
-  async wait(signal?: AbortSignal): Promise<void> {
-    throwIfAborted(signal, "Rate limit wait");
-    if (this.intervalMs <= 0) return;
-
-    const slot = Math.max(Date.now(), this.nextAt);
-    this.nextAt = slot + this.intervalMs;
-    const reservation = { slot };
-    this.pending.push(reservation);
-
-    try {
-      const waitMs = Math.max(0, slot - Date.now());
-      if (waitMs > 0) {
-        await abortableSleep(waitMs, signal, "Rate limit wait");
+  wait(signal?: AbortSignal): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      throwIfAborted(signal, "Rate limit wait");
+      if (this.intervalMs <= 0) {
+        resolve();
+        return;
       }
-    } catch (error) {
-      this.release(reservation);
-      throw error;
-    } finally {
-      this.forget(reservation);
-    }
-    this.lastStartedSlot = slot;
+
+      const start = () => {
+        signal?.removeEventListener("abort", cancel);
+        resolve();
+      };
+      const cancel = () => {
+        if (!signal || !this.pending.delete(start)) return;
+        if (this.pending.size === 0) {
+          clearTimeout(this.timer);
+          this.timer = undefined;
+        }
+        reject(createAbortError(signal, "Rate limit wait"));
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      this.pending.add(start);
+      if (this.pending.size === 1) this.drain();
+    });
   }
 
-  private forget(reservation: { slot: number }): void {
-    const index = this.pending.indexOf(reservation);
-    if (index >= 0) this.pending.splice(index, 1);
-  }
-
-  private release(reservation: { slot: number }): void {
-    this.forget(reservation);
-    if (this.pending.length > 0) {
-      this.nextAt = Math.max(...this.pending.map((item) => item.slot)) + this.intervalMs;
-      return;
+  private drain(): void {
+    this.timer = undefined;
+    const now = Date.now();
+    if (now >= this.nextAt) {
+      const start = this.pending.values().next().value;
+      if (!start) return;
+      this.pending.delete(start);
+      // A late wake starts a new interval. Never release a backlog in a burst.
+      this.nextAt = now + Math.ceil(this.intervalMs);
+      start();
     }
-    // Nothing queued: roll back only as far as the last started call's spacing;
-    // without one, unlatch so the next caller starts immediately.
-    this.nextAt =
-      this.lastStartedSlot === undefined ? Date.now() : this.lastStartedSlot + this.intervalMs;
+    if (this.pending.size > 0) {
+      // Recheck the deadline after each timer, including partial waits above the cap.
+      const delay = Math.min(this.nextAt - now, MAX_TIMEOUT_DELAY_MS);
+      this.timer = setTimeout(() => this.drain(), delay);
+    }
   }
 }

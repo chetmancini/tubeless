@@ -102,6 +102,10 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
   (`tubeless/batch`) are for lightweight bounded work without child lifecycle
   events. Branch on `ok`; use `completedIndexes` to separate successful `undefined`
   results from holes.
+- To space requests across workers, share one `RateLimiter` from `tubeless/rate-limit`
+  and call `await limiter.wait(context.signal)` before each attempt, including retries.
+  A late timer shifts the next start forward. Cancelling a queued wait frees its
+  place without consuming an interval. See [resumable enrichment](../examples/resumable-enrichment.ts).
 
 ## Caching and artifacts
 

@@ -237,7 +237,7 @@
     {
       "declaration": "./dist/utilities/rate-limit.d.ts",
       "exports": ["RateLimiter"],
-      "sha256": "2e515f229d50dd2d5e0da06426644f405e8259d2d1fd40bc64cbb31fce272dd1",
+      "sha256": "b83a0c1b665a93da338dde360742fcf10480966aa5db0a26c8e927f83e07428c",
       "specifier": "tubeless/rate-limit"
     },
     {

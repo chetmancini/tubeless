@@ -19,12 +19,18 @@ export function isAbortError(cause: unknown): cause is Error {
   return cause instanceof Error && (cause.name === "AbortError" || abortErrors.has(cause));
 }
 
+function errorForReason(reason: unknown, label: string): Error {
+  try {
+    if (reason instanceof Error) return reason;
+    if (reason !== undefined) return new Error(`${label} aborted: ${String(reason)}`);
+  } catch {
+    // A reason can throw during conversion. The abort listener must still reject its wait.
+  }
+  return new Error(`${label} aborted`);
+}
+
 export function createAbortError(signal: AbortSignal, label: string): Error {
-  const { reason } = signal;
-  const error =
-    reason instanceof Error
-      ? reason
-      : new Error(reason === undefined ? `${label} aborted` : `${label} aborted: ${reason}`);
+  const error = errorForReason(signal.reason, label);
   abortErrors.add(error);
   return error;
 }

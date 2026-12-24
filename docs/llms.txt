@@ -13,6 +13,7 @@ Start:
 - Recipe index, find a working example: ./recipes.md
 - First pipeline: ./getting-started.md
 - Execution semantics: ./concepts.md
+- Space concurrent requests and retries with cancellation: ../examples/resumable-enrichment.ts
 - Package README: ../README.md
 
 Agent setup:

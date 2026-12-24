@@ -16,7 +16,7 @@ Package: `tubeless`
 | `tubeless/cli`                   | `./dist/cli/cli.d.ts`                          | `75e43d93cbabb4d2f1c91d4265d01b0dbcdb5c6c9f747ddb35d5fd279887e315` |               33 |
 | `tubeless/batch`                 | `./dist/utilities/batch.d.ts`                  | `856e4e759f1a62a4edd210d0291bc8b3d82b2e3e983bd37d7348bfb2b8993156` |                7 |
 | `tubeless/node`                  | `./dist/node/node.d.ts`                        | `7bc9c944d5f06306a168177a2301fe37b684df99e74b5c20827f5e6419130edc` |               16 |
-| `tubeless/rate-limit`            | `./dist/utilities/rate-limit.d.ts`             | `2e515f229d50dd2d5e0da06426644f405e8259d2d1fd40bc64cbb31fce272dd1` |                1 |
+| `tubeless/rate-limit`            | `./dist/utilities/rate-limit.d.ts`             | `b83a0c1b665a93da338dde360742fcf10480966aa5db0a26c8e927f83e07428c` |                1 |
 | `tubeless/retry`                 | `./dist/utilities/retry.d.ts`                  | `ae8bdf0276b1930e4052f88a4912efe7dc6b857a8a51dcf2399eac0514fc9a0b` |                6 |
 | `tubeless/project`               | `./dist/project/project.d.ts`                  | `6099a84857527613cb34916ba9a10687b346c88c9497615dc625fb60bd60fb10` |                9 |
 | `tubeless/testing`               | `./dist/testing/testing.d.ts`                  | `6f4c89acd91f74a3df1a8644f9c3cbb3a8ffeb461475e7d2995abc76b2cc70a6` |               16 |
@@ -258,9 +258,9 @@ Package: `tubeless`
 
 ### `tubeless/rate-limit`
 
-| Symbol                                                                                            | Description                                                                   |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [`RateLimiter`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/rate-limit.ts#L4) | Serialize reservations at a fixed minimum interval with cancellation support. |
+| Symbol                                                                                            | Description                                                                             |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`RateLimiter`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/rate-limit.ts#L4) | Resolve waits in arrival order, at least one interval apart, with cancellation support. |
 
 ### `tubeless/retry`
 

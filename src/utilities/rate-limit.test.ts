@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_TIMEOUT_DELAY_MS } from "./abort.js";
 import { RateLimiter } from "./rate-limit.js";
 
 describe("RateLimiter", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -12,6 +14,59 @@ describe("RateLimiter", () => {
     const first = limiter.wait();
     expect(vi.getTimerCount()).toBe(0);
     await first;
+  });
+
+  it.each([false, true])("spaces starts after a late timer (already queued=%s)", async (queued) => {
+    vi.useFakeTimers({ now: 0 });
+    const limiter = new RateLimiter(100);
+    await limiter.wait();
+    const second = limiter.wait();
+    const third = queued ? limiter.wait() : undefined;
+    // Both timers may be overdue when the event loop resumes.
+    const now = Date.now;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + 100);
+    await vi.advanceTimersByTimeAsync(100);
+    await second;
+    const started = (third ?? limiter.wait()).then(() => Date.now());
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await started).toBe(300);
+  });
+
+  it.each([1_073_741_824, MAX_TIMEOUT_DELAY_MS, MAX_TIMEOUT_DELAY_MS + 1])(
+    "waits for every queued deadline with interval %i",
+    async (interval) => {
+      vi.useFakeTimers({ now: 0 });
+      const limiter = new RateLimiter(interval);
+      await limiter.wait();
+      const starts = [limiter.wait(), limiter.wait()].map((wait) => wait.then(() => Date.now()));
+      await vi.advanceTimersByTimeAsync(2 * interval);
+      expect(await Promise.all(starts)).toEqual([interval, 2 * interval]);
+    }
+  );
+
+  it("can cancel during the remainder of a long wait", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const limiter = new RateLimiter(MAX_TIMEOUT_DELAY_MS + 100);
+    const controller = new AbortController();
+    await limiter.wait();
+    const pending = limiter.wait(controller.signal);
+    await vi.advanceTimersByTimeAsync(MAX_TIMEOUT_DELAY_MS);
+    controller.abort("stop");
+    await expect(pending).rejects.toThrow("Rate limit wait aborted: stop");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives the next queued caller the first available start after cancellation", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const limiter = new RateLimiter(100);
+    const controller = new AbortController();
+    await limiter.wait();
+    const cancelled = limiter.wait(controller.signal);
+    const next = limiter.wait().then(() => Date.now());
+    controller.abort("stop");
+    await expect(cancelled).rejects.toThrow("Rate limit wait aborted: stop");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await next).toBe(100);
   });
 
   it("spaces out consecutive calls by the interval", async () => {
