@@ -309,9 +309,13 @@ export function createPipelineTraceEmitter(
       emit({
         name: "pipeline.completed",
         payload: {
+          ...(result.activeDurationMs !== undefined
+            ? { activeDurationMs: result.activeDurationMs }
+            : {}),
           dryRun: result.dryRun,
           errorCount: result.errors.length,
           finalized: result.finalized,
+          ...(result.humanWaitMs !== undefined ? { humanWaitMs: result.humanWaitMs } : {}),
           status: result.status,
           stepCount: result.steps.length,
         },
@@ -377,7 +381,13 @@ export function createPipelineTraceEmitter(
         stepId: event.id,
         ...(event.attemptId ? { attemptId: event.attemptId } : {}),
       };
-      const source = event.outputSource ? { outputSource: event.outputSource } : {};
+      const source = {
+        ...(event.outputSource ? { outputSource: event.outputSource } : {}),
+        ...(event.activeDurationMs !== undefined
+          ? { activeDurationMs: event.activeDurationMs }
+          : {}),
+        ...(event.humanWaitMs !== undefined ? { humanWaitMs: event.humanWaitMs } : {}),
+      };
       if (event.status === "completed") {
         emit({ name: "step.complete", payload: { status: event.status, ...source }, ...terminal });
         return;

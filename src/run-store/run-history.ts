@@ -21,8 +21,10 @@ export interface StoredRunOrigin {
 }
 
 export interface StoredRunSummary extends RunHistoryItem {
+  activeDurationMs?: number;
   dryRun: boolean;
   durationMs?: number;
+  humanWaitMs?: number;
   eventCount: number;
   subtreeEventCount: number;
   stepCount: number;
@@ -118,6 +120,8 @@ export function summarizeRun(
     status: run.status,
     dryRun: run.dryRun,
     durationMs: run.durationMs,
+    ...(run.humanWaitMs !== undefined ? { humanWaitMs: run.humanWaitMs } : {}),
+    ...(run.activeDurationMs !== undefined ? { activeDurationMs: run.activeDurationMs } : {}),
     eventCount: run.eventCount,
     subtreeEventCount: index.subtreeEventCount(run.runId),
     stepCount: run.steps.length,

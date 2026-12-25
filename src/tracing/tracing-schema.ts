@@ -64,6 +64,7 @@ const openString = wireString({ allowEmpty: true });
 const requiredString = wireString();
 const boundedString = wireString({ allowEmpty: true, maxLength: PIPELINE_TRACE_STRING_LIMIT });
 const nonnegativeInteger = wireNumber({ integer: true, minimum: 0 });
+const nonnegativeFiniteNumber = wireNumber({ minimum: 0 });
 const finiteNumber = wireNumber();
 const stringList = wireArray(requiredString);
 const boundedStringList = wireArray(requiredString, {
@@ -538,9 +539,11 @@ const pipelineTraceEventSchemas = {
     error: wireOptional(pipelineTraceErrorRefSchema),
     name: wireLiteral("pipeline.completed"),
     payload: wireObject({
+      activeDurationMs: wireOptional(nonnegativeFiniteNumber),
       dryRun: wireBoolean(),
       errorCount: nonnegativeInteger,
       finalized: wireBoolean(),
+      humanWaitMs: wireOptional(nonnegativeFiniteNumber),
       status: wireEnum(
         PIPELINE_RUN_STATUSES,
         (path) => `${path} must be cancelled, completed, or failed`
@@ -617,6 +620,8 @@ const pipelineTraceEventSchemas = {
     error: pipelineTraceErrorRefSchema,
     name: wireLiteral("step.cancelled"),
     payload: wireObject({
+      activeDurationMs: wireOptional(nonnegativeFiniteNumber),
+      humanWaitMs: wireOptional(nonnegativeFiniteNumber),
       status: wireLiteral("cancelled"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -627,6 +632,8 @@ const pipelineTraceEventSchemas = {
     ...traceStepShape,
     name: wireLiteral("step.complete"),
     payload: wireObject({
+      activeDurationMs: wireOptional(nonnegativeFiniteNumber),
+      humanWaitMs: wireOptional(nonnegativeFiniteNumber),
       status: wireLiteral("completed"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -638,6 +645,8 @@ const pipelineTraceEventSchemas = {
     error: pipelineTraceErrorRefSchema,
     name: wireLiteral("step.failed"),
     payload: wireObject({
+      activeDurationMs: wireOptional(nonnegativeFiniteNumber),
+      humanWaitMs: wireOptional(nonnegativeFiniteNumber),
       status: wireLiteral("failed"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -679,7 +688,9 @@ const pipelineTraceEventSchemas = {
     ...traceStepShape,
     name: wireLiteral("step.skipped"),
     payload: wireObject({
+      activeDurationMs: wireOptional(nonnegativeFiniteNumber),
       dependencyId: wireOptional(openString),
+      humanWaitMs: wireOptional(nonnegativeFiniteNumber),
       message: wireOptional(openString),
       reason: wireEnum(PIPELINE_STEP_SKIP_REASONS),
       status: wireLiteral("skipped"),

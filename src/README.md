@@ -151,6 +151,10 @@ Only boundaries that are not obvious from names are listed.
 - `waitForInput` is an ordinary step with an application-owned read callback; core
   has no terminal or UI dependency. Reader errors retain handler provenance
   independently of leaf permit admission.
+- `core/approval/` owns wall-clock human-wait interval exclusion (`human-wait.ts`),
+  canonical SHA-256 request binding, receipt verification, grouped review
+  orchestration, separate standing-permission checks, and dependency-free
+  in-memory reference stores over the host-owned `HumanApprovalStore` contract.
 - `child-execution.ts` owns inherited child runtime context; invocation-specific hooks
   and identities stay with callers. Core carries the agent's opaque execution scope
   through child execution; orchestration steps hold no leaf permit.

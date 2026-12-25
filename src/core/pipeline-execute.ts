@@ -2,6 +2,7 @@ import { type PreparedOptions, validatePipelineOptions } from "./prepared-option
 import { abortableSleep, throwIfAborted as throwIfSignalAborted } from "../utilities/abort.js";
 import { JOURNAL_OUTCOME_UNKNOWN } from "../tracing/tracing-constants.js";
 import { createPipelineLifecycleObserver } from "./lifecycle.js";
+import { humanWaitRecorder } from "./approval/human-wait.js";
 import { createRunId } from "./pipeline-ids.js";
 import {
   bindExecutionJournal,
@@ -98,7 +99,8 @@ export async function executePlannedRun<
     startedAtMs,
     identity,
     runtime.now,
-    lifecycle
+    lifecycle,
+    dryRun ? undefined : humanWaitRecorder(runtime)
   );
   state.start(input.plan, compiled.targetIds);
 
@@ -354,6 +356,8 @@ export async function executePlannedRun<
           log: lifecycle.logger(step.id, attempt.attemptId),
           onArtifact: (record, preview) =>
             lifecycle.recordArtifact(step.id, attempt.attemptId, record, preview),
+          onHumanWait: (waitIntervals, activeIntervals) =>
+            state.recordAttemptTiming(attempt.attemptId, waitIntervals, activeIntervals),
           onProgress: (progress) => state.reportProgress(plannedStep, attempt, progress),
           onReportAttempt: (number, attributes) =>
             lifecycle.reportAttempt(step.id, number, attributes, attempt.attemptId),

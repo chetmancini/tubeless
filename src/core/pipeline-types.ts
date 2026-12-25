@@ -369,6 +369,7 @@ export interface PipelineErrorCause {
 }
 
 interface PipelineStepReportBase {
+  activeDurationMs?: number;
   /** Present once a supplied, test, or cached output is selected, including failed/cancelled validation. */
   outputSource?: PipelineStepOutputSource;
   /** Present when the step started an execution attempt. */
@@ -379,6 +380,7 @@ interface PipelineStepReportBase {
   description?: string;
   /** Wall-clock time when this terminal report was recorded. */
   finishedAtMs: number;
+  humanWaitMs?: number;
   /** Wall-clock time when execution began; absent when the step never started. */
   startedAtMs?: number;
 }
@@ -428,6 +430,7 @@ export type PipelineStepReportStatus = PipelineStepReport["status"];
 export type PipelineRunStatus = "cancelled" | "completed" | "failed";
 
 interface PipelineRunRecord {
+  activeDurationMs?: number;
   definitionIdentity?: PipelineDefinitionIdentity;
   /** Caller-owned identifier shared by related executions, when supplied. */
   correlationId?: string;
@@ -436,6 +439,7 @@ interface PipelineRunRecord {
   /** Run-level errors first, step errors in plan order, then finalization errors. */
   errors: PipelineError[];
   finishedAtMs: number;
+  humanWaitMs?: number;
   parentRunId?: string;
   runId: string;
   startedAtMs: number;
@@ -444,19 +448,10 @@ interface PipelineRunRecord {
   steps: PipelineStepReport[];
   version: typeof RUN_MODEL_VERSION;
 }
-
 /** Versioned public record returned for one pipeline execution. */
 export type PipelineRun<TResult = unknown> =
-  | (PipelineRunRecord & {
-      /** Finalization did not produce a result. Independent of terminal run status. */
-      finalized: false;
-      value?: undefined;
-    })
-  | (PipelineRunRecord & {
-      /** Finalization produced a result. Independent of terminal run status. */
-      finalized: true;
-      value: TResult;
-    });
+  | (PipelineRunRecord & { finalized: false; value?: undefined })
+  | (PipelineRunRecord & { finalized: true; value: TResult });
 
 /**
  * Why a step did not run. Built-in structural reasons keep dependency semantics;

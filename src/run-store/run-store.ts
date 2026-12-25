@@ -82,10 +82,12 @@ export interface StoredPipelineLog {
 }
 
 export interface StoredPipelineAttempt {
+  activeDurationMs?: number;
   outputSource?: PipelineStepOutputSource;
   attemptId: string;
   durationMs?: number;
   finishedAtMs?: number;
+  humanWaitMs?: number;
   /** Reported one-based attempt numbers greater than 1, one entry per retry report. */
   retries: number[];
   startedAtMs: number;
@@ -101,6 +103,7 @@ export type StoredPipelineArtifact = Extract<
 };
 
 export interface StoredPipelineStep {
+  activeDurationMs?: number;
   artifacts?: StoredPipelineArtifact[];
   outputSource?: PipelineStepOutputSource;
   /** One execution attempt; `retries` excludes initial `reportAttempt(1)` telemetry. */
@@ -110,6 +113,7 @@ export interface StoredPipelineStep {
   description?: string;
   durationMs?: number;
   finishedAtMs?: number;
+  humanWaitMs?: number;
   id: string;
   name?: string;
   nestedPipeline?: StoredNestedPipeline;
@@ -132,6 +136,7 @@ export interface StoredPipelineStep {
 }
 
 export interface StoredPipelineRun {
+  activeDurationMs?: number;
   agent?: StoredAgentDefinition;
   agentTurn?: StoredAgentTurnMetadata;
   agentCall?: StoredAgentCallMetadata;
@@ -144,6 +149,7 @@ export interface StoredPipelineRun {
   error?: PipelineTraceError;
   eventCount: number;
   finishedAtMs?: number;
+  humanWaitMs?: number;
   logCount: number;
   logs: StoredPipelineLog[];
   parentRunId?: string;
