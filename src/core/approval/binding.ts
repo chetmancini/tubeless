@@ -15,23 +15,23 @@ const BINDING_VERSION = 1 as const;
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder();
 
+function assertRequest(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new HumanApprovalError("TUBELESS_APPROVAL_INVALID_REQUEST", message);
+}
+
 export function requireNonblankString(value: unknown, field: string): string {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      `${field} must be a nonblank string`
-    );
-  }
+  assertRequest(
+    typeof value === "string" && value.trim().length > 0,
+    `${field} must be a nonblank string`
+  );
   return value;
 }
 
 export function requirePositiveRevision(value: unknown, field = "revision"): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      `${field} must be a positive safe integer`
-    );
-  }
+  assertRequest(
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 1,
+    `${field} must be a positive safe integer`
+  );
   return value;
 }
 
@@ -59,24 +59,15 @@ export function canonicalEqual(left: unknown, right: unknown): boolean {
 function normalizeExecutionIdentity(
   execution: HumanApprovalExecutionIdentity
 ): HumanApprovalExecutionIdentity {
-  if (!isJsonObject(execution)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "execution must be a valid execution identity object"
-    );
-  }
+  assertRequest(isJsonObject(execution), "execution must be a valid execution identity object");
   switch (execution.kind) {
     case "journal": {
-      if (
-        !Array.isArray(execution.path) ||
-        execution.path.length === 0 ||
-        !execution.path.every((segment) => typeof segment === "string")
-      ) {
-        throw new HumanApprovalError(
-          "TUBELESS_APPROVAL_INVALID_REQUEST",
-          "journal execution identity requires a nonempty string path"
-        );
-      }
+      assertRequest(
+        Array.isArray(execution.path) &&
+          execution.path.length > 0 &&
+          execution.path.every((segment) => typeof segment === "string"),
+        "journal execution identity requires a nonempty string path"
+      );
       return { kind: "journal", path: [...execution.path] };
     }
     case "agent": {
@@ -121,18 +112,9 @@ function resolveApprovalExecutionIdentity(
   if (context?.executionJournalPath && context.executionJournalPath.length > 0) {
     return normalizeExecutionIdentity({ kind: "journal", path: context.executionJournalPath });
   }
-  if (context?.execution) {
-    return normalizeExecutionIdentity({
-      kind: "agent",
-      id: context.execution.id,
-      agent: context.execution.agent,
-      turn: context.execution.turn,
-      ...(context.execution.call !== undefined ? { call: context.execution.call } : {}),
-    });
-  }
-  if (context?.runId) {
-    return normalizeExecutionIdentity({ kind: "run", runId: context.runId });
-  }
+  if (context?.execution)
+    return normalizeExecutionIdentity({ kind: "agent", ...context.execution });
+  if (context?.runId) return normalizeExecutionIdentity({ kind: "run", runId: context.runId });
   throw new HumanApprovalError(
     "TUBELESS_APPROVAL_INVALID_REQUEST",
     "Approval request requires an execution identity or active execution context"
@@ -140,23 +122,13 @@ function resolveApprovalExecutionIdentity(
 }
 
 function normalizeApprovalPreview(preview: HumanApprovalPreview): HumanApprovalPreview {
-  if (!isJsonObject(preview)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "preview must be an object with a nonblank summary"
-    );
-  }
+  assertRequest(isJsonObject(preview), "preview must be an object with a nonblank summary");
   const summary = requireNonblankString(preview.summary, "preview.summary");
   const title =
     preview.title === undefined ? undefined : requireNonblankString(preview.title, "preview.title");
   let details: Readonly<Record<string, unknown>> | undefined;
   if (preview.details !== undefined) {
-    if (!isJsonObject(preview.details)) {
-      throw new HumanApprovalError(
-        "TUBELESS_APPROVAL_INVALID_REQUEST",
-        "preview.details must be a plain JSON object"
-      );
-    }
+    assertRequest(isJsonObject(preview.details), "preview.details must be a plain JSON object");
     details = clonePlainJson(preview.details, "preview.details");
   }
   return {
@@ -214,12 +186,7 @@ export async function bindHumanApprovalRequest(
   input: HumanApprovalRequestInput,
   context?: HumanApprovalContext
 ): Promise<HumanApprovalRequest> {
-  if (!isJsonObject(input)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "Approval request input must be an object"
-    );
-  }
+  assertRequest(isJsonObject(input), "Approval request input must be an object");
   const revision =
     input.revision === undefined ? 1 : requirePositiveRevision(input.revision, "revision");
   const execution = resolveApprovalExecutionIdentity(context, input.execution);
@@ -231,23 +198,15 @@ export async function bindHumanApprovalRequest(
 export async function validateBoundApprovalRequest(
   request: HumanApprovalRequest
 ): Promise<HumanApprovalRequest> {
-  if (!isJsonObject(request)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "Approval request must be an object"
-    );
-  }
+  assertRequest(isJsonObject(request), "Approval request must be an object");
   const revision = requirePositiveRevision(request.revision, "revision");
   const execution = normalizeExecutionIdentity(request.execution);
   const core = normalizeRequestCore(request, revision, execution);
   const binding = requireNonblankString(request.binding, "binding");
-  const expectedBinding = await computeApprovalBinding(core);
-  if (binding !== expectedBinding) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "Approval request binding digest does not match its canonical fields"
-    );
-  }
+  assertRequest(
+    binding === (await computeApprovalBinding(core)),
+    "Approval request binding digest does not match its canonical fields"
+  );
   return { ...core, binding };
 }
 

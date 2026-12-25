@@ -22,83 +22,49 @@ export function inheritHumanWait<T extends object>(context: object, target: T, d
   return recorder ? Object.assign(target, { [HUMAN_WAIT_RECORDER]: recorder }) : target;
 }
 
-function clampIntervals(
+function mergeIntervals(
   intervals: readonly TimeInterval[],
-  minMs: number,
-  maxMs: number
+  minMs = -Infinity,
+  maxMs = Infinity
 ): TimeInterval[] {
-  if (!Number.isFinite(minMs) || !Number.isFinite(maxMs) || maxMs <= minMs) return [];
-  const clamped: TimeInterval[] = [];
+  if (intervals.length === 0 || maxMs <= minMs) return [];
+  const valid: TimeInterval[] = [];
   for (const interval of intervals) {
     if (!Number.isFinite(interval.startMs) || !Number.isFinite(interval.endMs)) continue;
     const startMs = Math.max(minMs, interval.startMs);
     const endMs = Math.min(maxMs, interval.endMs);
-    if (endMs > startMs) clamped.push({ startMs, endMs });
+    if (endMs > startMs) valid.push({ startMs, endMs });
   }
-  return clamped;
-}
-
-function mergeIntervals(intervals: readonly TimeInterval[]): TimeInterval[] {
-  if (intervals.length === 0) return [];
-  const sorted = [...intervals].sort(
-    (left, right) => left.startMs - right.startMs || left.endMs - right.endMs
-  );
+  valid.sort((left, right) => left.startMs - right.startMs || left.endMs - right.endMs);
   const merged: TimeInterval[] = [];
-  for (const interval of sorted) {
-    if (interval.endMs <= interval.startMs) continue;
+  for (const interval of valid) {
     const last = merged.at(-1);
-    if (!last || interval.startMs > last.endMs) {
-      merged.push({ startMs: interval.startMs, endMs: interval.endMs });
-    } else if (interval.endMs > last.endMs) {
+    if (!last || interval.startMs > last.endMs) merged.push(interval);
+    else if (interval.endMs > last.endMs)
       merged[merged.length - 1] = { startMs: last.startMs, endMs: interval.endMs };
-    }
   }
   return merged;
 }
 
 function sumIntervals(intervals: readonly TimeInterval[]): number {
   let total = 0;
-  for (const interval of intervals) {
-    if (interval.endMs > interval.startMs) total += interval.endMs - interval.startMs;
-  }
+  for (const interval of intervals) total += interval.endMs - interval.startMs;
   return total;
 }
 
-function subtractIntervals(
-  source: readonly TimeInterval[],
+function invertIntervals(
+  startMs: number,
+  endMs: number,
   excluded: readonly TimeInterval[]
 ): TimeInterval[] {
-  if (source.length === 0) return [];
-  if (excluded.length === 0) return [...source];
-  const remaining: TimeInterval[] = [];
-  let excludedIndex = 0;
-  for (const interval of source) {
-    let cursor = interval.startMs;
-    while (excludedIndex < excluded.length && excluded[excludedIndex].endMs <= cursor) {
-      excludedIndex += 1;
-    }
-    let scan = excludedIndex;
-    while (scan < excluded.length && excluded[scan].startMs < interval.endMs) {
-      const cut = excluded[scan];
-      if (cut.startMs > cursor) {
-        remaining.push({ startMs: cursor, endMs: Math.min(cut.startMs, interval.endMs) });
-      }
-      cursor = Math.max(cursor, cut.endMs);
-      if (cursor >= interval.endMs) break;
-      scan += 1;
-    }
-    if (cursor < interval.endMs) {
-      remaining.push({ startMs: cursor, endMs: interval.endMs });
-    }
+  const gaps: TimeInterval[] = [];
+  let cursor = startMs;
+  for (const interval of excluded) {
+    if (interval.startMs > cursor) gaps.push({ startMs: cursor, endMs: interval.startMs });
+    cursor = interval.endMs;
   }
-  return remaining;
-}
-
-interface ComputedTiming {
-  readonly humanWaitMs: number;
-  readonly activeDurationMs: number;
-  readonly waitIntervals: readonly TimeInterval[];
-  readonly activeIntervals: readonly TimeInterval[];
+  if (cursor < endMs) gaps.push({ startMs: cursor, endMs });
+  return gaps;
 }
 
 function computeTiming(
@@ -106,16 +72,14 @@ function computeTiming(
   finishedAtMs: number,
   waitIntervals: readonly TimeInterval[],
   activeIntervals: readonly TimeInterval[]
-): ComputedTiming {
+) {
   const endMs = Math.max(startedAtMs, finishedAtMs);
-  const fullWindow: readonly TimeInterval[] =
-    endMs > startedAtMs ? [{ startMs: startedAtMs, endMs }] : [];
-  const clampedWait = mergeIntervals(clampIntervals(waitIntervals, startedAtMs, endMs));
-  const clampedActive = mergeIntervals(clampIntervals(activeIntervals, startedAtMs, endMs));
-  const resolvedActive = mergeIntervals([
-    ...subtractIntervals(fullWindow, clampedWait),
-    ...clampedActive,
-  ]);
+  const bounded = Number.isFinite(startedAtMs) && Number.isFinite(endMs) && endMs > startedAtMs;
+  const clampedWait = bounded ? mergeIntervals(waitIntervals, startedAtMs, endMs) : [];
+  const clampedActive = bounded ? mergeIntervals(activeIntervals, startedAtMs, endMs) : [];
+  const resolvedActive = bounded
+    ? mergeIntervals([...invertIntervals(startedAtMs, endMs, clampedWait), ...clampedActive])
+    : [];
   return {
     humanWaitMs: sumIntervals(clampedWait),
     activeDurationMs: sumIntervals(resolvedActive),
@@ -140,11 +104,8 @@ export class RunTimingTracker {
     waitIntervals: readonly TimeInterval[],
     activeIntervals: readonly TimeInterval[] = []
   ): void {
-    let entry = this.#attempts.get(attemptId);
-    if (!entry) {
-      entry = { wait: [], active: [] };
-      this.#attempts.set(attemptId, entry);
-    }
+    const entry = this.#attempts.get(attemptId) ?? { wait: [], active: [] };
+    this.#attempts.set(attemptId, entry);
     entry.wait.push(...waitIntervals);
     entry.active.push(...activeIntervals);
   }
@@ -176,12 +137,12 @@ export class RunTimingTracker {
 
 /** Measure time spent awaiting human input and report it to the enclosing step/run timing recorder. */
 export async function measureHumanWait<T>(
-  context: object & { readonly now?: () => number },
+  context: (object & { readonly now?: () => number }) | undefined,
   work: () => Promise<T>
 ): Promise<T> {
-  const recorder = humanWaitRecorder(context);
+  const recorder = context ? humanWaitRecorder(context) : undefined;
   if (!recorder) return work();
-  const now = context.now ?? Date.now;
+  const now = context?.now ?? Date.now;
   const startMs = now();
   try {
     return await work();

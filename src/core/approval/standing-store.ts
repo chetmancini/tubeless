@@ -28,6 +28,10 @@ export function createMemoryStandingPermissionStore(
     return raw === undefined ? undefined : (JSON.parse(raw) as StandingPermission);
   };
 
+  const isActive = (permission: StandingPermission, atMs: number): boolean =>
+    permission.revokedAtMs === undefined &&
+    (permission.expiresAtMs === undefined || permission.expiresAtMs > atMs);
+
   return {
     async grant(input: StandingPermissionInput) {
       if (!isJsonObject(input)) {
@@ -94,10 +98,7 @@ export function createMemoryStandingPermissionStore(
       for (const raw of records.values()) {
         const permission = JSON.parse(raw) as StandingPermission;
         if (filter?.account !== undefined && permission.account !== filter.account) continue;
-        if (filter?.activeOnly) {
-          if (permission.revokedAtMs !== undefined) continue;
-          if (permission.expiresAtMs !== undefined && permission.expiresAtMs <= currentMs) continue;
-        }
+        if (filter?.activeOnly && !isActive(permission, currentMs)) continue;
         result.push(permission);
       }
       return result;
@@ -109,9 +110,7 @@ export function createMemoryStandingPermissionStore(
       const currentMs = query.nowMs ?? now();
       for (const raw of records.values()) {
         const permission = JSON.parse(raw) as StandingPermission;
-        if (permission.account !== account) continue;
-        if (permission.revokedAtMs !== undefined) continue;
-        if (permission.expiresAtMs !== undefined && permission.expiresAtMs <= currentMs) continue;
+        if (permission.account !== account || !isActive(permission, currentMs)) continue;
         if (matches(structuredClone(permission), structuredClone(action))) {
           return permission;
         }

@@ -52,29 +52,20 @@ async function awaitBoundHumanApproval<TAnswer>(
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   const existing = resolveOpenedReceipt(await store.open(request), request);
   if (existing) return existing;
-  const receipt = await (context
-    ? measureHumanWait(context, () => store.wait(request, context.signal))
-    : store.wait(request));
+  const receipt = await measureHumanWait(context, () => store.wait(request, context?.signal));
   verifyHumanApprovalReceipt(receipt, request);
   return receipt;
 }
 
-async function withLinkedAbort<T>(
-  callerSignal: AbortSignal | undefined,
-  work: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-  const groupAbort = new AbortController();
-  const onCallerAbort = () => groupAbort.abort(callerSignal?.reason);
-  if (callerSignal) {
-    if (callerSignal.aborted) groupAbort.abort(callerSignal.reason);
-    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
-  }
-  try {
-    return await work(groupAbort.signal);
-  } finally {
-    callerSignal?.removeEventListener("abort", onCallerAbort);
-    if (!groupAbort.signal.aborted) groupAbort.abort();
-  }
+async function consumeBoundHumanApproval<TAnswer>(
+  store: HumanApprovalStore<TAnswer>,
+  receiptId: string,
+  request: HumanApprovalRequest,
+  consumerKey: string
+): Promise<HumanApprovalReceipt<TAnswer>> {
+  const consumed = await store.consume({ receiptId, request, consumerKey });
+  verifyHumanApprovalReceipt(consumed, request);
+  return consumed;
 }
 
 /**
@@ -88,8 +79,7 @@ export async function waitForHumanApproval<TAnswer = unknown>(
   context?: HumanApprovalContext
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   assertLiveApprovalContext(context);
-  const request = await bindHumanApprovalRequest(input, context);
-  return awaitBoundHumanApproval(store, request, context);
+  return awaitBoundHumanApproval(store, await bindHumanApprovalRequest(input, context), context);
 }
 
 /**
@@ -135,19 +125,24 @@ export async function waitForHumanApprovalGroup<TAnswer = unknown>(
   }
 
   if (pendingIndexes.length > 0) {
-    const waitAll = () =>
-      withLinkedAbort(context?.signal, (signal) =>
-        Promise.all(
+    await measureHumanWait(context, async () => {
+      const groupAbort = new AbortController();
+      const signal = context?.signal
+        ? AbortSignal.any([context.signal, groupAbort.signal])
+        : groupAbort.signal;
+      try {
+        await Promise.all(
           pendingIndexes.map(async (index) => {
             const request = bound[index];
             const receipt = await store.wait(request, signal);
             verifyHumanApprovalReceipt(receipt, request);
             receipts[index] = receipt;
           })
-        )
-      );
-    if (context) await measureHumanWait(context, waitAll);
-    else await waitAll();
+        );
+      } finally {
+        groupAbort.abort();
+      }
+    });
   }
 
   return receipts as HumanApprovalReceipt<TAnswer>[];
@@ -166,13 +161,7 @@ export async function consumeHumanApproval<TAnswer = unknown>(
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   assertLiveApprovalContext(context);
   const request = await bindHumanApprovalRequest(input, context);
-  const consumed = await store.consume({
-    receiptId: receipt.receiptId,
-    request,
-    consumerKey,
-  });
-  verifyHumanApprovalReceipt(consumed, request);
-  return consumed;
+  return consumeBoundHumanApproval(store, receipt.receiptId, request, consumerKey);
 }
 
 /**
@@ -207,9 +196,7 @@ export async function authorizeHumanAction<TAnswer = unknown>(options: {
       { account: bound.account, action: bound.action, nowMs },
       options.matchesStandingPermission
     );
-    if (matched) {
-      return { kind: "standing", permission: matched };
-    }
+    if (matched) return { kind: "standing", permission: matched };
   }
 
   const receipt = await awaitBoundHumanApproval(options.store, bound, options.context);
@@ -220,13 +207,15 @@ export async function authorizeHumanAction<TAnswer = unknown>(options: {
     );
   }
   if (options.consumerKey !== undefined) {
-    const consumed = await options.store.consume({
-      receiptId: receipt.receiptId,
-      request: bound,
-      consumerKey: options.consumerKey,
-    });
-    verifyHumanApprovalReceipt(consumed, bound);
-    return { kind: "one-time", receipt: consumed };
+    return {
+      kind: "one-time",
+      receipt: await consumeBoundHumanApproval(
+        options.store,
+        receipt.receiptId,
+        bound,
+        options.consumerKey
+      ),
+    };
   }
   return { kind: "one-time", receipt };
 }

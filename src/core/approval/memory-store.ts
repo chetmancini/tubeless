@@ -10,7 +10,6 @@ import {
 } from "./binding.js";
 import {
   HumanApprovalError,
-  type HumanApprovalGroup,
   type HumanApprovalGroupItem,
   type HumanApprovalReceipt,
   type HumanApprovalRecord,
@@ -184,14 +183,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
           ...(record.receipt ? { receipt: record.receipt } : {}),
         });
       }
-      const result: HumanApprovalGroup<TAnswer> = {
-        groupId: group,
-        items,
-        pendingCount,
-        approvedCount,
-        deniedCount,
-      };
-      return result;
+      return { groupId: group, items, pendingCount, approvedCount, deniedCount };
     },
 
     async respond(response: HumanApprovalResponseInput<TAnswer>) {
@@ -238,17 +230,12 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
       }
       if (record.status === "answered" && record.receipt) {
         const existing = record.receipt;
-        const sameAnswer =
-          (existing.answer === undefined && answer === undefined) ||
-          (existing.answer !== undefined &&
-            answer !== undefined &&
-            canonicalEqual(existing.answer, answer));
         const sameReceiptId =
           explicitReceiptId === undefined || explicitReceiptId === existing.receiptId;
         if (
           existing.decision === response.decision &&
           existing.decidedBy === decidedBy &&
-          sameAnswer &&
+          canonicalEqual(existing.answer, answer) &&
           sameReceiptId
         ) {
           return existing;
@@ -314,11 +301,8 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
       let waiter!: PendingWaiter<TAnswer>;
       const pending = new Promise<HumanApprovalReceipt<TAnswer>>((resolve, reject) => {
         waiter = { revision, binding, resolve, reject };
-        let set = waiters.get(requestId);
-        if (!set) {
-          set = new Set();
-          waiters.set(requestId, set);
-        }
+        const set = waiters.get(requestId) ?? new Set<PendingWaiter<TAnswer>>();
+        waiters.set(requestId, set);
         set.add(waiter);
       });
       try {
