@@ -99,6 +99,7 @@ function summarizeJobResult(result: AgentBackgroundCommandResult): string {
  */
 export const backgroundCommandTools = Object.freeze({
   bash_start: defineToolWithActivity({
+    exclusive: true,
     description: `Start a bash command in the run cwd or a supplied cwd through the environment's background command manager. Wait up to waitMs (default ${DEFAULT_BASH_TIMEOUT_MS}, maximum ${MAX_BASH_TIMEOUT_MS}; 0 returns once started) for completion; if still running, return status "running" with jobId without stopping it. Later use bash_wait or bash_cancel with that jobId instead of relaunching. Combined output is capped at ${outputLimit}. Use null for defaults. Skipped in dry runs.`,
     inputSchema: toolObject({
       command: boundedText(32_768, "code units"),
@@ -126,6 +127,7 @@ export const backgroundCommandTools = Object.freeze({
     summarize: summarizeJobResult,
   }),
   bash_cancel: defineToolWithActivity({
+    exclusive: true,
     description:
       "Cancel a running background bash job by jobId, stopping owned processes and releasing concurrency capacity once closed. Returns the terminal outcome, or the recorded outcome if the job already finished. Skipped in dry runs.",
     inputSchema: toolObject({ jobId }),
@@ -141,7 +143,3 @@ export const backgroundCommandTools = Object.freeze({
 
 /** Opt-in `bash_start`, `bash_wait` and `bash_cancel` tool registry. */
 export type BackgroundCommandTools = typeof backgroundCommandTools;
-
-export function isExclusiveBackgroundCommandTool(tool: unknown): boolean {
-  return tool === backgroundCommandTools.bash_start || tool === backgroundCommandTools.bash_cancel;
-}

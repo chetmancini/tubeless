@@ -31,6 +31,7 @@ const tools = new WeakMap<
   ToolDefinition<StandardSchemaV1, StandardSchemaV1> & {
     inputJsonSchema: Readonly<Record<string, unknown>>;
     activity?: ToolActivityFormat;
+    exclusive: boolean;
   }
 >();
 
@@ -47,14 +48,17 @@ export function defineToolWithActivity<
   const Result extends StandardSchemaV1,
 >(
   definition: ToolDefinition<Arguments, Result> &
-    ToolActivityFormat<Output<Arguments>, Output<Result>>
+    ToolActivityFormat<Output<Arguments>, Output<Result>> & {
+      readonly exclusive?: boolean;
+    }
 ): AgentTool<Input<Arguments>, Output<Result>> {
-  return createTool(definition, definition);
+  return createTool(definition, definition, definition.exclusive);
 }
 
 function createTool<Arguments extends StandardSchemaV1, Result extends StandardSchemaV1>(
   definition: ToolDefinition<Arguments, Result>,
-  activity?: ToolActivityFormat<Output<Arguments>, Output<Result>>
+  activity?: ToolActivityFormat<Output<Arguments>, Output<Result>>,
+  exclusive = false
 ): AgentTool<Input<Arguments>, Output<Result>> {
   checkDescription(definition.description);
   checkSchema(definition.outputSchema, "Tool output");
@@ -75,7 +79,7 @@ function createTool<Arguments extends StandardSchemaV1, Result extends StandardS
     "Tool input"
   );
   const tool = Object.freeze({}) as AgentTool<Input<Arguments>, Output<Result>>;
-  tools.set(tool, { ...definition, inputJsonSchema, activity });
+  tools.set(tool, { ...definition, inputJsonSchema, activity, exclusive });
   return tool;
 }
 
@@ -91,6 +95,7 @@ export interface ToolInvocation {
 export interface CompiledHandlerTool {
   readonly kind: "handler";
   readonly replay: "safe" | "unsafe";
+  readonly exclusive: boolean;
   readonly name: string;
   readonly description: string;
   readonly inputSchema: StandardSchemaV1;
@@ -141,6 +146,7 @@ export function compileTool(
     description,
     replay = "unsafe",
     activity,
+    exclusive,
   } = definition;
   const invoke = async (handler: typeof run, context: PipelineStepContext<ToolInvocation>) => {
     context.reportAttempt(1, context.options.attributes);
@@ -166,6 +172,7 @@ export function compileTool(
   return {
     kind: "handler",
     replay,
+    exclusive,
     name,
     description,
     inputSchema,

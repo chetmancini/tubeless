@@ -111,33 +111,15 @@ function unwrapOutcome(outcome: BackgroundJobOutcome): AgentBackgroundCommandRes
   return outcome.result;
 }
 
-function raceSignal<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(createAbortError(signal, "Background command"));
+/** Await a non-rejecting promise with optional AbortSignal cancellation and optional timeout fallback. */
+function awaitWithBounds<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  timeout?: { readonly ms: number; readonly fallback: () => T }
+): Promise<T> {
+  if (!signal && !timeout) return promise;
+  if (signal?.aborted) return Promise.reject(createAbortError(signal, "Background command"));
   return new Promise<T>((resolveResult, rejectResult) => {
-    const onAbort = () => {
-      rejectResult(createAbortError(signal, "Background command"));
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", onAbort);
-        resolveResult(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
-        rejectResult(error);
-      }
-    );
-  });
-}
-
-function waitForJob(
-  job: ManagedBackgroundJob,
-  waitMs: number,
-  signal: AbortSignal | undefined
-): Promise<AgentBackgroundCommandResult> {
-  return new Promise<AgentBackgroundCommandResult>((resolveResult, rejectResult) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cleanup = () => {
@@ -150,25 +132,34 @@ function waitForJob(
       cleanup();
       rejectResult(createAbortError(signal!, "Background command"));
     };
-    if (signal?.aborted) {
-      onAbort();
-      return;
-    }
     signal?.addEventListener("abort", onAbort, { once: true });
-    timer = setTimeout(() => {
+    if (timeout) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolveResult(timeout.fallback());
+      }, timeout.ms);
+    }
+    void promise.then((value) => {
       if (settled) return;
       settled = true;
       cleanup();
-      resolveResult(job.snapshot());
-    }, waitMs);
-    void job.done.then((outcome) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (outcome.ok) resolveResult(outcome.result);
-      else rejectResult(outcome.error);
+      resolveResult(value);
     });
   });
+}
+
+async function waitForJob(
+  job: ManagedBackgroundJob,
+  waitMs: number,
+  signal: AbortSignal | undefined
+): Promise<AgentBackgroundCommandResult> {
+  const outcome = await awaitWithBounds<BackgroundJobOutcome>(job.done, signal, {
+    ms: waitMs,
+    fallback: () => ({ ok: true, result: job.snapshot() }),
+  });
+  return unwrapOutcome(outcome);
 }
 
 const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] =
@@ -183,10 +174,7 @@ function killAllLiveJobs() {
 function unregisterHostHooks() {
   if (!hostHooksRegistered) return;
   process.removeListener("exit", killAllLiveJobs);
-  for (const signal of SHUTDOWN_SIGNALS) {
-    const handler = shutdownHandlers.get(signal);
-    if (handler) process.removeListener(signal, handler);
-  }
+  for (const [signal, handler] of shutdownHandlers) process.removeListener(signal, handler);
   hostHooksRegistered = false;
 }
 
@@ -221,9 +209,9 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   close(): Promise<void>;
 } {
   const settings = resolveOptions(options);
-  const grouped = process.platform !== "win32";
   const activeJobs = new Map<string, ManagedBackgroundJob>();
   const retainedJobs = new Map<string, RetainedEntry>();
+  const discardedJobs = new Set<string>();
   let managerClosed = false;
   let closing: Promise<void> | undefined;
 
@@ -253,6 +241,21 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     if (managerClosed) throw new Error("Background command manager is closed");
   };
 
+  const lookupJob = (
+    jobId: string
+  ):
+    | { readonly kind: "retained"; readonly result: AgentBackgroundCommandResult }
+    | { readonly kind: "active"; readonly job: ManagedBackgroundJob } => {
+    const retained = retainedJobs.get(jobId);
+    if (retained) return { kind: "retained", result: retained.result };
+    const active = activeJobs.get(jobId);
+    if (active) return { kind: "active", job: active };
+    throw new ToolError(
+      "BACKGROUND_JOB_NOT_FOUND",
+      `Background command job not found or expired: ${jobId}`
+    );
+  };
+
   const start = async (
     input: AgentBackgroundCommandStartInput,
     context: AgentEnvironmentContext
@@ -272,39 +275,31 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
       jobId,
       command: input.command,
       cwd,
-      grouped,
       maxRuntimeMs: settings.maxRuntimeMs,
-      onClosed(closedId, result, discard) {
-        const finished = activeJobs.get(closedId);
-        activeJobs.delete(closedId);
-        if (finished) untrackLiveJob(finished);
-        if (result && !discard) retainResult(closedId, result);
-      },
     });
     activeJobs.set(jobId, job);
     trackLiveJob(job);
-
-    const abortStart = async (signal: AbortSignal): Promise<never> => {
-      job.discardOnClose = true;
-      job.stop("cancelled");
-      await job.done;
-      throw createAbortError(signal, "Background command");
-    };
+    void job.done.then((outcome) => {
+      activeJobs.delete(jobId);
+      untrackLiveJob(job);
+      const discarded = discardedJobs.delete(jobId);
+      if (outcome.ok && !discarded) retainResult(jobId, outcome.result);
+    });
 
     try {
-      const started = await raceSignal(job.ready, context.signal);
+      const started = await awaitWithBounds(job.ready, context.signal);
       if (!started.ok) throw started.error;
-    } catch (error) {
-      if (context.signal?.aborted) return abortStart(context.signal);
-      throw error;
-    }
-    if (context.signal?.aborted) return abortStart(context.signal);
-    if (job.isClosed()) return unwrapOutcome(await job.done);
-    if (waitMs === 0) return job.snapshot();
-    try {
+      if (waitMs === 0) return job.snapshot();
       return await waitForJob(job, waitMs, context.signal);
     } catch (error) {
-      if (context.signal?.aborted) return abortStart(context.signal);
+      if (context.signal?.aborted) {
+        discardedJobs.add(jobId);
+        deleteRetained(jobId);
+        job.stop("cancelled");
+        await job.done;
+        discardedJobs.delete(jobId);
+        throw createAbortError(context.signal, "Background command");
+      }
       throw error;
     }
   };
@@ -316,16 +311,8 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     throwIfAborted(context.signal, "Background command");
     ensureOpen();
     const waitMs = resolveWaitMs(input.waitMs, 1);
-    const retained = retainedJobs.get(input.jobId);
-    if (retained) return retained.result;
-    const active = activeJobs.get(input.jobId);
-    if (!active) {
-      throw new ToolError(
-        "BACKGROUND_JOB_NOT_FOUND",
-        `Background command job not found or expired: ${input.jobId}`
-      );
-    }
-    return waitForJob(active, waitMs, context.signal);
+    const entry = lookupJob(input.jobId);
+    return entry.kind === "retained" ? entry.result : waitForJob(entry.job, waitMs, context.signal);
   };
 
   const cancel = async (
@@ -334,17 +321,10 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
     ensureOpen();
-    const retained = retainedJobs.get(input.jobId);
-    if (retained) return retained.result;
-    const active = activeJobs.get(input.jobId);
-    if (!active) {
-      throw new ToolError(
-        "BACKGROUND_JOB_NOT_FOUND",
-        `Background command job not found or expired: ${input.jobId}`
-      );
-    }
-    active.stop("cancelled");
-    return unwrapOutcome(await raceSignal(active.done, context.signal));
+    const entry = lookupJob(input.jobId);
+    if (entry.kind === "retained") return entry.result;
+    entry.job.stop("cancelled");
+    return unwrapOutcome(await awaitWithBounds(entry.job.done, context.signal));
   };
 
   const close = () => {
@@ -354,7 +334,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     retainedJobs.clear();
     const jobs = [...activeJobs.values()];
     for (const job of jobs) {
-      job.discardOnClose = true;
+      discardedJobs.add(job.jobId);
       job.stop("cancelled");
     }
     closing = Promise.all(jobs.map((job) => job.done)).then(() => {

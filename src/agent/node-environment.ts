@@ -89,23 +89,17 @@ async function projectInstructions(
 export function createNodeAgentEnvironment(
   options: NodeAgentEnvironmentOptions = {}
 ): NodeAgentEnvironment {
-  if (
-    options.backgroundCommands !== undefined &&
-    typeof options.backgroundCommands !== "boolean" &&
-    (options.backgroundCommands === null ||
-      typeof options.backgroundCommands !== "object" ||
-      Array.isArray(options.backgroundCommands))
-  ) {
-    throw new Error(
-      "createNodeAgentEnvironment backgroundCommands must be a boolean or options object"
-    );
+  const setting = options.backgroundCommands;
+  let background: ReturnType<typeof createNodeBackgroundCommands> | undefined;
+  if (setting === true) background = createNodeBackgroundCommands();
+  else if (setting !== undefined && setting !== false) {
+    if (setting === null || typeof setting !== "object" || Array.isArray(setting)) {
+      throw new Error(
+        "createNodeAgentEnvironment backgroundCommands must be a boolean or options object"
+      );
+    }
+    background = createNodeBackgroundCommands(setting);
   }
-  const background =
-    options.backgroundCommands === true
-      ? createNodeBackgroundCommands()
-      : options.backgroundCommands && typeof options.backgroundCommands === "object"
-        ? createNodeBackgroundCommands(options.backgroundCommands)
-        : undefined;
   const close = () => background?.close() ?? Promise.resolve();
   return Object.freeze({
     id: options.id ?? "node:local",
