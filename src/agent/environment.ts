@@ -11,6 +11,72 @@ export interface AgentProjectInstruction {
   readonly content: string;
 }
 
+/** Status of a managed background command owned by an agent environment. */
+export type AgentBackgroundCommandStatus = "running" | "completed" | "timed_out" | "cancelled";
+
+/** Bounded snapshot or terminal outcome for a managed background command. */
+export interface AgentBackgroundCommandResult {
+  /** Stable identifier owned by the environment for waiting or cancelling without relaunching. */
+  readonly jobId: string;
+  readonly status: AgentBackgroundCommandStatus;
+  readonly cwd: string;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number | null;
+  readonly signal: string | null;
+  /** True only when a terminal job ended without reporting either an exit code or a signal. */
+  readonly exitStatusMissing: boolean;
+  readonly timedOut: boolean;
+  readonly cancelled: boolean;
+  readonly truncated: boolean;
+}
+
+/** Input to start a managed background command in a capable environment. */
+export interface AgentBackgroundCommandStartInput {
+  readonly command: string;
+  readonly cwd?: string | null;
+  readonly waitMs?: number | null;
+}
+
+/** Input to wait for an existing managed background command by ID. */
+export interface AgentBackgroundCommandWaitInput {
+  readonly jobId: string;
+  readonly waitMs?: number | null;
+}
+
+/** Input to cancel an owned managed background command by ID. */
+export interface AgentBackgroundCommandCancelInput {
+  readonly jobId: string;
+}
+
+/** Opt-in environment capability that owns background command jobs, waits, limits and cleanup. */
+export interface AgentBackgroundCommands {
+  /**
+   * Start a bash command and wait up to `waitMs` before handing back a running job.
+   * Return at most 16 KiB of combined UTF-8 stdout/stderr.
+   */
+  start(
+    input: AgentBackgroundCommandStartInput,
+    context: AgentEnvironmentContext
+  ): Awaitable<AgentBackgroundCommandResult>;
+  /**
+   * Wait for an existing job by ID without relaunching it. Aborting `context.signal`
+   * cancels only this wait and leaves the job owned by the environment.
+   */
+  wait(
+    input: AgentBackgroundCommandWaitInput,
+    context: AgentEnvironmentContext
+  ): Awaitable<AgentBackgroundCommandResult>;
+  /**
+   * Stop an owned running job, release its concurrency capacity once closed, and return
+   * its terminal outcome. Already-terminal retained jobs return their recorded outcome.
+   */
+  cancel(
+    input: AgentBackgroundCommandCancelInput,
+    context: AgentEnvironmentContext
+  ): Awaitable<AgentBackgroundCommandResult>;
+}
+
 /** Filesystem and command capabilities supplied by a local or remote workspace. */
 export interface AgentEnvironment {
   /** Stable namespace identity; equal IDs refer to the same workspace authority. */
@@ -73,6 +139,8 @@ export interface AgentEnvironment {
     truncated: boolean;
     skippedFiles: number;
   }>;
+  /** Optional opt-in capability for managed background bash commands. */
+  readonly backgroundCommands?: AgentBackgroundCommands;
 }
 
 /** A workspace capability or a factory resolved once per live agent invocation. */
@@ -100,6 +168,14 @@ export function checkEnvironment(environment: AgentEnvironment): AgentEnvironmen
   ] as const)
     if (typeof environment[name] !== "function")
       throw new Error(`Agent environment requires ${name}`);
+  if (environment.backgroundCommands !== undefined) {
+    const background = environment.backgroundCommands;
+    if (!background || typeof background !== "object")
+      throw new Error("Agent environment backgroundCommands must be an object");
+    for (const name of ["start", "wait", "cancel"] as const)
+      if (typeof background[name] !== "function")
+        throw new Error(`Agent environment backgroundCommands requires ${name}`);
+  }
   return environment;
 }
 

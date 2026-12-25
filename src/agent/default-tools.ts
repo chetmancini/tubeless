@@ -1,16 +1,22 @@
 import {
   wireArray,
   wireBoolean,
-  wireCustom,
   wireEnum,
-  wireNumber,
   wireObject,
   wireRefine,
-  wireString,
   wireUnion,
   type WireSchema,
 } from "../tracing/wire-schema.js";
-import { optionalToolField, toolObject } from "./default-tool-schema.js";
+import {
+  boundedInt,
+  boundedText,
+  checkToolOutputBytes,
+  optionalToolField,
+  toolCount,
+  toolNull,
+  toolObject,
+  toolPath,
+} from "./default-tool-schema.js";
 import { defineToolWithActivity } from "./tools.js";
 import { environmentOperation, type AgentEnvironment } from "./environment.js";
 import { toolPreview } from "./tool-progress.js";
@@ -32,46 +38,11 @@ import {
 
 const fileLimit = `${MAX_FILE_BYTES / (1024 * 1024)} MiB`;
 const outputLimit = `${MAX_OUTPUT_BYTES / 1024} KiB`;
-const encoder = new TextEncoder();
-function boundedText(maxLength: number, unit: "code units" | "UTF-8 bytes", allowEmpty = false) {
-  const string = wireString({ allowEmpty });
-  return wireRefine(
-    string,
-    (value, path) => {
-      const size = unit === "code units" ? value.length : encoder.encode(value).length;
-      if (size > maxLength)
-        throw new Error(`${path} exceeds ${maxLength} ${unit} by ${size - maxLength}`);
-    },
-    { ...string.jsonSchema, maxLength }
-  );
-}
-const path = boundedText(4096, "code units");
-
-function checkOutputBytes(parts: readonly string[]) {
-  let bytes = 0;
-  for (const part of parts) {
-    bytes += encoder.encode(part).length;
-    if (bytes > MAX_OUTPUT_BYTES)
-      throw new Error(`Tool output content exceeds ${MAX_OUTPUT_BYTES} UTF-8 bytes`);
-  }
-}
-
+const path = toolPath;
 const text = boundedText(MAX_FILE_BYTES, "UTF-8 bytes", true);
-const count = wireNumber({ integer: true, minimum: 0 });
-function positive(maximum: number) {
-  const number = wireNumber({ integer: true, minimum: 1 });
-  return wireRefine(
-    number,
-    (value, path) => {
-      if (value > maximum) throw new Error(`${path} exceeds ${maximum} by ${value - maximum}`);
-    },
-    { ...number.jsonSchema, maximum }
-  );
-}
-const nullValue = wireCustom<null>({ type: "null" }, (value) => {
-  if (value !== null) throw new Error("Expected null");
-  return null;
-});
+const count = toolCount;
+const positive = (maximum: number) => boundedInt(1, maximum);
+const nullValue = toolNull;
 const written = toolObject({ path, bytes: count });
 const listEntries: WireSchema<Readonly<Awaited<ReturnType<AgentEnvironment["list"]>>["entries"]>> =
   wireRefine(
@@ -82,7 +53,7 @@ const listEntries: WireSchema<Readonly<Awaited<ReturnType<AgentEnvironment["list
       }),
       { maxItems: MAX_LIST_ENTRIES }
     ),
-    (entries) => checkOutputBytes(entries.map(({ name }) => name))
+    (entries) => checkToolOutputBytes(entries.map(({ name }) => name))
   );
 const searchMatches: WireSchema<
   Readonly<Awaited<ReturnType<AgentEnvironment["search"]>>["matches"]>
@@ -97,7 +68,7 @@ const searchMatches: WireSchema<
       maxItems: MAX_SEARCH_MATCHES,
     }
   ),
-  (matches) => checkOutputBytes(matches.flatMap(({ path, text }) => [path, text]))
+  (matches) => checkToolOutputBytes(matches.flatMap(({ path, text }) => [path, text]))
 );
 
 function read(input: Parameters<AgentEnvironment["read"]>[0], context: AgentToolContext) {
@@ -176,7 +147,7 @@ export const defaultTools = Object.freeze({
         timedOut: wireBoolean(),
         truncated: wireBoolean(),
       },
-      ({ stdout, stderr }) => checkOutputBytes([stdout, stderr])
+      ({ stdout, stderr }) => checkToolOutputBytes([stdout, stderr])
     ),
     run: (input, context) =>
       environmentOperation(context, () => context.environment.bash(input, context)),

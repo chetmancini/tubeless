@@ -261,6 +261,10 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
   only for loops, aggregation, or large tool inventories.
 - Chat with `tubeless agent`; keep an agent's default `{ task }`/`{ answer }` schemas
   for it. Use `createAgentSession(agent)` for conversations in your own app.
+- Keep default `bash` timeout-and-stop. For long commands that outlive a turn, opt a
+  capable environment in (`createNodeAgentEnvironment({ backgroundCommands })` or
+  `AgentEnvironment.backgroundCommands`) and spread `backgroundCommandTools` into `tools`;
+  always close local background environments (`await using` or `close()`).
 - Everything else is in [agents](./agents.md) and the `examples/agent-*.ts` recipes
   (MCP, code mode, durability, environments, transcripts, evaluation, providers).
   Use `createAgentTranscriptCollector` and `createAgentTestWorkspace` from

@@ -1,8 +1,9 @@
 // Type-checked only: never executed.
-import { defineAgent, type AgentModel } from "tubeless/agent";
+import { backgroundCommandTools, defineAgent, type AgentModel } from "tubeless/agent";
 import {
   createNodeAgentEnvironment,
   openSqliteAgentCheckpointStore,
+  type NodeAgentEnvironment,
   type SqliteAgentCheckpointStore,
 } from "tubeless/agent/node";
 import {
@@ -41,14 +42,20 @@ const checkpointed: Promise<void> = withCheckpointedBatch(
   async () => undefined
 );
 
+const backgroundEnv: NodeAgentEnvironment = createNodeAgentEnvironment({
+  id: "packed-consumer-bg",
+  backgroundCommands: { maxConcurrent: 2 },
+});
 const environmentAgent = defineAgent({
   id: "packed-node-environment-agent",
   model: nodeModel,
-  environment: () => createNodeAgentEnvironment({ id: "packed-consumer" }),
+  environment: () => backgroundEnv,
+  tools: backgroundCommandTools,
   projectContext: false,
 });
 const listed: Promise<{ answer: string }> = environmentAgent.runOrThrow({
   task: "list the workspace",
 });
+const closed: Promise<void> = backgroundEnv.close();
 
 const store: Promise<SqliteAgentCheckpointStore> = openSqliteAgentCheckpointStore(checkpointFile);
