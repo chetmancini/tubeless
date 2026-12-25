@@ -1,4 +1,10 @@
 import { executionScope } from "./execution-scope.js";
+import {
+  HUMAN_WAIT_RECORDER,
+  measureHumanWait,
+  type HumanWaitRecorder,
+  type TimeInterval,
+} from "./approval/human-wait.js";
 import { PipelineHandlerFailure } from "./pipeline-execution-error.js";
 import {
   STEP_CACHE,
@@ -66,6 +72,10 @@ export async function executeStepAttempt<TOptions extends object>(input: {
   inputs: Record<string, unknown>;
   log: PipelineLogger;
   onArtifact?(record: ArtifactRecord, preview: boolean): void;
+  onHumanWait?(
+    waitIntervals: readonly TimeInterval[],
+    activeIntervals?: readonly TimeInterval[]
+  ): void;
   onProgress(progress: PipelineStepProgress): void;
   onReportAttempt(attempt: number, attributes?: PipelineTraceAttributes): void;
   outputBoundary: string;
@@ -76,8 +86,17 @@ export async function executeStepAttempt<TOptions extends object>(input: {
   const handlerOwned = !step[STEP_NESTED_PIPELINE] && !step[STEP_ORCHESTRATION];
   const leaf = handlerOwned && !step[STEP_INPUT];
   let acceptsReports = true;
+  const waitRecorder: HumanWaitRecorder | undefined =
+    !input.dryRun && input.onHumanWait
+      ? {
+          record: (waitIntervals, activeIntervals) => {
+            if (acceptsReports) input.onHumanWait?.(waitIntervals, activeIntervals);
+          },
+        }
+      : undefined;
   const stepContext = {
     ...input.context,
+    ...(waitRecorder ? { [HUMAN_WAIT_RECORDER]: waitRecorder } : {}),
     recordArtifact: (record: ArtifactRecord) => {
       if (!acceptsReports) return;
       const snapshot = artifactRecordSchema.decode(record, "artifact record");
@@ -94,9 +113,15 @@ export async function executeStepAttempt<TOptions extends object>(input: {
   };
   const run = async () => {
     try {
-      return input.dryRun && typeof step.dryRun === "function"
-        ? await step.dryRun(input.inputs, stepContext)
-        : await step.run(input.inputs, stepContext);
+      if (input.dryRun && typeof step.dryRun === "function") {
+        return await step.dryRun(input.inputs, stepContext);
+      }
+      if (!input.dryRun && step[STEP_INPUT]) {
+        return await measureHumanWait(stepContext, () =>
+          Promise.resolve(step.run(input.inputs, stepContext))
+        );
+      }
+      return await step.run(input.inputs, stepContext);
     } catch (error) {
       throw handlerOwned ? new PipelineHandlerFailure(error) : error;
     } finally {

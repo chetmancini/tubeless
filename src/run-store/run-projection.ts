@@ -33,6 +33,19 @@ function attemptStatus(status: StoredPipelineStep["status"]): StoredPipelineAtte
   return status === "planned" ? "running" : status;
 }
 
+function assignOptionalTiming(
+  target: { humanWaitMs?: number; activeDurationMs?: number },
+  source: object | undefined
+): void {
+  if (!source) return;
+  if ("humanWaitMs" in source && typeof source.humanWaitMs === "number") {
+    target.humanWaitMs = source.humanWaitMs;
+  }
+  if ("activeDurationMs" in source && typeof source.activeDurationMs === "number") {
+    target.activeDurationMs = source.activeDurationMs;
+  }
+}
+
 export function projectPipelineLog(
   event: Extract<StoredPipelineEvent, { name: "pipeline.log" }>
 ): StoredPipelineLog {
@@ -50,6 +63,8 @@ export class RunProjection {
         status: StoredPipelineRunStatus;
         timestampMs: number;
         durationMs?: number;
+        humanWaitMs?: number;
+        activeDurationMs?: number;
         error?: PipelineTraceError;
       }
     | undefined;
@@ -114,6 +129,8 @@ export class RunProjection {
         status: event.payload.status,
         timestampMs: event.timestampMs,
         durationMs: event.durationMs,
+        humanWaitMs: event.payload.humanWaitMs,
+        activeDurationMs: event.payload.activeDurationMs,
         error: event.error ? structuredClone(event.error) : undefined,
       };
     }
@@ -166,6 +183,7 @@ export class RunProjection {
         attempt.status = attemptStatus(terminal);
         attempt.finishedAtMs = event.timestampMs;
         attempt.durationMs = event.durationMs;
+        assignOptionalTiming(attempt, event.payload);
       }
     }
     if (event.name === "step.running") {
@@ -185,6 +203,7 @@ export class RunProjection {
       step.status = terminal;
       step.finishedAtMs = event.timestampMs;
       step.durationMs = event.durationMs;
+      assignOptionalTiming(step, event.payload);
       if (event.durationMs !== undefined) step.startedAtMs = event.timestampMs - event.durationMs;
       if (event.name === "step.skipped") step.skipReason = event.payload.reason;
     }
@@ -210,6 +229,7 @@ export class RunProjection {
     if (this.#identity.correlationId !== undefined)
       run.correlationId = this.#identity.correlationId;
     if (completed?.durationMs !== undefined) run.durationMs = completed.durationMs;
+    assignOptionalTiming(run, completed);
     if (completed?.error) run.error = structuredClone(completed.error);
     if (completed) run.finishedAtMs = completed.timestampMs;
     if (this.#identity.parentRunId) run.parentRunId = this.#identity.parentRunId;

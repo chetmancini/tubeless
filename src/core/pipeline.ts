@@ -290,3 +290,40 @@ export type { ArtifactLoader, ArtifactSaver, ArtifactResult } from "./pipeline-a
 export { querySteps } from "./pipeline-query.js";
 export type { PipelineStepQuery } from "./pipeline-query.js";
 export type { PipelineMetadata, PipelineMetadataValue } from "../tracing/graph-metadata.js";
+
+export { HUMAN_APPROVAL_ERROR_CODES, HumanApprovalError } from "./approval/types.js";
+export type {
+  HumanActionAuthorization,
+  HumanApprovalContext,
+  HumanApprovalDecision,
+  HumanApprovalErrorCode,
+  HumanApprovalExecutionIdentity,
+  HumanApprovalGroup,
+  HumanApprovalGroupItem,
+  HumanApprovalPreview,
+  HumanApprovalReceipt,
+  HumanApprovalRecord,
+  HumanApprovalRecordStatus,
+  HumanApprovalRequest,
+  HumanApprovalRequestInput,
+  HumanApprovalResponseInput,
+  HumanApprovalStore,
+  StandingPermission,
+  StandingPermissionInput,
+  StandingPermissionStore,
+} from "./approval/types.js";
+export { bindHumanApprovalRequest, verifyHumanApprovalReceipt } from "./approval/binding.js";
+export {
+  createMemoryHumanApprovalStore,
+  type MemoryHumanApprovalStoreOptions,
+} from "./approval/memory-store.js";
+export {
+  createMemoryStandingPermissionStore,
+  type MemoryStandingPermissionStoreOptions,
+} from "./approval/standing-store.js";
+export {
+  authorizeHumanAction,
+  consumeHumanApproval,
+  waitForHumanApproval,
+  waitForHumanApprovalGroup,
+} from "./approval/wait.js";

@@ -10,7 +10,7 @@
         "openSqliteAgentCheckpointStore",
         "SqliteAgentCheckpointStore"
       ],
-      "sha256": "3bde6e1026260fa1d7e4ea5d69ac9f45d26f5b8e5bd6b4006256bd32b85564f5",
+      "sha256": "05bc0c5b036c7a30c7e91f869d293a83864bc9f526fbffb7a58e95ed733cf1c9",
       "specifier": "tubeless/agent/node"
     },
     {
@@ -61,7 +61,7 @@
         "plainAgentCheckpointCodec",
         "ToolError"
       ],
-      "sha256": "353a9f9021055e0f93abe4adc238cacf2296cab2dace963e0b906c196a0f668b",
+      "sha256": "039eea4529cccb843a8ba745dd75161dad09d43876d8d4fd00ce19d5784934cd",
       "specifier": "tubeless/agent"
     },
     {
@@ -73,15 +73,39 @@
         "ArtifactRecord",
         "ArtifactResult",
         "ArtifactSaver",
+        "authorizeHumanAction",
+        "bindHumanApprovalRequest",
+        "consumeHumanApproval",
+        "createMemoryHumanApprovalStore",
+        "createMemoryStandingPermissionStore",
         "createSteps",
         "definePipeline",
         "ForEachItemFailurePolicy",
         "ForEachItemOutput",
         "ForEachSettledItem",
+        "HUMAN_APPROVAL_ERROR_CODES",
+        "HumanActionAuthorization",
+        "HumanApprovalContext",
+        "HumanApprovalDecision",
+        "HumanApprovalError",
+        "HumanApprovalErrorCode",
+        "HumanApprovalExecutionIdentity",
+        "HumanApprovalGroup",
+        "HumanApprovalGroupItem",
+        "HumanApprovalPreview",
+        "HumanApprovalReceipt",
+        "HumanApprovalRecord",
+        "HumanApprovalRecordStatus",
+        "HumanApprovalRequest",
+        "HumanApprovalRequestInput",
+        "HumanApprovalResponseInput",
+        "HumanApprovalStore",
         "isPipelineErrorCode",
         "IterationDecision",
         "IterationState",
         "MappedChildProgressOptions",
+        "MemoryHumanApprovalStoreOptions",
+        "MemoryStandingPermissionStoreOptions",
         "Pipeline",
         "PIPELINE_ERROR_CODES",
         "PipelineCacheOptions",
@@ -145,6 +169,9 @@
         "requireOutputs",
         "RUN_MODEL_VERSION",
         "StandardSchemaV1",
+        "StandingPermission",
+        "StandingPermissionInput",
+        "StandingPermissionStore",
         "Step",
         "StepCache",
         "StepCacheCodec",
@@ -152,9 +179,12 @@
         "StepCacheEntry",
         "StepCachePolicy",
         "StepCacheStore",
-        "StepSkipDecision"
+        "StepSkipDecision",
+        "verifyHumanApprovalReceipt",
+        "waitForHumanApproval",
+        "waitForHumanApprovalGroup"
       ],
-      "sha256": "ce980dc8c9157e4b7caeb962386d823acf2114113e851cad0ac8bcab8e22b0c6",
+      "sha256": "d5bd1a9a9bb1c11098339b3284ea322cc31557a12c0d5e951264eb432b7bca25",
       "specifier": "tubeless"
     },
     {
@@ -194,7 +224,7 @@
         "ReporterSymbolMode",
         "ReporterTerminalCapabilities"
       ],
-      "sha256": "75e43d93cbabb4d2f1c91d4265d01b0dbcdb5c6c9f747ddb35d5fd279887e315",
+      "sha256": "63d5d50647071d74b456f6dca4643cfccd13c71164c92362c8587c387143e306",
       "specifier": "tubeless/cli"
     },
     {
@@ -231,7 +261,7 @@
         "WorkerThreadContext",
         "writeJson"
       ],
-      "sha256": "7bc9c944d5f06306a168177a2301fe37b684df99e74b5c20827f5e6419130edc",
+      "sha256": "29996fb60ddba60564947d283c96678dd2f26daa405928a8f92d58c281b92bbc",
       "specifier": "tubeless/node"
     },
     {
@@ -266,7 +296,7 @@
         "ProjectRegistry",
         "ProjectTraceContext"
       ],
-      "sha256": "6099a84857527613cb34916ba9a10687b346c88c9497615dc625fb60bd60fb10",
+      "sha256": "c992ee5d4ef5907a858e5af5f2cb3abc3c7cfaeeecedb0231c37977de03520f0",
       "specifier": "tubeless/project"
     },
     {
@@ -289,7 +319,7 @@
         "PipelineTestRuntimeOptions",
         "PipelineTestSleep"
       ],
-      "sha256": "6f4c89acd91f74a3df1a8644f9c3cbb3a8ffeb461475e7d2995abc76b2cc70a6",
+      "sha256": "6fda84b3969c6ea2c27c6bf91c373a6abf0a6b9c773547acca19ad25f0ae4701",
       "specifier": "tubeless/testing"
     },
     {
@@ -300,13 +330,13 @@
         "PipelineTraceExporter",
         "PipelineTraceExporterOptions"
       ],
-      "sha256": "91801bd3590af305c716203028c757cd44d3de08314ade63c00c0685a6496e67",
+      "sha256": "b352bb3e0c23c2a89320a0f847b44073df0f7fe6519da2178c4b9436c2e98486",
       "specifier": "tubeless/tracing"
     },
     {
       "declaration": "./dist/agent/openai.d.ts",
       "exports": ["openaiModel", "OpenAIModelOptions"],
-      "sha256": "11b1b76dcaef9583bdd850bb3b38c7e2e897393f4f2cd9e098ccc59568560def",
+      "sha256": "dbc37ee0ea1b6cc76a97e34a8685353f404a7740ce025924c40fe9357ea4b890",
       "specifier": "tubeless/agent/openai"
     },
     {
@@ -320,13 +350,13 @@
         "McpTool",
         "McpToolResult"
       ],
-      "sha256": "a15b984ce181fd8ba739e1d5c851c34e13fc04441e0ecf03c792d6bca6c4bb63",
+      "sha256": "8fb1ac9f9e1a3c69a471c8b5f919414741729ae125ea4eb1812be78aca78aafc",
       "specifier": "tubeless/agent/mcp"
     },
     {
       "declaration": "./dist/agent/anthropic.d.ts",
       "exports": ["anthropicModel", "AnthropicModelOptions"],
-      "sha256": "67e25a9849f77f5235cd9ff337f8f95563b2bae192226314907ec2248dc35dd0",
+      "sha256": "96599dd606544499fef6e3345a8d0fba37df247a0f6a62c945db7df08c20c710",
       "specifier": "tubeless/agent/anthropic"
     },
     {
@@ -355,13 +385,13 @@
         "WorkerLoaderCodemodeOptions",
         "WorkerLoaderLike"
       ],
-      "sha256": "be394ff05302a5fd04b0c5f54e4cc38b236a37ad922a3a91a5f005162edef5c8",
+      "sha256": "5d7320f5b88c05bcd702d23611e9e0671d38bce4119340ef10f92fc76cf51518",
       "specifier": "tubeless/cloudflare"
     },
     {
       "declaration": "./dist/cloudflare/cloudflare-cache.d.ts",
       "exports": ["createR2CacheStore", "jsonCacheCodec", "R2BucketLike", "R2ObjectLike"],
-      "sha256": "0357ad2aaabfa453fc9084068f7bb49d611166f552cc2c9b2ae6c97c5992cfd2",
+      "sha256": "2c45c29a1a646477b896cbc5367ae60df6ad1b0bcd8d2542c7827c6d6428054b",
       "specifier": "tubeless/cloudflare/cache"
     },
     {
@@ -475,7 +505,7 @@
         "runNodeCheckFiles",
         "runNodeCheckPartitions"
       ],
-      "sha256": "9cd2886adfeb787886519ded454c6fa20c5f18986bc7c4b11da15c2b3428e506",
+      "sha256": "633932267f150974d43a411fe03351e0378f1baced157aacc8649b0fb9693795",
       "specifier": "tubeless/node/check"
     }
   ],

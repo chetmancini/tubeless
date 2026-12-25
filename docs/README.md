@@ -27,6 +27,7 @@ Guides for developers and coding agents are also on the [website](https://tubele
 | [Deploy to Cloudflare](./deploy-cloudflare.md)          | Hosting Studio and pipelines behind Access                         |
 | [Deploy to Railway](./deploy-railway.md)                | Hosting Studio in a Bun service with a volume and bucket           |
 | [Execution journals](./execution-journal.md)            | Recovering acknowledged work with host-owned storage and fencing   |
+| [Human approvals](./human-approvals.md)                 | Request-bound approvals, grouped reviews, and human wait timing    |
 | [Comparison](./comparison.md)                           | How Tubeless fits next to other job runners                        |
 
 To host pipelines in an existing engine, see [Airflow](./airflow.md),

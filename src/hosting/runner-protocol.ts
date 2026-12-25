@@ -163,6 +163,8 @@ const stepShape = {
   description: text,
   finishedAtMs: time,
   startedAtMs: optionalTime,
+  humanWaitMs: optionalTime,
+  activeDurationMs: optionalTime,
   attemptId: wireOptional(traceId),
   outputSource: wireOptional(stepOutputSourceSchema),
 };
@@ -198,6 +200,8 @@ const stageReport = wireObject({
   status: wireEnum(["completed", "failed", "cancelled"]),
   startedAtMs: time,
   finishedAtMs: time,
+  humanWaitMs: optionalTime,
+  activeDurationMs: optionalTime,
   definitionIdentity: pipelineDefinitionIdentitySchema,
   errors: wireArray(pipelineTraceErrorSchema),
   steps: wireArray(stepReport),

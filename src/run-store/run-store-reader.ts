@@ -9,7 +9,14 @@ import { createPipelineRunProjector } from "./run-store.js";
 
 export type PipelineRunSummary = Pick<
   StoredPipelineRun,
-  "pipelineId" | "runId" | "startedAtMs" | "status" | "correlationId" | "durationMs"
+  | "pipelineId"
+  | "runId"
+  | "startedAtMs"
+  | "status"
+  | "correlationId"
+  | "durationMs"
+  | "humanWaitMs"
+  | "activeDurationMs"
 >;
 
 /** History can use an indexed summary read when the underlying event encoding supports it. */
