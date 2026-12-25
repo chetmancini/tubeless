@@ -70,7 +70,7 @@ export function createMemoryStandingPermissionStore(
         ...(input.expiresAtMs !== undefined ? { expiresAtMs: input.expiresAtMs } : {}),
       };
       records.set(permissionId, JSON.stringify(permission));
-      return structuredClone(permission);
+      return permission;
     },
 
     async revoke(permissionId) {
@@ -82,10 +82,10 @@ export function createMemoryStandingPermissionStore(
           `Standing permission ${id} was not found`
         );
       }
-      if (existing.revokedAtMs !== undefined) return structuredClone(existing);
+      if (existing.revokedAtMs !== undefined) return existing;
       const revoked: StandingPermission = { ...existing, revokedAtMs: now() };
       records.set(id, JSON.stringify(revoked));
-      return structuredClone(revoked);
+      return revoked;
     },
 
     async list(filter) {
@@ -113,7 +113,7 @@ export function createMemoryStandingPermissionStore(
         if (permission.revokedAtMs !== undefined) continue;
         if (permission.expiresAtMs !== undefined && permission.expiresAtMs <= currentMs) continue;
         if (matches(structuredClone(permission), structuredClone(action))) {
-          return structuredClone(permission);
+          return permission;
         }
       }
       return undefined;

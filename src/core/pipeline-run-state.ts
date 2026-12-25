@@ -1,5 +1,9 @@
 import type { PipelineStepOutputSource } from "../tracing/tracing-constants.js";
-import { computeTiming, type HumanWaitRecorder, type TimeInterval } from "./approval/human-wait.js";
+import {
+  RunTimingTracker,
+  type HumanWaitRecorder,
+  type TimeInterval,
+} from "./approval/human-wait.js";
 import { isCancellationOnly } from "./pipeline-execution-error.js";
 import type { PipelineLifecycleObserver } from "./lifecycle.js";
 import { RUN_MODEL_VERSION } from "./pipeline-ids.js";
@@ -95,9 +99,7 @@ function stepReportFromStatus(
 }
 
 export class PipelineRunState<TResult> {
-  readonly #attemptTimings = new Map<string, { wait: TimeInterval[]; active: TimeInterval[] }>();
-  readonly #runWaitIntervals: TimeInterval[] = [];
-  readonly #runActiveIntervals: TimeInterval[] = [];
+  readonly #timing: RunTimingTracker;
   readonly #currentStepStatuses = new Map<string, PipelineStepStatus["status"]>();
   readonly #errors: PipelineError[] = [];
   readonly #runErrors = new Set<PipelineError>();
@@ -126,8 +128,10 @@ export class PipelineRunState<TResult> {
       | "pipelineComplete"
       | "flush"
     >,
-    readonly parentWaitRecorder?: HumanWaitRecorder
-  ) {}
+    parentWaitRecorder?: HumanWaitRecorder
+  ) {
+    this.#timing = new RunTimingTracker(startedAtMs, parentWaitRecorder);
+  }
 
   get errors(): readonly PipelineError[] {
     return this.#errors;
@@ -193,36 +197,12 @@ export class PipelineRunState<TResult> {
     waitIntervals: readonly TimeInterval[],
     activeIntervals: readonly TimeInterval[] = []
   ): void {
-    let entry = this.#attemptTimings.get(attemptId);
-    if (!entry) {
-      entry = { wait: [], active: [] };
-      this.#attemptTimings.set(attemptId, entry);
-    }
-    entry.wait.push(...waitIntervals);
-    entry.active.push(...activeIntervals);
-  }
-
-  #finalizeAttemptTiming(
-    attempt: PipelineStepAttempt | undefined,
-    finishedAtMs: number
-  ): { activeDurationMs: number; humanWaitMs: number } | undefined {
-    if (!attempt) return undefined;
-    const recorded = this.#attemptTimings.get(attempt.attemptId);
-    this.#attemptTimings.delete(attempt.attemptId);
-    const timing = computeTiming(
-      attempt.startedAtMs,
-      finishedAtMs,
-      recorded?.wait ?? [],
-      recorded?.active ?? []
-    );
-    this.#runWaitIntervals.push(...timing.waitIntervals);
-    this.#runActiveIntervals.push(...timing.activeIntervals);
-    return { activeDurationMs: timing.activeDurationMs, humanWaitMs: timing.humanWaitMs };
+    this.#timing.recordAttempt(attemptId, waitIntervals, activeIntervals);
   }
 
   completeStep(step: PipelinePlanStep, attempt: PipelineStepAttempt, value: unknown): void {
     const finishedAtMs = this.now();
-    const timing = this.#finalizeAttemptTiming(attempt, finishedAtMs);
+    const timing = this.#timing.finishAttempt(attempt, finishedAtMs);
     const report: PipelineStepCompleteReport = {
       ...attempt,
       ...timing,
@@ -246,7 +226,7 @@ export class PipelineRunState<TResult> {
     }
   ): void {
     const finishedAtMs = this.now();
-    const timing = this.#finalizeAttemptTiming(input.attempt, finishedAtMs);
+    const timing = this.#timing.finishAttempt(input.attempt, finishedAtMs);
     const report: PipelineStepSkippedReport = {
       ...input.attempt,
       ...timing,
@@ -271,7 +251,7 @@ export class PipelineRunState<TResult> {
       return;
     }
     const finishedAtMs = this.now();
-    const timing = this.#finalizeAttemptTiming(attempt, finishedAtMs);
+    const timing = this.#timing.finishAttempt(attempt, finishedAtMs);
     const report: PipelineStepFailedReport = {
       ...attempt,
       ...timing,
@@ -295,7 +275,7 @@ export class PipelineRunState<TResult> {
     attempt?: PipelineStepAttempt
   ): void {
     const finishedAtMs = this.now();
-    const timing = this.#finalizeAttemptTiming(attempt, finishedAtMs);
+    const timing = this.#timing.finishAttempt(attempt, finishedAtMs);
     const report: PipelineStepCancelledReport = {
       ...attempt,
       ...timing,
@@ -357,13 +337,7 @@ export class PipelineRunState<TResult> {
       (left, right) => this.#stepOrder.get(left.id)! - this.#stepOrder.get(right.id)!
     );
     const finishedAtMs = this.now();
-    const timing = computeTiming(
-      this.startedAtMs,
-      finishedAtMs,
-      this.#runWaitIntervals,
-      this.#runActiveIntervals
-    );
-    this.parentWaitRecorder?.record(timing.waitIntervals, timing.activeIntervals);
+    const timing = this.#timing.finishRun(finishedAtMs);
     const result: PipelineRun<TResult> = {
       activeDurationMs: timing.activeDurationMs,
       pipelineId: this.pipelineId,

@@ -176,6 +176,16 @@ function elapsedMs(record: { finishedAtMs: number; startedAtMs?: number }): numb
   return record.startedAtMs === undefined ? undefined : record.finishedAtMs - record.startedAtMs;
 }
 
+function optionalTimingFields(record: { activeDurationMs?: number; humanWaitMs?: number }): {
+  activeDurationMs?: number;
+  humanWaitMs?: number;
+} {
+  return {
+    ...(record.activeDurationMs !== undefined ? { activeDurationMs: record.activeDurationMs } : {}),
+    ...(record.humanWaitMs !== undefined ? { humanWaitMs: record.humanWaitMs } : {}),
+  };
+}
+
 function partialExporterFailure(error: unknown): { readonly exporterError: unknown } | undefined {
   try {
     if (typeof error !== "object" || error === null) return undefined;
@@ -309,13 +319,10 @@ export function createPipelineTraceEmitter(
       emit({
         name: "pipeline.completed",
         payload: {
-          ...(result.activeDurationMs !== undefined
-            ? { activeDurationMs: result.activeDurationMs }
-            : {}),
+          ...optionalTimingFields(result),
           dryRun: result.dryRun,
           errorCount: result.errors.length,
           finalized: result.finalized,
-          ...(result.humanWaitMs !== undefined ? { humanWaitMs: result.humanWaitMs } : {}),
           status: result.status,
           stepCount: result.steps.length,
         },
@@ -383,10 +390,7 @@ export function createPipelineTraceEmitter(
       };
       const source = {
         ...(event.outputSource ? { outputSource: event.outputSource } : {}),
-        ...(event.activeDurationMs !== undefined
-          ? { activeDurationMs: event.activeDurationMs }
-          : {}),
-        ...(event.humanWaitMs !== undefined ? { humanWaitMs: event.humanWaitMs } : {}),
+        ...optionalTimingFields(event),
       };
       if (event.status === "completed") {
         emit({ name: "step.complete", payload: { status: event.status, ...source }, ...terminal });

@@ -86,13 +86,14 @@ export async function executeStepAttempt<TOptions extends object>(input: {
   const handlerOwned = !step[STEP_NESTED_PIPELINE] && !step[STEP_ORCHESTRATION];
   const leaf = handlerOwned && !step[STEP_INPUT];
   let acceptsReports = true;
-  const waitRecorder: HumanWaitRecorder | undefined = input.onHumanWait
-    ? {
-        record: (waitIntervals, activeIntervals) => {
-          if (acceptsReports) input.onHumanWait?.(waitIntervals, activeIntervals);
-        },
-      }
-    : undefined;
+  const waitRecorder: HumanWaitRecorder | undefined =
+    !input.dryRun && input.onHumanWait
+      ? {
+          record: (waitIntervals, activeIntervals) => {
+            if (acceptsReports) input.onHumanWait?.(waitIntervals, activeIntervals);
+          },
+        }
+      : undefined;
   const stepContext = {
     ...input.context,
     ...(waitRecorder ? { [HUMAN_WAIT_RECORDER]: waitRecorder } : {}),

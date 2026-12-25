@@ -3,11 +3,9 @@ import { isJsonObject } from "../../utilities/canonical-json.js";
 import {
   canonicalEqual,
   clonePlainJson,
-  computeApprovalBinding,
-  normalizeApprovalPreview,
-  normalizeExecutionIdentity,
   requireNonblankString,
   requirePositiveRevision,
+  validateBoundApprovalRequest,
   verifyHumanApprovalReceipt,
 } from "./binding.js";
 import {
@@ -16,7 +14,6 @@ import {
   type HumanApprovalGroupItem,
   type HumanApprovalReceipt,
   type HumanApprovalRecord,
-  type HumanApprovalRequest,
   type HumanApprovalResponseInput,
   type HumanApprovalStore,
 } from "./types.js";
@@ -29,44 +26,11 @@ export interface MemoryHumanApprovalStoreOptions {
   readonly records?: Map<string, string>;
 }
 
-interface StoredApprovalEntry<TAnswer> {
-  readonly order: number;
-  readonly record: HumanApprovalRecord<TAnswer>;
-}
-
 interface PendingWaiter<TAnswer> {
   readonly revision: number;
   readonly binding: string;
   resolve(receipt: HumanApprovalReceipt<TAnswer>): void;
   reject(error: Error): void;
-}
-
-function validateBoundRequest(request: HumanApprovalRequest): HumanApprovalRequest {
-  if (!isJsonObject(request)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALID_REQUEST",
-      "Approval request must be an object"
-    );
-  }
-  const requestId = requireNonblankString(request.requestId, "requestId");
-  const revision = requirePositiveRevision(request.revision, "revision");
-  const execution = normalizeExecutionIdentity(request.execution);
-  const account = requireNonblankString(request.account, "account");
-  const action = clonePlainJson(request.action, "action");
-  const preview = normalizeApprovalPreview(request.preview);
-  const binding = requireNonblankString(request.binding, "binding");
-  const groupId =
-    request.groupId === undefined ? undefined : requireNonblankString(request.groupId, "groupId");
-  return {
-    requestId,
-    revision,
-    execution,
-    account,
-    action,
-    preview,
-    ...(groupId !== undefined ? { groupId } : {}),
-    binding,
-  };
 }
 
 /**
@@ -77,27 +41,29 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
   options: MemoryHumanApprovalStoreOptions = {}
 ): HumanApprovalStore<TAnswer> {
   const now = options.now ?? Date.now;
+  // Map preserves initial insertion order across updates to existing keys, keeping group order stable.
   const records = options.records ?? new Map<string, string>();
   const waiters = new Map<string, Set<PendingWaiter<TAnswer>>>();
   let receiptSequence = 0;
 
-  const readEntry = (requestId: string): StoredApprovalEntry<TAnswer> | undefined => {
+  const readRecord = (requestId: string): HumanApprovalRecord<TAnswer> | undefined => {
     const raw = records.get(requestId);
-    if (raw === undefined) return undefined;
-    return JSON.parse(raw) as StoredApprovalEntry<TAnswer>;
+    return raw === undefined ? undefined : (JSON.parse(raw) as HumanApprovalRecord<TAnswer>);
   };
 
-  const writeEntry = (requestId: string, entry: StoredApprovalEntry<TAnswer>): void => {
-    records.set(requestId, JSON.stringify(entry));
-  };
-
-  const nextOrder = (): number => {
-    let highest = 0;
-    for (const raw of records.values()) {
-      const parsed = JSON.parse(raw) as StoredApprovalEntry<TAnswer>;
-      if (parsed.order > highest) highest = parsed.order;
+  const requireRecord = (requestId: string): HumanApprovalRecord<TAnswer> => {
+    const record = readRecord(requestId);
+    if (!record) {
+      throw new HumanApprovalError(
+        "TUBELESS_APPROVAL_NOT_FOUND",
+        `Approval request ${requestId} was not found`
+      );
     }
-    return highest + 1;
+    return record;
+  };
+
+  const writeRecord = (requestId: string, record: HumanApprovalRecord<TAnswer>): void => {
+    records.set(requestId, JSON.stringify(record));
   };
 
   const rejectWaiters = (requestId: string, error: Error): void => {
@@ -119,37 +85,22 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
     if (pending.size === 0) waiters.delete(receipt.requestId);
   };
 
-  const ensureValidBinding = async (
-    request: HumanApprovalRequest
-  ): Promise<HumanApprovalRequest> => {
-    const normalized = validateBoundRequest(request);
-    const expectedBinding = await computeApprovalBinding(normalized);
-    if (normalized.binding !== expectedBinding) {
-      throw new HumanApprovalError(
-        "TUBELESS_APPROVAL_INVALID_REQUEST",
-        "Approval request binding digest does not match its canonical fields"
-      );
-    }
-    return normalized;
-  };
-
   return {
     async open(request) {
-      const normalized = await ensureValidBinding(request);
-      const existing = readEntry(normalized.requestId);
+      const normalized = await validateBoundApprovalRequest(request);
+      const previous = readRecord(normalized.requestId);
       const timestamp = now();
-      if (!existing) {
+      if (!previous) {
         const record: HumanApprovalRecord<TAnswer> = {
           request: normalized,
           status: "pending",
           createdAtMs: timestamp,
           updatedAtMs: timestamp,
         };
-        writeEntry(normalized.requestId, { order: nextOrder(), record });
-        return structuredClone(record);
+        writeRecord(normalized.requestId, record);
+        return record;
       }
 
-      const previous = existing.record;
       if (!canonicalEqual(previous.request.execution, normalized.execution)) {
         throw new HumanApprovalError(
           "TUBELESS_APPROVAL_INVALIDATED",
@@ -167,7 +118,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
             `Approval request ${normalized.requestId} changed groupId without bumping revision`
           );
         }
-        return structuredClone(previous);
+        return previous;
       }
 
       if (normalized.revision > previous.request.revision) {
@@ -186,8 +137,8 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
           updatedAtMs: timestamp,
           invalidationReason: reason,
         };
-        writeEntry(normalized.requestId, { order: existing.order, record });
-        return structuredClone(record);
+        writeRecord(normalized.requestId, record);
+        return record;
       }
 
       if (normalized.revision < previous.request.revision) {
@@ -204,40 +155,35 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
     },
 
     async get(requestId) {
-      const id = requireNonblankString(requestId, "requestId");
-      const entry = readEntry(id);
-      return entry ? structuredClone(entry.record) : undefined;
+      return readRecord(requireNonblankString(requestId, "requestId"));
     },
 
     async getGroup(groupId) {
       const group = requireNonblankString(groupId, "groupId");
-      const entries: StoredApprovalEntry<TAnswer>[] = [];
-      for (const raw of records.values()) {
-        const entry = JSON.parse(raw) as StoredApprovalEntry<TAnswer>;
-        if (entry.record.request.groupId === group) entries.push(entry);
-      }
-      entries.sort((left, right) => left.order - right.order);
       let pendingCount = 0;
       let approvedCount = 0;
       let deniedCount = 0;
-      const items: HumanApprovalGroupItem<TAnswer>[] = entries.map(({ record }) => {
+      const items: HumanApprovalGroupItem<TAnswer>[] = [];
+      for (const raw of records.values()) {
+        const record = JSON.parse(raw) as HumanApprovalRecord<TAnswer>;
+        if (record.request.groupId !== group) continue;
         if (record.status === "pending") pendingCount += 1;
         else if (record.status === "answered" && record.receipt?.decision === "approved")
           approvedCount += 1;
         else if (record.status === "answered" && record.receipt?.decision === "denied")
           deniedCount += 1;
-        return {
+        items.push({
           requestId: record.request.requestId,
           revision: record.request.revision,
           binding: record.request.binding,
-          execution: structuredClone(record.request.execution),
+          execution: record.request.execution,
           account: record.request.account,
-          action: structuredClone(record.request.action),
-          preview: structuredClone(record.request.preview),
+          action: record.request.action,
+          preview: record.request.preview,
           status: record.status,
-          ...(record.receipt ? { receipt: structuredClone(record.receipt) } : {}),
-        };
-      });
+          ...(record.receipt ? { receipt: record.receipt } : {}),
+        });
+      }
       const result: HumanApprovalGroup<TAnswer> = {
         groupId: group,
         items,
@@ -277,14 +223,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
           ? undefined
           : requireNonblankString(response.receiptId, "response.receiptId");
 
-      const entry = readEntry(requestId);
-      if (!entry) {
-        throw new HumanApprovalError(
-          "TUBELESS_APPROVAL_NOT_FOUND",
-          `Approval request ${requestId} was not found`
-        );
-      }
-      const { record } = entry;
+      const record = requireRecord(requestId);
       if (record.request.revision !== revision || record.request.binding !== binding) {
         throw new HumanApprovalError(
           "TUBELESS_APPROVAL_STALE",
@@ -312,7 +251,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
           sameAnswer &&
           sameReceiptId
         ) {
-          return structuredClone(existing);
+          return existing;
         }
         throw new HumanApprovalError(
           "TUBELESS_APPROVAL_CONFLICT",
@@ -330,26 +269,25 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
         requestId: record.request.requestId,
         revision: record.request.revision,
         binding: record.request.binding,
-        execution: structuredClone(record.request.execution),
+        execution: record.request.execution,
         account: record.request.account,
-        action: structuredClone(record.request.action),
-        preview: structuredClone(record.request.preview),
+        action: record.request.action,
+        preview: record.request.preview,
         decision: response.decision,
         ...(answer !== undefined ? { answer } : {}),
         ...(decidedBy !== undefined ? { decidedBy } : {}),
         decidedAtMs,
         grantScope: "one-time",
       };
-      const updated: HumanApprovalRecord<TAnswer> = {
+      writeRecord(requestId, {
         request: record.request,
         status: "answered",
         createdAtMs: record.createdAtMs,
         updatedAtMs: decidedAtMs,
         receipt,
-      };
-      writeEntry(requestId, { order: entry.order, record: updated });
+      });
       resolveMatchingWaiters(receipt);
-      return structuredClone(receipt);
+      return receipt;
     },
 
     async wait(request, signal) {
@@ -358,14 +296,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
       const revision = requirePositiveRevision(request.revision, "revision");
       const binding = requireNonblankString(request.binding, "binding");
 
-      const entry = readEntry(requestId);
-      if (!entry) {
-        throw new HumanApprovalError(
-          "TUBELESS_APPROVAL_NOT_FOUND",
-          `Approval request ${requestId} was not found`
-        );
-      }
-      const { record } = entry;
+      const record = requireRecord(requestId);
       if (
         record.status === "invalidated" ||
         record.request.revision !== revision ||
@@ -377,7 +308,7 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
         );
       }
       if (record.status === "answered" && record.receipt) {
-        return structuredClone(record.receipt);
+        return record.receipt;
       }
 
       let waiter!: PendingWaiter<TAnswer>;
@@ -402,15 +333,8 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
     async consume({ receiptId, request, consumerKey }) {
       const id = requireNonblankString(receiptId, "receiptId");
       const consumer = requireNonblankString(consumerKey, "consumerKey");
-      const normalized = await ensureValidBinding(request);
-      const entry = readEntry(normalized.requestId);
-      if (!entry) {
-        throw new HumanApprovalError(
-          "TUBELESS_APPROVAL_NOT_FOUND",
-          `Approval request ${normalized.requestId} was not found`
-        );
-      }
-      const { record } = entry;
+      const normalized = await validateBoundApprovalRequest(request);
+      const record = requireRecord(normalized.requestId);
       if (record.status !== "answered" || !record.receipt) {
         throw new HumanApprovalError(
           "TUBELESS_APPROVAL_INVALIDATED",
@@ -442,15 +366,12 @@ export function createMemoryHumanApprovalStore<TAnswer = unknown>(
         consumedAtMs,
         consumedBy: consumer,
       };
-      writeEntry(normalized.requestId, {
-        order: entry.order,
-        record: {
-          ...record,
-          updatedAtMs: consumedAtMs,
-          receipt: consumedReceipt,
-        },
+      writeRecord(normalized.requestId, {
+        ...record,
+        updatedAtMs: consumedAtMs,
+        receipt: consumedReceipt,
       });
-      return structuredClone(consumedReceipt);
+      return consumedReceipt;
     },
   };
 }

@@ -319,20 +319,17 @@ async function runChildPipeline(
     );
   }
 
-  const placedStartedAtMs = (context.now ?? Date.now)();
-  const placed =
+  const place =
     placement && (!context.executionJournal || placement.journalPath !== undefined)
-      ? childPlacement(context)?.({
-          pipeline,
-          plan,
-          options: domainOptions,
-          controls,
-          context,
-          ...placement,
-        })
+      ? childPlacement(context)
       : undefined;
+  const placed =
+    place &&
+    recordPlacedChildTiming(context, () =>
+      place({ pipeline, plan, options: domainOptions, controls, context, ...placement! })
+    );
   const result = placed
-    ? await recordPlacedChildTiming(context, placedStartedAtMs, placed)
+    ? await placed
     : await executeCompiledChild(pipeline, plan, domainOptions, controls, { ...context, hooks });
   if (result.status !== "completed") {
     const { failureLocation, message } = firstChildFailure(result);

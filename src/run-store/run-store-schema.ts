@@ -29,6 +29,10 @@ import type { StoredRunSummary, StoredDefinitionSummary } from "./run-history.js
 const text = wireString({ allowEmpty: true });
 const id = wireString();
 const number = wireNumber();
+const optionalTimingFields = {
+  humanWaitMs: wireOptional(number),
+  activeDurationMs: wireOptional(number),
+};
 const count = wireNumber({ integer: true, minimum: 0 });
 const positive = wireNumber({ integer: true, minimum: 1 });
 const status = wireEnum(["running", "completed", "failed", "cancelled"]);
@@ -93,8 +97,7 @@ export const storedPipelineRunSchema: WireSchema<StoredPipelineRun> = wireObject
   parentStepId: wireOptional(id),
   dryRun: wireBoolean(),
   durationMs: wireOptional(number),
-  humanWaitMs: wireOptional(number),
-  activeDurationMs: wireOptional(number),
+  ...optionalTimingFields,
   error: wireOptional(pipelineTraceErrorSchema),
   eventCount: count,
   finishedAtMs: wireOptional(number),
@@ -113,8 +116,7 @@ export const storedPipelineRunSchema: WireSchema<StoredPipelineRun> = wireObject
       description: wireOptional(text),
       name: wireOptional(text),
       durationMs: wireOptional(number),
-      humanWaitMs: wireOptional(number),
-      activeDurationMs: wireOptional(number),
+      ...optionalTimingFields,
       finishedAtMs: wireOptional(number),
       startedAtMs: wireOptional(number),
       nestedPipeline: wireOptional(nestedPipelineSchema),
@@ -128,8 +130,7 @@ export const storedPipelineRunSchema: WireSchema<StoredPipelineRun> = wireObject
           attemptId: id,
           outputSource,
           durationMs: wireOptional(number),
-          humanWaitMs: wireOptional(number),
-          activeDurationMs: wireOptional(number),
+          ...optionalTimingFields,
           finishedAtMs: wireOptional(number),
           retries: wireArray(positive),
           startedAtMs: number,
@@ -189,8 +190,7 @@ export const storedRunSummarySchema: WireSchema<StoredRunSummary> = wireObject({
   status,
   dryRun: wireBoolean(),
   durationMs: wireOptional(number),
-  humanWaitMs: wireOptional(number),
-  activeDurationMs: wireOptional(number),
+  ...optionalTimingFields,
   eventCount: count,
   subtreeEventCount: count,
   stepCount: count,

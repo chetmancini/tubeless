@@ -12,7 +12,8 @@ import {
 } from "./types.js";
 
 const BINDING_VERSION = 1 as const;
-const utf8 = new TextEncoder();
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
 
 export function requireNonblankString(value: unknown, field: string): string {
   if (typeof value !== "string" || !value.trim()) {
@@ -44,7 +45,7 @@ export function clonePlainJson<T>(value: T, field: string): T {
         `${field} (${path}) must be lossless plain JSON: ${reason}`
       )
   );
-  return JSON.parse(new TextDecoder().decode(bytes)) as T;
+  return JSON.parse(utf8Decoder.decode(bytes)) as T;
 }
 
 function canonicalJsonString(value: unknown): string {
@@ -55,7 +56,7 @@ export function canonicalEqual(left: unknown, right: unknown): boolean {
   return canonicalJsonString(left) === canonicalJsonString(right);
 }
 
-export function normalizeExecutionIdentity(
+function normalizeExecutionIdentity(
   execution: HumanApprovalExecutionIdentity
 ): HumanApprovalExecutionIdentity {
   if (!isJsonObject(execution)) {
@@ -82,27 +83,25 @@ export function normalizeExecutionIdentity(
       const id = requireNonblankString(execution.id, "execution.id");
       const agent = requireNonblankString(execution.agent, "execution.agent");
       const turn = requirePositiveRevision(execution.turn, "execution.turn");
-      if (execution.call !== undefined) {
-        return {
-          kind: "agent",
-          id,
-          agent,
-          turn,
-          call: requireNonblankString(execution.call, "execution.call"),
-        };
-      }
-      return { kind: "agent", id, agent, turn };
+      return execution.call !== undefined
+        ? {
+            kind: "agent",
+            id,
+            agent,
+            turn,
+            call: requireNonblankString(execution.call, "execution.call"),
+          }
+        : { kind: "agent", id, agent, turn };
     }
     case "run": {
       const runId = requireNonblankString(execution.runId, "execution.runId");
-      if (execution.stepId !== undefined) {
-        return {
-          kind: "run",
-          runId,
-          stepId: requireNonblankString(execution.stepId, "execution.stepId"),
-        };
-      }
-      return { kind: "run", runId };
+      return execution.stepId !== undefined
+        ? {
+            kind: "run",
+            runId,
+            stepId: requireNonblankString(execution.stepId, "execution.stepId"),
+          }
+        : { kind: "run", runId };
     }
     case "custom":
       return { kind: "custom", id: requireNonblankString(execution.id, "execution.id") };
@@ -120,10 +119,7 @@ function resolveApprovalExecutionIdentity(
 ): HumanApprovalExecutionIdentity {
   if (explicit !== undefined) return normalizeExecutionIdentity(explicit);
   if (context?.executionJournalPath && context.executionJournalPath.length > 0) {
-    return normalizeExecutionIdentity({
-      kind: "journal",
-      path: context.executionJournalPath,
-    });
+    return normalizeExecutionIdentity({ kind: "journal", path: context.executionJournalPath });
   }
   if (context?.execution) {
     return normalizeExecutionIdentity({
@@ -143,7 +139,7 @@ function resolveApprovalExecutionIdentity(
   );
 }
 
-export function normalizeApprovalPreview(preview: HumanApprovalPreview): HumanApprovalPreview {
+function normalizeApprovalPreview(preview: HumanApprovalPreview): HumanApprovalPreview {
   if (!isJsonObject(preview)) {
     throw new HumanApprovalError(
       "TUBELESS_APPROVAL_INVALID_REQUEST",
@@ -170,7 +166,35 @@ export function normalizeApprovalPreview(preview: HumanApprovalPreview): HumanAp
   };
 }
 
-export async function computeApprovalBinding(
+function normalizeRequestCore(
+  input: {
+    readonly requestId: unknown;
+    readonly account: unknown;
+    readonly action: unknown;
+    readonly preview: HumanApprovalPreview;
+    readonly groupId?: unknown;
+  },
+  revision: number,
+  execution: HumanApprovalExecutionIdentity
+): Omit<HumanApprovalRequest, "binding"> {
+  const requestId = requireNonblankString(input.requestId, "requestId");
+  const account = requireNonblankString(input.account, "account");
+  const action = clonePlainJson(input.action, "action");
+  const preview = normalizeApprovalPreview(input.preview);
+  const groupId =
+    input.groupId === undefined ? undefined : requireNonblankString(input.groupId, "groupId");
+  return {
+    requestId,
+    revision,
+    execution,
+    account,
+    action,
+    preview,
+    ...(groupId !== undefined ? { groupId } : {}),
+  };
+}
+
+async function computeApprovalBinding(
   request: Omit<HumanApprovalRequest, "binding" | "groupId">
 ): Promise<string> {
   const canonical = canonicalJsonString({
@@ -182,7 +206,7 @@ export async function computeApprovalBinding(
     action: request.action,
     preview: request.preview,
   });
-  return `sha256:${await sha256Hex(utf8.encode(canonical))}`;
+  return `sha256:${await sha256Hex(utf8Encoder.encode(canonical))}`;
 }
 
 /** Validate and canonically bind a human approval request to its execution, account, action and preview. */
@@ -196,22 +220,39 @@ export async function bindHumanApprovalRequest(
       "Approval request input must be an object"
     );
   }
-  const requestId = requireNonblankString(input.requestId, "requestId");
   const revision =
     input.revision === undefined ? 1 : requirePositiveRevision(input.revision, "revision");
   const execution = resolveApprovalExecutionIdentity(context, input.execution);
-  const account = requireNonblankString(input.account, "account");
-  const action = clonePlainJson(input.action, "action");
-  const preview = normalizeApprovalPreview(input.preview);
-  const groupId =
-    input.groupId === undefined ? undefined : requireNonblankString(input.groupId, "groupId");
-  const core = { requestId, revision, execution, account, action, preview };
-  const binding = await computeApprovalBinding(core);
-  return {
-    ...core,
-    ...(groupId !== undefined ? { groupId } : {}),
-    binding,
-  };
+  const core = normalizeRequestCore(input, revision, execution);
+  return { ...core, binding: await computeApprovalBinding(core) };
+}
+
+/** Validate a bound request and verify its binding digest against its canonical fields. */
+export async function validateBoundApprovalRequest(
+  request: HumanApprovalRequest
+): Promise<HumanApprovalRequest> {
+  if (!isJsonObject(request)) {
+    throw new HumanApprovalError(
+      "TUBELESS_APPROVAL_INVALID_REQUEST",
+      "Approval request must be an object"
+    );
+  }
+  const revision = requirePositiveRevision(request.revision, "revision");
+  const execution = normalizeExecutionIdentity(request.execution);
+  const core = normalizeRequestCore(request, revision, execution);
+  const binding = requireNonblankString(request.binding, "binding");
+  const expectedBinding = await computeApprovalBinding(core);
+  if (binding !== expectedBinding) {
+    throw new HumanApprovalError(
+      "TUBELESS_APPROVAL_INVALID_REQUEST",
+      "Approval request binding digest does not match its canonical fields"
+    );
+  }
+  return { ...core, binding };
+}
+
+function assertBound(condition: boolean, message: string): void {
+  if (!condition) throw new HumanApprovalError("TUBELESS_APPROVAL_INVALIDATED", message);
 }
 
 /** Verify that a persisted receipt matches the exact request ID, revision, execution, account, action and preview. */
@@ -219,58 +260,37 @@ export function verifyHumanApprovalReceipt<TAnswer>(
   receipt: HumanApprovalReceipt<TAnswer>,
   request: HumanApprovalRequest
 ): void {
-  if (!isJsonObject(receipt)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt is missing or malformed"
-    );
-  }
-  if (receipt.grantScope !== "one-time") {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt must carry a one-time grant scope"
-    );
-  }
-  if (receipt.requestId !== request.requestId) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      `Approval receipt requestId ${receipt.requestId} does not match ${request.requestId}`
-    );
-  }
-  if (receipt.revision !== request.revision) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      `Approval receipt revision ${receipt.revision} does not match revision ${request.revision}`
-    );
-  }
-  if (receipt.account !== request.account) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      `Approval receipt account ${receipt.account} does not match ${request.account}`
-    );
-  }
-  if (!canonicalEqual(receipt.execution, request.execution)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt execution identity does not match the current execution"
-    );
-  }
-  if (!canonicalEqual(receipt.action, request.action)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt action does not match the requested action"
-    );
-  }
-  if (!canonicalEqual(receipt.preview, request.preview)) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt preview does not match the requested action preview"
-    );
-  }
-  if (receipt.binding !== request.binding) {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      "Approval receipt binding digest does not match the requested action"
-    );
-  }
+  assertBound(isJsonObject(receipt), "Approval receipt is missing or malformed");
+  assertBound(
+    receipt.grantScope === "one-time",
+    "Approval receipt must carry a one-time grant scope"
+  );
+  assertBound(
+    receipt.requestId === request.requestId,
+    `Approval receipt requestId ${receipt.requestId} does not match ${request.requestId}`
+  );
+  assertBound(
+    receipt.revision === request.revision,
+    `Approval receipt revision ${receipt.revision} does not match revision ${request.revision}`
+  );
+  assertBound(
+    receipt.account === request.account,
+    `Approval receipt account ${receipt.account} does not match ${request.account}`
+  );
+  assertBound(
+    canonicalEqual(receipt.execution, request.execution),
+    "Approval receipt execution identity does not match the current execution"
+  );
+  assertBound(
+    canonicalEqual(receipt.action, request.action),
+    "Approval receipt action does not match the requested action"
+  );
+  assertBound(
+    canonicalEqual(receipt.preview, request.preview),
+    "Approval receipt preview does not match the requested action preview"
+  );
+  assertBound(
+    receipt.binding === request.binding,
+    "Approval receipt binding digest does not match the requested action"
+  );
 }

@@ -48,19 +48,22 @@ export function createApprovedDeployPipeline(
 
   const approval = waitForInput("approval", {
     description: "Wait for a request-bound one-time approval for this exact account and deploy.",
-    dryRun: (_inputs, context): HumanApprovalReceipt<{ readonly note?: string }> => ({
-      receiptId: "preview",
-      requestId: request(context.options, context).requestId,
-      revision: 1,
-      binding: "preview",
-      execution: { kind: "run", runId: context.runId },
-      account: context.options.account,
-      action: request(context.options, context).action,
-      preview: request(context.options, context).preview,
-      decision: "approved",
-      decidedAtMs: context.now(),
-      grantScope: "one-time",
-    }),
+    dryRun: (_inputs, context): HumanApprovalReceipt<{ readonly note?: string }> => {
+      const req = request(context.options, context);
+      return {
+        receiptId: "preview",
+        requestId: req.requestId,
+        revision: 1,
+        binding: "preview",
+        execution: { kind: "run", runId: context.runId },
+        account: req.account,
+        action: req.action,
+        preview: req.preview,
+        decision: "approved",
+        decidedAtMs: context.now(),
+        grantScope: "one-time",
+      };
+    },
     read: (_inputs, context) =>
       waitForHumanApproval(approvalStore, request(context.options, context), context),
   });

@@ -94,37 +94,84 @@ function subtractIntervals(
   return remaining;
 }
 
-export interface ComputedTiming {
+interface ComputedTiming {
   readonly humanWaitMs: number;
   readonly activeDurationMs: number;
   readonly waitIntervals: readonly TimeInterval[];
   readonly activeIntervals: readonly TimeInterval[];
 }
 
-export function computeTiming(
+function computeTiming(
   startedAtMs: number,
   finishedAtMs: number,
   waitIntervals: readonly TimeInterval[],
   activeIntervals: readonly TimeInterval[]
 ): ComputedTiming {
   const endMs = Math.max(startedAtMs, finishedAtMs);
-  const wallMs = endMs - startedAtMs;
-  const fullWindow: readonly TimeInterval[] = wallMs > 0 ? [{ startMs: startedAtMs, endMs }] : [];
+  const fullWindow: readonly TimeInterval[] =
+    endMs > startedAtMs ? [{ startMs: startedAtMs, endMs }] : [];
   const clampedWait = mergeIntervals(clampIntervals(waitIntervals, startedAtMs, endMs));
   const clampedActive = mergeIntervals(clampIntervals(activeIntervals, startedAtMs, endMs));
   const resolvedActive = mergeIntervals([
     ...subtractIntervals(fullWindow, clampedWait),
     ...clampedActive,
   ]);
-  const humanWaitMs = sumIntervals(clampedWait);
-  const excludedWaitMs = sumIntervals(subtractIntervals(clampedWait, resolvedActive));
-  const activeDurationMs = Math.max(0, wallMs - excludedWaitMs);
   return {
-    humanWaitMs,
-    activeDurationMs,
+    humanWaitMs: sumIntervals(clampedWait),
+    activeDurationMs: sumIntervals(resolvedActive),
     waitIntervals: clampedWait,
     activeIntervals: resolvedActive,
   };
+}
+
+/** Tracks per-attempt and run-level human wait vs active execution intervals for one pipeline run. */
+export class RunTimingTracker {
+  readonly #attempts = new Map<string, { wait: TimeInterval[]; active: TimeInterval[] }>();
+  readonly #runWait: TimeInterval[] = [];
+  readonly #runActive: TimeInterval[] = [];
+
+  constructor(
+    readonly startedAtMs: number,
+    readonly parentRecorder?: HumanWaitRecorder
+  ) {}
+
+  recordAttempt(
+    attemptId: string,
+    waitIntervals: readonly TimeInterval[],
+    activeIntervals: readonly TimeInterval[] = []
+  ): void {
+    let entry = this.#attempts.get(attemptId);
+    if (!entry) {
+      entry = { wait: [], active: [] };
+      this.#attempts.set(attemptId, entry);
+    }
+    entry.wait.push(...waitIntervals);
+    entry.active.push(...activeIntervals);
+  }
+
+  finishAttempt(
+    attempt: { readonly attemptId: string; readonly startedAtMs: number } | undefined,
+    finishedAtMs: number
+  ): { activeDurationMs: number; humanWaitMs: number } | undefined {
+    if (!attempt) return undefined;
+    const recorded = this.#attempts.get(attempt.attemptId);
+    this.#attempts.delete(attempt.attemptId);
+    const timing = computeTiming(
+      attempt.startedAtMs,
+      finishedAtMs,
+      recorded?.wait ?? [],
+      recorded?.active ?? []
+    );
+    this.#runWait.push(...timing.waitIntervals);
+    this.#runActive.push(...timing.activeIntervals);
+    return { activeDurationMs: timing.activeDurationMs, humanWaitMs: timing.humanWaitMs };
+  }
+
+  finishRun(finishedAtMs: number): { activeDurationMs: number; humanWaitMs: number } {
+    const timing = computeTiming(this.startedAtMs, finishedAtMs, this.#runWait, this.#runActive);
+    this.parentRecorder?.record(timing.waitIntervals, timing.activeIntervals);
+    return { activeDurationMs: timing.activeDurationMs, humanWaitMs: timing.humanWaitMs };
+  }
 }
 
 /** Measure time spent awaiting human input and report it to the enclosing step/run timing recorder. */
@@ -145,29 +192,32 @@ export async function measureHumanWait<T>(
 }
 
 /** Propagate serialized human wait and active duration from a placed remote child into the parent step. */
-export async function recordPlacedChildTiming<
+export function recordPlacedChildTiming<
   TReport extends { readonly humanWaitMs?: number; readonly activeDurationMs?: number },
 >(
   context: object & { readonly now?: () => number },
-  startMs: number,
-  placed: Promise<TReport>
-): Promise<TReport> {
+  invoke: () => Promise<TReport> | undefined
+): Promise<TReport> | undefined {
   const recorder = humanWaitRecorder(context);
-  if (!recorder) return placed;
+  if (!recorder) return invoke();
   const now = context.now ?? Date.now;
-  const report = await placed;
-  const endMs = Math.max(startMs, now());
-  if (report.humanWaitMs !== undefined && Number.isFinite(report.humanWaitMs)) {
-    const wallMs = endMs - startMs;
-    const waitMs = Math.min(wallMs, Math.max(0, report.humanWaitMs));
-    const activeMs =
-      report.activeDurationMs !== undefined && Number.isFinite(report.activeDurationMs)
-        ? Math.min(wallMs, Math.max(0, report.activeDurationMs))
-        : Math.max(0, wallMs - waitMs);
-    recorder.record(
-      waitMs > 0 ? [{ startMs, endMs: startMs + waitMs }] : [],
-      activeMs > 0 ? [{ startMs: endMs - activeMs, endMs }] : []
-    );
-  }
-  return report;
+  const startMs = now();
+  const placed = invoke();
+  if (!placed) return undefined;
+  return placed.then((report) => {
+    const endMs = Math.max(startMs, now());
+    if (report.humanWaitMs !== undefined && Number.isFinite(report.humanWaitMs)) {
+      const wallMs = endMs - startMs;
+      const waitMs = Math.min(wallMs, Math.max(0, report.humanWaitMs));
+      const activeMs =
+        report.activeDurationMs !== undefined && Number.isFinite(report.activeDurationMs)
+          ? Math.min(wallMs, Math.max(0, report.activeDurationMs))
+          : Math.max(0, wallMs - waitMs);
+      recorder.record(
+        waitMs > 0 ? [{ startMs, endMs: startMs + waitMs }] : [],
+        activeMs > 0 ? [{ startMs: endMs - activeMs, endMs }] : []
+      );
+    }
+    return report;
+  });
 }

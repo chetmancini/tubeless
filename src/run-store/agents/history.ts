@@ -66,6 +66,18 @@ export interface AgentHistory {
   usage?: StoredAgentModelUsage[];
 }
 
+function optionalTimingFields(source: {
+  durationMs?: number;
+  humanWaitMs?: number;
+  activeDurationMs?: number;
+}): { durationMs?: number; humanWaitMs?: number; activeDurationMs?: number } {
+  return {
+    ...(source.durationMs !== undefined ? { durationMs: source.durationMs } : {}),
+    ...(source.humanWaitMs !== undefined ? { humanWaitMs: source.humanWaitMs } : {}),
+    ...(source.activeDurationMs !== undefined ? { activeDurationMs: source.activeDurationMs } : {}),
+  };
+}
+
 function limited(error: PipelineTraceError | undefined): boolean {
   let cause: PipelineTraceError | PipelineTraceError["cause"] = error;
   for (let depth = 0; cause && depth <= 16; depth++) {
@@ -158,11 +170,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
             runId: child.runId,
             pipelineId: child.pipelineId,
             status: child.status,
-            durationMs: child.durationMs,
-            ...(child.humanWaitMs !== undefined ? { humanWaitMs: child.humanWaitMs } : {}),
-            ...(child.activeDurationMs !== undefined
-              ? { activeDurationMs: child.activeDurationMs }
-              : {}),
+            ...optionalTimingFields(child),
             error: child.error,
             childAgentRunIds: [],
           };
@@ -195,11 +203,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
           index: turn.iteration!.index,
           attemptId: turn.iteration!.attemptId,
           status: turn.status,
-          ...(turn.durationMs !== undefined ? { durationMs: turn.durationMs } : {}),
-          ...(turn.humanWaitMs !== undefined ? { humanWaitMs: turn.humanWaitMs } : {}),
-          ...(turn.activeDurationMs !== undefined
-            ? { activeDurationMs: turn.activeDurationMs }
-            : {}),
+          ...optionalTimingFields(turn),
           decision: metadata?.decision,
           stateVersion: metadata?.stateVersion,
           nextStateVersion: metadata?.nextStateVersion,
@@ -229,9 +233,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
       runId: id,
       pipelineId: run.pipelineId,
       status: run.status,
-      ...(run.durationMs !== undefined ? { durationMs: run.durationMs } : {}),
-      ...(run.humanWaitMs !== undefined ? { humanWaitMs: run.humanWaitMs } : {}),
-      ...(run.activeDurationMs !== undefined ? { activeDurationMs: run.activeDurationMs } : {}),
+      ...optionalTimingFields(run),
       termination,
       definition: run.agent,
       error: run.error,

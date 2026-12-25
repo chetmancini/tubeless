@@ -10,6 +10,8 @@ import {
   type HumanActionAuthorization,
   type HumanApprovalContext,
   type HumanApprovalReceipt,
+  type HumanApprovalRecord,
+  type HumanApprovalRequest,
   type HumanApprovalRequestInput,
   type HumanApprovalStore,
   type StandingPermission,
@@ -26,6 +28,55 @@ function assertLiveApprovalContext(context?: HumanApprovalContext): void {
   throwIfAborted(context?.signal, "Human approval");
 }
 
+function resolveOpenedReceipt<TAnswer>(
+  record: HumanApprovalRecord<TAnswer>,
+  request: HumanApprovalRequest
+): HumanApprovalReceipt<TAnswer> | undefined {
+  if (record.status === "invalidated") {
+    throw new HumanApprovalError(
+      "TUBELESS_APPROVAL_INVALIDATED",
+      record.invalidationReason ?? `Approval request ${request.requestId} was invalidated`
+    );
+  }
+  if (record.status === "answered" && record.receipt) {
+    verifyHumanApprovalReceipt(record.receipt, request);
+    return record.receipt;
+  }
+  return undefined;
+}
+
+async function awaitBoundHumanApproval<TAnswer>(
+  store: HumanApprovalStore<TAnswer>,
+  request: HumanApprovalRequest,
+  context?: HumanApprovalContext
+): Promise<HumanApprovalReceipt<TAnswer>> {
+  const existing = resolveOpenedReceipt(await store.open(request), request);
+  if (existing) return existing;
+  const receipt = await (context
+    ? measureHumanWait(context, () => store.wait(request, context.signal))
+    : store.wait(request));
+  verifyHumanApprovalReceipt(receipt, request);
+  return receipt;
+}
+
+async function withLinkedAbort<T>(
+  callerSignal: AbortSignal | undefined,
+  work: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const groupAbort = new AbortController();
+  const onCallerAbort = () => groupAbort.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) groupAbort.abort(callerSignal.reason);
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  try {
+    return await work(groupAbort.signal);
+  } finally {
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+    if (!groupAbort.signal.aborted) groupAbort.abort();
+  }
+}
+
 /**
  * Persist and await one request-bound human approval or answer.
  * Re-entering after a page refresh or lost acknowledgement restores the persisted receipt without asking twice.
@@ -38,22 +89,7 @@ export async function waitForHumanApproval<TAnswer = unknown>(
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   assertLiveApprovalContext(context);
   const request = await bindHumanApprovalRequest(input, context);
-  const record = await store.open(request);
-  if (record.status === "invalidated") {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_INVALIDATED",
-      record.invalidationReason ?? `Approval request ${request.requestId} was invalidated`
-    );
-  }
-  if (record.status === "answered" && record.receipt) {
-    verifyHumanApprovalReceipt(record.receipt, request);
-    return record.receipt;
-  }
-  const receipt = await (context
-    ? measureHumanWait(context, () => store.wait(request, context.signal))
-    : store.wait(request));
-  verifyHumanApprovalReceipt(receipt, request);
-  return receipt;
+  return awaitBoundHumanApproval(store, request, context);
 }
 
 /**
@@ -89,53 +125,27 @@ export async function waitForHumanApprovalGroup<TAnswer = unknown>(
   }
 
   // Open every item in input order before waiting so grouped reviews keep stable ordering.
-  const opened = [];
-  for (const request of bound) {
-    opened.push(await store.open(request));
-  }
   const receipts = new Array<HumanApprovalReceipt<TAnswer> | undefined>(bound.length);
   const pendingIndexes: number[] = [];
-
   for (let index = 0; index < bound.length; index++) {
-    const record = opened[index];
     const request = bound[index];
-    if (record.status === "invalidated") {
-      throw new HumanApprovalError(
-        "TUBELESS_APPROVAL_INVALIDATED",
-        record.invalidationReason ?? `Approval request ${request.requestId} was invalidated`
-      );
-    }
-    if (record.status === "answered" && record.receipt) {
-      verifyHumanApprovalReceipt(record.receipt, request);
-      receipts[index] = record.receipt;
-    } else {
-      pendingIndexes.push(index);
-    }
+    const existing = resolveOpenedReceipt(await store.open(request), request);
+    if (existing) receipts[index] = existing;
+    else pendingIndexes.push(index);
   }
 
   if (pendingIndexes.length > 0) {
-    const groupAbort = new AbortController();
-    const callerSignal = context?.signal;
-    const onCallerAbort = () => groupAbort.abort(callerSignal?.reason);
-    if (callerSignal) {
-      if (callerSignal.aborted) groupAbort.abort(callerSignal.reason);
-      else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
-    }
-    const waitAll = async () => {
-      try {
-        await Promise.all(
+    const waitAll = () =>
+      withLinkedAbort(context?.signal, (signal) =>
+        Promise.all(
           pendingIndexes.map(async (index) => {
             const request = bound[index];
-            const receipt = await store.wait(request, groupAbort.signal);
+            const receipt = await store.wait(request, signal);
             verifyHumanApprovalReceipt(receipt, request);
             receipts[index] = receipt;
           })
-        );
-      } finally {
-        callerSignal?.removeEventListener("abort", onCallerAbort);
-        if (!groupAbort.signal.aborted) groupAbort.abort();
-      }
-    };
+        )
+      );
     if (context) await measureHumanWait(context, waitAll);
     else await waitAll();
   }
@@ -202,7 +212,7 @@ export async function authorizeHumanAction<TAnswer = unknown>(options: {
     }
   }
 
-  const receipt = await waitForHumanApproval(options.store, options.request, options.context);
+  const receipt = await awaitBoundHumanApproval(options.store, bound, options.context);
   if (receipt.decision !== "approved") {
     throw new HumanApprovalError(
       "TUBELESS_APPROVAL_DENIED",

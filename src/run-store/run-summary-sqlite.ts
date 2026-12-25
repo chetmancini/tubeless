@@ -98,10 +98,10 @@ export function listSqliteRunSummaries(
       ...(row.duration_ms === null
         ? {}
         : { durationMs: number.decode(row.duration_ms, "durationMs") }),
-      ...(row.human_wait_ms === null || row.human_wait_ms === undefined
+      ...(row.human_wait_ms == null
         ? {}
         : { humanWaitMs: number.decode(row.human_wait_ms, "humanWaitMs") }),
-      ...(row.active_duration_ms === null || row.active_duration_ms === undefined
+      ...(row.active_duration_ms == null
         ? {}
         : { activeDurationMs: number.decode(row.active_duration_ms, "activeDurationMs") }),
     };
