@@ -11,6 +11,7 @@ import { isAgentToolName } from "./agent-values.js";
 import { checkSchema, descriptorFingerprint, jsonDescriptor } from "./agent-state.js";
 import { compileTool, type CompiledTool } from "./tools.js";
 import type { AgentModel } from "./model-types.js";
+import { isExclusiveBackgroundCommandTool } from "./background/tools.js";
 import { CODEMODE_TOOL, compileCodemodeTool } from "./codemode.js";
 import { defaultTools } from "./default-tools.js";
 import { DEFAULT_AGENT_TOOL_NAMES, isDefaultAgentToolSelection } from "./default-tool-names.js";
@@ -139,7 +140,10 @@ export function compileAgent<
       // Scheduling belongs to the built-in capability, even if a custom tool shares its name.
       if (
         config.source === "model" &&
-        (tool === defaultTools.write || tool === defaultTools.edit || tool === defaultTools.bash)
+        (tool === defaultTools.write ||
+          tool === defaultTools.edit ||
+          tool === defaultTools.bash ||
+          isExclusiveBackgroundCommandTool(tool))
       )
         exclusive.add(compiled);
       return [name, compiled];

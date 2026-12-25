@@ -1017,8 +1017,68 @@ honoring the cancellation signal. It may be a capability object or an async fact
   termination belong to the backend.
 
 `createNodeAgentEnvironment()` from `tubeless/agent/node` exposes the local adapter
-explicitly. Its default `node:local` id names the local filesystem authority rather
+explicitly. Its default `id` (`node:local`) names the local filesystem authority rather
 than the host, so a recreated container still resumes its checkpoints; pass `{ id }`
 to name a distinct authority. The credential-free
 [environment recipe](../examples/agent-environment.ts) lists a workspace through an
 explicit Node adapter.
+
+### Background commands
+
+Default `bash` always stops a command on timeout, and existing environments keep that
+behavior unchanged. Only a capable environment with explicit opt-in can hand a running
+command back as a job.
+
+Implement the optional `backgroundCommands` capability (`start`, `wait`, `cancel`) on a
+custom `AgentEnvironment`, or opt the local Node adapter in with
+`createNodeAgentEnvironment({ backgroundCommands: true | options })`, and spread
+`backgroundCommandTools` (`bash_start`, `bash_wait`, `bash_cancel`) into the agent's
+`tools`:
+
+```ts
+import { backgroundCommandTools, defineAgent } from "tubeless/agent";
+import { createNodeAgentEnvironment } from "tubeless/agent/node";
+import { openaiModel } from "tubeless/agent/openai";
+
+await using environment = createNodeAgentEnvironment({
+  backgroundCommands: { maxConcurrent: 2 },
+});
+const agent = defineAgent({
+  id: "builder",
+  model: openaiModel(),
+  environment,
+  tools: backgroundCommandTools,
+});
+```
+
+- **Explicit opt-in on both sides.** Calling `bash_start`, `bash_wait` or `bash_cancel`
+  against an environment without `backgroundCommands` returns a recoverable
+  `BACKGROUND_COMMANDS_UNSUPPORTED` observation and starts no process. Default `bash`
+  never hands a running command back as a job. All three tools skip in dry runs.
+- **Wait without polling or relaunching.** `bash_start` waits up to `waitMs` (default 30
+  seconds, max 5 minutes; `0` returns once started) and either returns the completed
+  outcome or hands back `status: "running"` with an environment-owned `jobId`. Later,
+  `bash_wait` blocks until completion or `waitMs` (default 30 seconds, max 5 minutes) and
+  returns retained terminal outcomes immediately. In durable agents, `bash_wait` uses
+  `replay: "safe"` so resume reconnects by ID without relaunching `bash_start`.
+- **Ownership, disconnects, expiry and cleanup.** The environment owns active jobs,
+  concurrency slots, bounded output (16 KiB combined UTF-8 stdout/stderr), and retained
+  outcomes. Aborting `bash_start` before it returns a `jobId` stops and drains the job so
+  no unreachable process leaks. Aborting `bash_wait` detaches only the waiter and keeps
+  the job alive for reconnect. `bash_cancel` stops the process group (`SIGTERM`, escalating
+  to `SIGKILL` after 250 ms) and waits for close before releasing concurrency capacity.
+  Local defaults bound concurrency (`maxConcurrent: 4`), lifetime (`maxRuntimeMs: 900000`),
+  and retained outcomes (`retentionMs: 600000`, `maxRetainedJobs: 64`). Close local
+  environments with `await using` or `await environment.close()` to stop active jobs;
+  an unexpected host exit sends `SIGKILL` to owned process groups.
+- **Result distinctions.** Every result reports `status` (`running`, `completed`,
+  `timed_out` or `cancelled`), `exitCode`, `signal`, `exitStatusMissing` (true when a
+  terminal job reports neither exit code nor signal), `timedOut`, `cancelled`, and
+  `truncated`. Contradictory or oversized adapter results fail output validation before
+  state commits.
+- **Batch scheduling.** With `defineAgent` and `maxConcurrency > 1`, built-in `bash_start`
+  and `bash_cancel` run exclusively like `bash`, while independent `bash_wait` calls may
+  overlap.
+
+See the credential-free `runBackgroundCommandExample` in the
+[environment recipe](../examples/agent-environment.ts).
