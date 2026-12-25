@@ -1070,7 +1070,8 @@ const agent = defineAgent({
   Local defaults bound concurrency (`maxConcurrent: 4`), lifetime (`maxRuntimeMs: 900000`),
   and retained outcomes (`retentionMs: 600000`, `maxRetainedJobs: 64`). Close local
   environments with `await using` or `await environment.close()` to stop active jobs;
-  an unexpected host exit sends `SIGKILL` to owned process groups.
+  completed jobs stop remaining processes in their process group, and unhandled host
+  `SIGINT`/`SIGTERM` or process exit sends `SIGKILL` to owned process groups.
 - **Result distinctions.** Every result reports `status` (`running`, `completed`,
   `timed_out` or `cancelled`), `exitCode`, `signal`, `exitStatusMissing` (true when a
   terminal job reports neither exit code nor signal), `timedOut`, `cancelled`, and

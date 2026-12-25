@@ -171,6 +171,51 @@ function waitForJob(
   });
 }
 
+const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] =
+  process.platform === "win32" ? ["SIGINT"] : ["SIGINT", "SIGTERM"];
+const liveJobs = new Set<ManagedBackgroundJob>();
+let hostHooksRegistered = false;
+
+function killAllLiveJobs() {
+  for (const job of liveJobs) job.forceKill();
+}
+
+function unregisterHostHooks() {
+  if (!hostHooksRegistered) return;
+  process.removeListener("exit", killAllLiveJobs);
+  for (const signal of SHUTDOWN_SIGNALS) {
+    const handler = shutdownHandlers.get(signal);
+    if (handler) process.removeListener(signal, handler);
+  }
+  hostHooksRegistered = false;
+}
+
+const shutdownHandlers = new Map<NodeJS.Signals, () => void>(
+  SHUTDOWN_SIGNALS.map((signal) => [
+    signal,
+    () => {
+      // Preserve host-owned signal handling when another listener is installed.
+      if (process.listenerCount(signal) > 1) return;
+      killAllLiveJobs();
+      unregisterHostHooks();
+      process.kill(process.pid, signal);
+    },
+  ])
+);
+
+function trackLiveJob(job: ManagedBackgroundJob) {
+  liveJobs.add(job);
+  if (hostHooksRegistered) return;
+  process.on("exit", killAllLiveJobs);
+  for (const [signal, handler] of shutdownHandlers) process.on(signal, handler);
+  hostHooksRegistered = true;
+}
+
+function untrackLiveJob(job: ManagedBackgroundJob) {
+  liveJobs.delete(job);
+  if (liveJobs.size === 0) unregisterHostHooks();
+}
+
 export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOptions = {}): {
   readonly capability: AgentBackgroundCommands;
   close(): Promise<void>;
@@ -181,21 +226,6 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   const retainedJobs = new Map<string, RetainedEntry>();
   let managerClosed = false;
   let closing: Promise<void> | undefined;
-  let exitHookRegistered = false;
-
-  const onProcessExit = () => {
-    for (const job of activeJobs.values()) job.forceKill();
-  };
-
-  const syncExitHook = () => {
-    if (activeJobs.size > 0 && !exitHookRegistered) {
-      process.on("exit", onProcessExit);
-      exitHookRegistered = true;
-    } else if (activeJobs.size === 0 && exitHookRegistered) {
-      process.removeListener("exit", onProcessExit);
-      exitHookRegistered = false;
-    }
-  };
 
   const deleteRetained = (jobId: string) => {
     const entry = retainedJobs.get(jobId);
@@ -245,13 +275,14 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
       grouped,
       maxRuntimeMs: settings.maxRuntimeMs,
       onClosed(closedId, result, discard) {
+        const finished = activeJobs.get(closedId);
         activeJobs.delete(closedId);
-        syncExitHook();
+        if (finished) untrackLiveJob(finished);
         if (result && !discard) retainResult(closedId, result);
       },
     });
     activeJobs.set(jobId, job);
-    syncExitHook();
+    trackLiveJob(job);
 
     const abortStart = async (signal: AbortSignal): Promise<never> => {
       job.discardOnClose = true;
@@ -327,7 +358,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
       job.stop("cancelled");
     }
     closing = Promise.all(jobs.map((job) => job.done)).then(() => {
-      syncExitHook();
+      for (const job of jobs) untrackLiveJob(job);
     });
     return closing;
   };

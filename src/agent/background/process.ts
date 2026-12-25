@@ -242,7 +242,8 @@ export function spawnBackgroundJob(options: {
     closed = true;
     if (runtimeTimer !== undefined) clearTimeout(runtimeTimer);
     if (escalation !== undefined) clearTimeout(escalation);
-    if (stopReason !== undefined && grouped) kill("SIGKILL", true);
+    // Stop any remaining background children in the owned process group before releasing the job.
+    if (grouped) kill("SIGKILL", true);
     if (spawnError) {
       onClosed(jobId, undefined, true);
       const failure = new ToolError("BASH_FAILED", spawnError.message.slice(0, 4096));
