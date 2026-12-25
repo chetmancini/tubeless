@@ -5,6 +5,11 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TUBELESS_WORKBENCH_EXIT_CODE, type WorkbenchCliIo } from "./workbench-shared.js";
 import { runUi } from "./workbench-ui.js";
+import "../run-store/agents/transcript/ndjson.js";
+import "../run-store/run-store-ndjson.js";
+import "../run-store/run-store-sqlite.js";
+import "../studio/server/listener.js";
+import "./railway/executions.js";
 
 const directories: string[] = [];
 

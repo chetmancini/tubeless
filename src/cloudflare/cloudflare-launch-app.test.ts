@@ -10,6 +10,10 @@ import type {
 } from "./cloudflare.js";
 import { manifestModules } from "./cloudflare-workerd.test-support.js";
 import { runRemote } from "../workbench/workbench-remote.js";
+import "../workbench/cloud/command/index.js";
+import "../workbench/remote/catalog.js";
+import "../workbench/remote/execution.js";
+import "../workbench/remote/setup.js";
 
 const WORKER = String.raw`
 import { env } from "cloudflare:workers";

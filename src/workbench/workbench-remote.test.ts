@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { runRemote } from "./workbench-remote.js";
+import "./cloud/command/index.js";
+import "./remote/catalog.js";
+import "./remote/execution.js";
+import "./remote/setup.js";
 
 const HOST = "https://studio.example";
 const env = { CF_ACCESS_CLIENT_ID: "service-id", CF_ACCESS_CLIENT_SECRET: "service-secret" };

@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as runStore from "../run-store/run-store.js";
 import { openSqlitePipelineRunStore } from "../run-store/run-store-sqlite.js";
+import "../run-store/run-store-ndjson.js";
 import { decodePipelineTraceEvent } from "../tracing/tracing-codec.js";
 import type { PipelineTraceEvent } from "../tracing/tracing.js";
 import { runHistory } from "./workbench-history.js";

@@ -9,6 +9,10 @@ import { projectPipelineRun } from "../run-store/run-store.js";
 import { openSqlitePipelineRunStore } from "../run-store/run-store-sqlite.js";
 import { TUBELESS_WORKBENCH_EXIT_CODE, runWorkbenchCli } from "./workbench.js";
 import { runRemote } from "./workbench-remote.js";
+import "./cloud/command/index.js";
+import "./remote/catalog.js";
+import "./remote/execution.js";
+import "./remote/setup.js";
 import {
   captureIo,
   writeActualPipelineCommandModule,

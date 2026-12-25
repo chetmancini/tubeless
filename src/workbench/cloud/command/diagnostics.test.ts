@@ -1,6 +1,8 @@
 import { readFileSync as readNodePlanFixture } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import "../../../check/reproduction/container.js";
+import "../reproduce.js";
 import {
   readCheckReport,
   structuredError,

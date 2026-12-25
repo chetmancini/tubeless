@@ -293,13 +293,14 @@ describe("tubeless init", () => {
     const { engines } = JSON.parse(readFileSync("node_modules/cf/package.json", "utf8")) as {
       engines: { node: string };
     };
-    for (const range of engines.node.split(" || ")) {
-      expect(range).toMatch(/^\^\d+\.\d+\.0$/);
-      const [major, minor] = range.slice(1).split(".").map(Number);
-      expect(supportsCloudflareNode(`v${major}.${minor}.0`)).toBe(true);
-      expect(supportsCloudflareNode(`${major}.${minor - 1}.99`)).toBe(false);
-      expect(supportsCloudflareNode(`${major + 1}.${minor}.0`)).toBe(false);
-    }
+    expect(engines.node).toBe(">=22.19.0");
+    expect(supportsCloudflareNode("v22.18.99")).toBe(false);
+    expect(supportsCloudflareNode("v21.99.99")).toBe(false);
+    expect(supportsCloudflareNode("v22.19.0")).toBe(true);
+    expect(supportsCloudflareNode("v23.0.0")).toBe(true);
+    expect(supportsCloudflareNode("v24.0.0")).toBe(true);
+    expect(supportsCloudflareNode("v26.0.0")).toBe(true);
+    expect(supportsCloudflareNode("v22.19")).toBe(false);
     expect(supportsCloudflareNode("")).toBe(false);
   });
 
@@ -310,10 +311,13 @@ describe("tubeless init", () => {
     const { dependencies } = JSON.parse(readFileSync("node_modules/cf/package.json", "utf8")) as {
       dependencies: Record<string, string>;
     };
-    expect(dependencies.miniflare, "cf must pin an exact Miniflare version, not a range").toMatch(
-      /^\d/
-    );
-    expect(devDependencies.miniflare).toBe(dependencies.miniflare);
+    const { version } = JSON.parse(readFileSync("node_modules/miniflare/package.json", "utf8")) as {
+      version: string;
+    };
+    expect(dependencies.miniflare).toEqual(expect.any(String));
+    expect(devDependencies.miniflare).toMatch(/^\d+\.\d+\.\d+/);
+    expect(version).toBe(devDependencies.miniflare);
+    expect(existsSync("node_modules/cf/node_modules/miniflare")).toBe(false);
   });
 });
 

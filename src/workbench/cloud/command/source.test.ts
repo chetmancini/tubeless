@@ -1,5 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
+import "../../../check/reproduction/container.js";
+import "../reproduce.js";
 import * as path from "node:path";
 import { runCloud } from "./index.js";
 import { captureIo } from "../../workbench.test-support.js";

@@ -4,6 +4,10 @@ import { expect, it, vi } from "vitest";
 import { deploymentId, transformId } from "../../examples/cloudflare/runner-placement/project.js";
 import runnerProject from "../../examples/cloudflare/runner-placement/runner.project.js";
 import { runRemote } from "../workbench/workbench-remote.js";
+import "../workbench/cloud/command/index.js";
+import "../workbench/remote/catalog.js";
+import "../workbench/remote/execution.js";
+import "../workbench/remote/setup.js";
 import {
   call,
   example,

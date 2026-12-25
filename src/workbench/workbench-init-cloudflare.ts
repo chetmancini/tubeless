@@ -46,25 +46,26 @@ function projectImport(projectExport: string, specifier: string): string {
  * `@cloudflare/vite-plugin`, so all three are required and pinned together.
  */
 export const CLOUDFLARE_DEV_DEPENDENCIES = {
-  cf: "1.0.0-rc.9",
-  vite: "8.4.5",
+  cf: "1.4.0",
+  vite: "8.4.6",
   "@cloudflare/vite-plugin": "2.2.3",
 } as const;
 
 export const CLOUDFLARE_REMOTE_SETTINGS = "cloudflare/remote.json";
-export const CLOUDFLARE_NODE_REQUIREMENT = "Node.js 22.23+, 24.22+, or 26.12+";
+export const CLOUDFLARE_NODE_REQUIREMENT = "Node.js 22.19+";
 
-const cloudflareNodeMinimumMinor: Readonly<Record<string, number | undefined>> = {
-  22: 23,
-  24: 22,
-  26: 12,
-};
+const cloudflareNodeMinimum = { major: 22, minor: 19, patch: 0 } as const;
 
 export function supportsCloudflareNode(version: string): boolean {
-  const match = /^v?(\d+)\.(\d+)\.\d+$/.exec(version);
+  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) return false;
-  const minimum = cloudflareNodeMinimumMinor[match[1]];
-  return minimum !== undefined && Number(match[2]) >= minimum;
+  const [major, minor, patch] = match.slice(1).map(Number);
+  return (
+    major > cloudflareNodeMinimum.major ||
+    (major === cloudflareNodeMinimum.major &&
+      (minor > cloudflareNodeMinimum.minor ||
+        (minor === cloudflareNodeMinimum.minor && patch >= cloudflareNodeMinimum.patch)))
+  );
 }
 
 export interface CloudflareRemoteSettings {

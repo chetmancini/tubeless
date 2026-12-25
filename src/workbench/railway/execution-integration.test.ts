@@ -14,6 +14,10 @@ import {
 } from "../../run-store/run-store-sqlite.js";
 import { sqliteStatement } from "../../run-store/sqlite-database.js";
 import { runRemote } from "../workbench-remote.js";
+import "../cloud/command/index.js";
+import "../remote/catalog.js";
+import "../remote/execution.js";
+import "../remote/setup.js";
 import {
   captureIo,
   writeActualPipelineCommandModule,

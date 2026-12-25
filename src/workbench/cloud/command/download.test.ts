@@ -1,6 +1,8 @@
 import { readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import "../../../check/reproduction/container.js";
+import "../reproduce.js";
 import type { ReproductionManifest } from "../../../utilities/reproduction-manifest.js";
 import { captureIo } from "../../workbench.test-support.js";
 import { runCloud } from "./index.js";

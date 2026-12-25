@@ -204,7 +204,7 @@ it("requires the managed configuration when resuming", async () => {
 it("requires a supported Node.js and cloudflared", async () => {
   const unsupported = await fixture({ fake: { node: "v20.19.0" } });
   await expect(createCloudflareRemote(unsupported.context)).rejects.toThrow(
-    "Cloudflare deployment requires Node.js 22.23+, 24.22+, or 26.12+."
+    "Cloudflare deployment requires Node.js 22.19+."
   );
   const missing = await fixture({ fake: { cloudflared: null } });
   await expect(createCloudflareRemote(missing.context)).rejects.toThrow(

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import "../../../check/reproduction/container.js";
+import "../reproduce.js";
 import { runCloud } from "./index.js";
 import { captureIo } from "../../workbench.test-support.js";
 import { pipeline, fixture, service } from "./index.test-support.js";

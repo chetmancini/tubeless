@@ -8,6 +8,10 @@ import type { PipelineTraceEvent } from "../tracing/tracing-contracts.js";
 import { captureIo } from "./workbench.test-support.js";
 import { TUBELESS_WORKBENCH_EXIT_CODE } from "./workbench-shared.js";
 import { runHistory } from "./workbench-history.js";
+import "../run-store/agents/transcript/ndjson.js";
+import "../run-store/run-store-ndjson.js";
+import "../studio/server/listener.js";
+import "./railway/executions.js";
 import { openSqlitePipelineRunStore } from "../run-store/run-store-sqlite.js";
 import { runUi } from "./workbench-ui.js";
 

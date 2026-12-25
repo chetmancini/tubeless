@@ -52,15 +52,14 @@ nothing. Pass `-p <project-file>` when the project is not `./tubeless.project.ts
 Then run the steps it prints:
 
 ```sh
-bun add tubeless && bun add -d --exact cf@1.0.0-rc.9 vite@8.4.5 @cloudflare/vite-plugin@2.2.3   # npm install -D -E … / pnpm add -D -E …
+bun add tubeless && bun add -d --exact cf@1.4.0 vite@8.4.6 @cloudflare/vite-plugin@2.2.3   # npm install -D -E … / pnpm add -D -E …
 grep -qxF '.cloudflare/' .gitignore 2>/dev/null || printf '\n.cloudflare/\n' >> .gitignore   # cf build output and generated types
 npx cf auth login
 npx cf dev            # Studio on http://localhost:8787 (Access is skipped only on localhost)
 npx cf deploy         # creates the Worker, Durable Objects and R2 bucket
 ```
 
-- Deploying with the pinned Cloudflare CLI requires Node.js 22.23+, 24.22+, or 26.12+
-  within those major versions.
+- Deploying with the pinned Cloudflare CLI requires Node.js 22.19+.
 - Use `--exact` (`-E` for npm and pnpm) to install the versions the repo verifies
   together.
 - `cf` builds through Vite, hence `vite`, `@cloudflare/vite-plugin` and the generated
