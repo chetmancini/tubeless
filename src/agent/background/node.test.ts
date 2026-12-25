@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNodeAgentEnvironment, type NodeAgentEnvironment } from "../node-environment.js";
 
@@ -392,5 +394,67 @@ describe("node background commands", () => {
     await expect(
       environment.backgroundCommands!.start({ command: "echo closed", waitMs: 0 }, context)
     ).rejects.toThrow("closed");
+  });
+
+  it("stops leftover background children in the owned process group on normal completion", async () => {
+    const context = await workspace();
+    const environment = createCapableEnvironment();
+    const result = await environment.backgroundCommands!.start(
+      { command: "sleep 30 >/dev/null 2>&1 & echo $! > orphan.pid", waitMs: 5000 },
+      context
+    );
+    expect(result).toMatchObject({ status: "completed", exitCode: 0, signal: null });
+    const orphanPid = Number((await readFile(join(context.cwd, "orphan.pid"), "utf8")).trim());
+    expect(orphanPid).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(() => process.kill(orphanPid, 0)).toThrow(), { timeout: 2000 });
+  });
+
+  it("stops active jobs on unhandled host SIGTERM while preserving native signal termination", async () => {
+    const context = await workspace();
+    const moduleUrl = pathToFileURL(join(process.cwd(), "dist/agent/node.js")).href;
+    const hostScript = `
+      import { writeFile } from "node:fs/promises";
+      import { createNodeAgentEnvironment } from ${JSON.stringify(moduleUrl)};
+      const env = createNodeAgentEnvironment({ backgroundCommands: true });
+      await env.backgroundCommands.start(
+        { command: "echo $$ > job.pid; sleep 30", waitMs: 0 },
+        { cwd: ${JSON.stringify(context.cwd)} }
+      );
+      await writeFile(${JSON.stringify(join(context.cwd, "host-ready"))}, "ready");
+      setInterval(() => {}, 1000);
+    `;
+    const host = spawn(process.execPath, ["--input-type=module", "-e", hostScript], {
+      cwd: context.cwd,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const hostClosed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve) => {
+        host.once("close", (code, signal) => resolve({ code, signal }));
+      }
+    );
+    let jobPid = 0;
+    try {
+      await vi.waitFor(
+        async () => {
+          expect(await readFile(join(context.cwd, "host-ready"), "utf8")).toBe("ready");
+          expect((await readFile(join(context.cwd, "job.pid"), "utf8")).trim()).toMatch(/^\d+$/);
+        },
+        { timeout: 4000 }
+      );
+      jobPid = Number((await readFile(join(context.cwd, "job.pid"), "utf8")).trim());
+      host.kill("SIGTERM");
+      const exit = await hostClosed;
+      expect(exit.signal).toBe("SIGTERM");
+      await vi.waitFor(() => expect(() => process.kill(jobPid, 0)).toThrow(), { timeout: 2000 });
+    } finally {
+      host.kill("SIGKILL");
+      if (jobPid > 0) {
+        try {
+          process.kill(-jobPid, "SIGKILL");
+        } catch {
+          // Already terminated.
+        }
+      }
+    }
   });
 });

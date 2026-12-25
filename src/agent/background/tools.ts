@@ -58,6 +58,10 @@ const backgroundResultSchema = toolObject(
         throw new Error("Running background command result must not report terminal exit fields");
       return;
     }
+    if (result.exitCode !== null && result.signal !== null)
+      throw new Error(
+        "Terminal background command result must not report both exitCode and signal"
+      );
     const missing = result.exitCode === null && result.signal === null;
     if (result.exitStatusMissing !== missing)
       throw new Error(
