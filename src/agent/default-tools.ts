@@ -109,6 +109,7 @@ export const defaultTools = Object.freeze({
         : `lines ${result.startLine}-${result.endLine} of ${result.totalLines}${result.truncated ? ", truncated" : ""}`,
   }),
   write: defineToolWithActivity({
+    exclusive: true,
     description: `Create or replace a UTF-8 file (up to ${fileLimit}), creating parent directories and following symlinks, including missing targets. Paths resolve from the run cwd. Atomic replacement requires a writable parent directory and permission to preserve existing ownership. Skipped in dry runs.`,
     inputSchema: toolObject({ path, content: text }),
     outputSchema: written,
@@ -118,6 +119,7 @@ export const defaultTools = Object.freeze({
     summarize: (result) => `${result.bytes} bytes`,
   }),
   edit: defineToolWithActivity({
+    exclusive: true,
     description: `Replace one exact occurrence of oldText with newText in a UTF-8 file up to ${fileLimit}. Missing or ambiguous matches fail without writing. Atomic replacement requires a writable parent directory and permission to preserve existing ownership. Skipped in dry runs.`,
     inputSchema: toolObject({
       path,
@@ -131,6 +133,7 @@ export const defaultTools = Object.freeze({
     summarize: (result) => `${result.bytes} bytes`,
   }),
   bash: defineToolWithActivity({
+    exclusive: true,
     description: `Run bash in the run cwd or a supplied cwd. Return stdout, stderr, exitCode, signal, timedOut and truncated. timeoutMs defaults to ${DEFAULT_BASH_TIMEOUT_MS} (maximum ${MAX_BASH_TIMEOUT_MS}); combined output is capped at ${outputLimit}. Use null for defaults. Skipped in dry runs.`,
     inputSchema: toolObject({
       command: boundedText(32_768, "code units"),

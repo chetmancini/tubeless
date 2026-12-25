@@ -11,9 +11,9 @@ Package: `tubeless`
 | Entrypoint                       | Declaration                                    | Surface hash                                                       | Exported symbols |
 | -------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------ | ---------------: |
 | `tubeless/agent/node`            | `./dist/agent/node.d.ts`                       | `07e80567dd2fcec1a795e1d70ac3420fe7066a91d80940342fb2bfe265e60484` |                9 |
-| `tubeless/agent`                 | `./dist/agent/agent.d.ts`                      | `d066e3c3ab2f770e2cf2e7f2343440f792f52fc44217116951734df44dabd94f` |               52 |
+| `tubeless/agent`                 | `./dist/agent/agent.d.ts`                      | `5c4b60ab63df79dffe615de3538be2c2d9a8b0ab4addc32b82e0fee67da52db2` |               52 |
 | `tubeless`                       | `./dist/core/pipeline.d.ts`                    | `ce980dc8c9157e4b7caeb962386d823acf2114113e851cad0ac8bcab8e22b0c6` |               86 |
-| `tubeless/cli`                   | `./dist/cli/cli.d.ts`                          | `0f229ef5c7d4746660c91d377b182f2c078889d70c6a967e004ed8a6839c1d96` |               33 |
+| `tubeless/cli`                   | `./dist/cli/cli.d.ts`                          | `b6dd3072a735e078d8cd36b92cdabc76e7940a0dcd987125788af139dbeca4af` |               33 |
 | `tubeless/batch`                 | `./dist/utilities/batch.d.ts`                  | `856e4e759f1a62a4edd210d0291bc8b3d82b2e3e983bd37d7348bfb2b8993156` |                7 |
 | `tubeless/node`                  | `./dist/node/node.d.ts`                        | `7bc9c944d5f06306a168177a2301fe37b684df99e74b5c20827f5e6419130edc` |               16 |
 | `tubeless/rate-limit`            | `./dist/utilities/rate-limit.d.ts`             | `b83a0c1b665a93da338dde360742fcf10480966aa5db0a26c8e927f83e07428c` |                1 |
@@ -24,7 +24,7 @@ Package: `tubeless`
 | `tubeless/agent/openai`          | `./dist/agent/openai.d.ts`                     | `3c00058d90c492aad85e1533eaf307e96bca92b96c42fdc5bac53e80ab45e611` |                2 |
 | `tubeless/agent/mcp`             | `./dist/agent/mcp.d.ts`                        | `91d6ecbe4adc1197b2a4a08a48337ee3e188f1754bae41d7bed867e598b0fb04` |                7 |
 | `tubeless/agent/anthropic`       | `./dist/agent/anthropic.d.ts`                  | `a20e48ae4a84c02981c5eeb9462e031600e5aeba00a9b974daef6ef10c5af53f` |                2 |
-| `tubeless/cloudflare`            | `./dist/cloudflare/cloudflare.d.ts`            | `4cb3b8c7489c514c98e8f1edbd2606aa964c9e01ab23b834b2ba2ae4acba81cf` |               22 |
+| `tubeless/cloudflare`            | `./dist/cloudflare/cloudflare.d.ts`            | `62ea9ccc400f9f867a37ca6890ac7042c5d7f9526a8be6ca8bfbdec0b90043e6` |               22 |
 | `tubeless/cloudflare/cache`      | `./dist/cloudflare/cloudflare-cache.d.ts`      | `0357ad2aaabfa453fc9084068f7bb49d611166f552cc2c9b2ae6c97c5992cfd2` |                4 |
 | `tubeless/cloudflare/transcript` | `./dist/cloudflare/cloudflare-transcript.d.ts` | `16d1ce9f7867b6aa9285c2611f924133fbc5cfd1038180591280ff4f602cdfc5` |                2 |
 | `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19` |               25 |
@@ -86,7 +86,7 @@ Package: `tubeless`
 | [`AgentTranscriptOptions`](https://github.com/chetmancini/tubeless/blob/main/src/agent/transcript.ts#L14)                       | Explicit content capture; applications own storage, retention and I/O deadlines.                 |
 | [`AgentTranscriptRecord`](https://github.com/chetmancini/tubeless/blob/main/src/tracing/agent-transcript.ts#L42)                | One bounded inspection record.                                                                   |
 | [`backgroundCommandTools`](https://github.com/chetmancini/tubeless/blob/main/src/agent/background/tools.ts#L100)                | Opt-in tools for managing background bash jobs through a capable `AgentEnvironment`.             |
-| [`BackgroundCommandTools`](https://github.com/chetmancini/tubeless/blob/main/src/agent/background/tools.ts#L143)                | Opt-in `bash_start`, `bash_wait` and `bash_cancel` tool registry.                                |
+| [`BackgroundCommandTools`](https://github.com/chetmancini/tubeless/blob/main/src/agent/background/tools.ts#L145)                | Opt-in `bash_start`, `bash_wait` and `bash_cancel` tool registry.                                |
 | [`CodemodeExecution`](https://github.com/chetmancini/tubeless/blob/main/src/agent/codemode-executor.ts#L4)                      | One script for an executor to run, with the JSON-text bridge to its tools.                       |
 | [`CodemodeExecutionResult`](https://github.com/chetmancini/tubeless/blob/main/src/agent/codemode-executor.ts#L20)               | A script's JSON result text and console lines, or the error that ended it.                       |
 | [`CodemodeExecutor`](https://github.com/chetmancini/tubeless/blob/main/src/agent/codemode-executor.ts#L39)                      | Runs code-mode scripts in an isolated sandbox.                                                   |
@@ -97,10 +97,10 @@ Package: `tubeless`
 | [`createAgentSession`](https://github.com/chetmancini/tubeless/blob/main/src/agent/agent-session.ts#L51)                        | Continue one conversation across sequential runs of a `defineAgent` agent, such as chat prompts. |
 | [`createMemoryAgentCheckpointStore`](https://github.com/chetmancini/tubeless/blob/main/src/agent/memory-checkpoint-store.ts#L6) | In-memory checkpoint store with exclusive leases, useful for tests and embedded hosts.           |
 | [`DefaultAgentToolName`](https://github.com/chetmancini/tubeless/blob/main/src/agent/default-tool-names.ts#L11)                 | A standard workspace tool an agent's setup may select.                                           |
-| [`DefaultAgentTools`](https://github.com/chetmancini/tubeless/blob/main/src/agent/default-tools.ts#L195)                        | The read, write, edit, bash, list and search tools included in every agent.                      |
+| [`DefaultAgentTools`](https://github.com/chetmancini/tubeless/blob/main/src/agent/default-tools.ts#L198)                        | The read, write, edit, bash, list and search tools included in every agent.                      |
 | [`defineAgent`](https://github.com/chetmancini/tubeless/blob/main/src/agent/model-agent.ts#L86)                                 | Prompt a model with `{ task }` and finish with the result schema, `{ answer }` by default.       |
 | [`defineAgentLoop`](https://github.com/chetmancini/tubeless/blob/main/src/agent/agent.ts#L77)                                   | Build a bounded in-process agent as an ordinary pipeline with one target, agent.                 |
-| [`defineTool`](https://github.com/chetmancini/tubeless/blob/main/src/agent/tools.ts#L38)                                        | Declare a validated handler capability; tools skip live work in dry runs by default.             |
+| [`defineTool`](https://github.com/chetmancini/tubeless/blob/main/src/agent/tools.ts#L39)                                        | Declare a validated handler capability; tools skip live work in dry runs by default.             |
 | [`pipelineTool`](https://github.com/chetmancini/tubeless/blob/main/src/agent/pipeline-tool.ts#L27)                              | Reuse a compiled child's options schema and exact final result.                                  |
 | [`plainAgentCheckpointCodec`](https://github.com/chetmancini/tubeless/blob/main/src/agent/checkpoint-codec.ts#L101)             | Lossless, tagged JSON codec for finite plain data; preserves undefined and sparse arrays.        |
 | [`ToolError`](https://github.com/chetmancini/tubeless/blob/main/src/agent/tool-error.ts#L2)                                     | A handler may throw this error to return a recoverable observation to its agent.                 |

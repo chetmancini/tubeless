@@ -275,6 +275,7 @@ export function compileCodemodeTool(
   return {
     kind: "handler",
     replay: tools.every((tool) => tool.replay === "safe") ? "safe" : "unsafe",
+    exclusive: false,
     name: CODEMODE_TOOL,
     description: `${usage}\n${declarations}`,
     inputSchema,

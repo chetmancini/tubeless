@@ -72,7 +72,7 @@
         "plainAgentCheckpointCodec",
         "ToolError"
       ],
-      "sha256": "d066e3c3ab2f770e2cf2e7f2343440f792f52fc44217116951734df44dabd94f",
+      "sha256": "5c4b60ab63df79dffe615de3538be2c2d9a8b0ab4addc32b82e0fee67da52db2",
       "specifier": "tubeless/agent"
     },
     {
@@ -205,7 +205,7 @@
         "ReporterSymbolMode",
         "ReporterTerminalCapabilities"
       ],
-      "sha256": "0f229ef5c7d4746660c91d377b182f2c078889d70c6a967e004ed8a6839c1d96",
+      "sha256": "b6dd3072a735e078d8cd36b92cdabc76e7940a0dcd987125788af139dbeca4af",
       "specifier": "tubeless/cli"
     },
     {
@@ -366,7 +366,7 @@
         "WorkerLoaderCodemodeOptions",
         "WorkerLoaderLike"
       ],
-      "sha256": "4cb3b8c7489c514c98e8f1edbd2606aa964c9e01ab23b834b2ba2ae4acba81cf",
+      "sha256": "62ea9ccc400f9f867a37ca6890ac7042c5d7f9526a8be6ca8bfbdec0b90043e6",
       "specifier": "tubeless/cloudflare"
     },
     {
