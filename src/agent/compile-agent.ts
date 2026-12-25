@@ -137,10 +137,7 @@ export function compileAgent<
         throw agentError("TUBELESS_AGENT_INVALID_DEFINITION", `Invalid tool name: ${name}`);
       const compiled = compileTool(config.id, name, tool);
       // Scheduling belongs to the built-in capability, even if a custom tool shares its name.
-      if (
-        config.source === "model" &&
-        (tool === defaultTools.write || tool === defaultTools.edit || tool === defaultTools.bash)
-      )
+      if (config.source === "model" && compiled.kind === "handler" && compiled.exclusive)
         exclusive.add(compiled);
       return [name, compiled];
     })

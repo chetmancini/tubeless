@@ -193,7 +193,8 @@ Only boundaries that are not obvious from names are listed.
   `codemode-node.ts` (worker thread plus `node:vm`) loads lazily.
   `cloudflare/cloudflare-codemode.ts` supplies the Worker Loader executor.
 - `tubeless/agent/node` supplies local environment, SQLite checkpoint and NDJSON
-  transcript adapters.
+  transcript adapters. `background/` owns opt-in `backgroundCommandTools` and the
+  local Node background command job manager behind `AgentEnvironment.backgroundCommands`.
 
 ### Project
 

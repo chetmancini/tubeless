@@ -5,11 +5,34 @@ import { runConcurrent } from "../utilities/batch.js";
 import { MAX_READ_LINES } from "./default-tool-limits.js";
 import { bashTool } from "./default-tool-bash.js";
 import { readTool, writeTool, editTool, listTool, searchTool } from "./default-tool-files.js";
+import {
+  createNodeBackgroundCommands,
+  type NodeBackgroundCommandsOptions,
+} from "./background/node.js";
 import type {
   AgentEnvironment,
   AgentEnvironmentContext,
   AgentProjectInstruction,
 } from "./environment.js";
+
+export type { NodeBackgroundCommandsOptions } from "./background/node.js";
+
+/** Options for `createNodeAgentEnvironment`. */
+export interface NodeAgentEnvironmentOptions {
+  /** Stable workspace authority identifier; defaults to `"node:local"`. */
+  readonly id?: string;
+  /**
+   * Opt in to managed background bash commands owned by this environment.
+   * Omission or `false` keeps timeout-and-stop `bash` only.
+   */
+  readonly backgroundCommands?: boolean | NodeBackgroundCommandsOptions;
+}
+
+/** Local workspace environment with explicit cleanup for any opted-in background jobs. */
+export interface NodeAgentEnvironment extends AgentEnvironment {
+  close(): Promise<void>;
+  [Symbol.asyncDispose](): Promise<void>;
+}
 
 function missing(error: unknown) {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -60,10 +83,24 @@ async function projectInstructions(
  * The default `id` names this process's local filesystem authority rather than its
  * host, so durable checkpoints still resume in a recreated container or pod. Pass
  * `id` to name a distinct authority, for example one store shared by several hosts.
+ * Pass `backgroundCommands` to opt in to managed background jobs owned by this
+ * environment, and call `close()` (or `await using`) when done to clean up active jobs.
  */
 export function createNodeAgentEnvironment(
-  options: { readonly id?: string } = {}
-): AgentEnvironment {
+  options: NodeAgentEnvironmentOptions = {}
+): NodeAgentEnvironment {
+  const setting = options.backgroundCommands;
+  let background: ReturnType<typeof createNodeBackgroundCommands> | undefined;
+  if (setting === true) background = createNodeBackgroundCommands();
+  else if (setting !== undefined && setting !== false) {
+    if (setting === null || typeof setting !== "object" || Array.isArray(setting)) {
+      throw new Error(
+        "createNodeAgentEnvironment backgroundCommands must be a boolean or options object"
+      );
+    }
+    background = createNodeBackgroundCommands(setting);
+  }
+  const close = () => background?.close() ?? Promise.resolve();
   return Object.freeze({
     id: options.id ?? "node:local",
     resolveCwd: async ({ cwd, signal }: AgentEnvironmentContext) => {
@@ -79,5 +116,8 @@ export function createNodeAgentEnvironment(
     bash: bashTool,
     list: listTool,
     search: searchTool,
+    ...(background ? { backgroundCommands: background.capability } : {}),
+    close,
+    [Symbol.asyncDispose]: close,
   });
 }
