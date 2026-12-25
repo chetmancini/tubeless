@@ -33,7 +33,6 @@ export function bashTool(
     }, input.timeoutMs ?? DEFAULT_BASH_TIMEOUT_MS);
     proc.child.once("close", (exitCode, signal) => {
       clearTimeout(timeout);
-      proc.clearTimers();
       context.signal?.removeEventListener("abort", stop);
       // Cleanup can race with the already-exited process group's removal.
       if (stopping) proc.cleanupAfterClose();

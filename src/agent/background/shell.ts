@@ -6,23 +6,7 @@ import { ToolError } from "../tool-error.js";
 
 const KILL_ESCALATION_MS = 250;
 
-export interface BashOutputSnapshot {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly truncated: boolean;
-}
-
-export interface SpawnedBashProcess {
-  readonly child: ChildProcessByStdio<null, Readable, Readable>;
-  decode(streaming: boolean): BashOutputSnapshot;
-  stop(): void;
-  cleanupAfterClose(): void;
-  forceKill(): void;
-  clearTimers(): void;
-  getError(): Error | undefined;
-}
-
-export function spawnBashProcess(command: string, cwd: string): SpawnedBashProcess {
+export function spawnBashProcess(command: string, cwd: string) {
   const grouped = process.platform !== "win32";
   let child: ChildProcessByStdio<null, Readable, Readable>;
   try {
@@ -76,13 +60,6 @@ export function spawnBashProcess(command: string, cwd: string): SpawnedBashProce
     }
   };
 
-  const clearTimers = () => {
-    if (escalation !== undefined) {
-      clearTimeout(escalation);
-      escalation = undefined;
-    }
-  };
-
   child.stdout.on("data", (chunk: Buffer) => capture(stdoutChunks, chunk));
   child.stderr.on("data", (chunk: Buffer) => capture(stderrChunks, chunk));
   child.once("error", (error) => {
@@ -90,12 +67,12 @@ export function spawnBashProcess(command: string, cwd: string): SpawnedBashProce
   });
   child.once("close", () => {
     closed = true;
-    clearTimers();
+    clearTimeout(escalation);
   });
 
   return {
     child,
-    decode(streaming) {
+    decode(streaming: boolean) {
       // Invalid bytes can expand to three-byte replacement characters when decoded.
       const out = clippedText(
         new TextDecoder().decode(Buffer.concat(stdoutChunks), { stream: rawTruncated || streaming })
@@ -137,7 +114,6 @@ export function spawnBashProcess(command: string, cwd: string): SpawnedBashProce
         // Best-effort process-exit cleanup ignores ESRCH/EPERM races.
       }
     },
-    clearTimers,
     getError: () => processError,
   };
 }

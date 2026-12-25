@@ -25,12 +25,12 @@ import {
 } from "./process.js";
 
 const MAX_TIMER_MS = 2_147_483_647;
-const ALLOWED_OPTION_KEYS = new Set([
-  "maxConcurrent",
-  "maxRuntimeMs",
-  "retentionMs",
-  "maxRetainedJobs",
-]);
+const DEFAULT_OPTIONS = {
+  maxConcurrent: DEFAULT_BACKGROUND_MAX_CONCURRENT,
+  maxRuntimeMs: DEFAULT_BACKGROUND_MAX_RUNTIME_MS,
+  retentionMs: DEFAULT_BACKGROUND_RETENTION_MS,
+  maxRetainedJobs: DEFAULT_BACKGROUND_MAX_RETAINED_JOBS,
+} as const;
 
 /** Configuration for opt-in local background bash commands in `createNodeAgentEnvironment`. */
 export interface NodeBackgroundCommandsOptions {
@@ -42,13 +42,6 @@ export interface NodeBackgroundCommandsOptions {
   readonly retentionMs?: number;
   /** Maximum number of terminal job outcomes retained in memory. Defaults to 64. */
   readonly maxRetainedJobs?: number;
-}
-
-interface ResolvedOptions {
-  readonly maxConcurrent: number;
-  readonly maxRuntimeMs: number;
-  readonly retentionMs: number;
-  readonly maxRetainedJobs: number;
 }
 
 interface RetainedEntry {
@@ -65,32 +58,32 @@ function positiveInt(value: number | undefined, fallback: number, name: string, 
   return resolved;
 }
 
-function resolveOptions(options: NodeBackgroundCommandsOptions): ResolvedOptions {
+function resolveOptions(options: NodeBackgroundCommandsOptions) {
   for (const key of Object.keys(options)) {
-    if (!ALLOWED_OPTION_KEYS.has(key))
+    if (!Object.hasOwn(DEFAULT_OPTIONS, key))
       throw new Error(`Unsupported backgroundCommands option: ${key}`);
   }
   return {
     maxConcurrent: positiveInt(
       options.maxConcurrent,
-      DEFAULT_BACKGROUND_MAX_CONCURRENT,
+      DEFAULT_OPTIONS.maxConcurrent,
       "maxConcurrent"
     ),
     maxRuntimeMs: positiveInt(
       options.maxRuntimeMs,
-      DEFAULT_BACKGROUND_MAX_RUNTIME_MS,
+      DEFAULT_OPTIONS.maxRuntimeMs,
       "maxRuntimeMs",
       MAX_TIMER_MS
     ),
     retentionMs: positiveInt(
       options.retentionMs,
-      DEFAULT_BACKGROUND_RETENTION_MS,
+      DEFAULT_OPTIONS.retentionMs,
       "retentionMs",
       MAX_TIMER_MS
     ),
     maxRetainedJobs: positiveInt(
       options.maxRetainedJobs,
-      DEFAULT_BACKGROUND_MAX_RETAINED_JOBS,
+      DEFAULT_OPTIONS.maxRetainedJobs,
       "maxRetainedJobs"
     ),
   };
@@ -122,31 +115,19 @@ function awaitWithBounds<T>(
   return new Promise<T>((resolveResult, rejectResult) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const cleanup = () => {
-      if (timer !== undefined) clearTimeout(timer);
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
+      finish();
     };
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      rejectResult(createAbortError(signal!, "Background command"));
-    };
+    const onAbort = () =>
+      settle(() => rejectResult(createAbortError(signal!, "Background command")));
     signal?.addEventListener("abort", onAbort, { once: true });
-    if (timeout) {
-      timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        resolveResult(timeout.fallback());
-      }, timeout.ms);
-    }
-    void promise.then((value) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolveResult(value);
-    });
+    if (timeout)
+      timer = setTimeout(() => settle(() => resolveResult(timeout.fallback())), timeout.ms);
+    void promise.then((value) => settle(() => resolveResult(value)));
   });
 }
 
@@ -155,27 +136,25 @@ async function waitForJob(
   waitMs: number,
   signal: AbortSignal | undefined
 ): Promise<AgentBackgroundCommandResult> {
-  const outcome = await awaitWithBounds<BackgroundJobOutcome>(job.done, signal, {
-    ms: waitMs,
-    fallback: () => ({ ok: true, result: job.snapshot() }),
-  });
-  return unwrapOutcome(outcome);
+  return unwrapOutcome(
+    await awaitWithBounds<BackgroundJobOutcome>(job.done, signal, {
+      ms: waitMs,
+      fallback: () => ({ ok: true, result: job.snapshot() }),
+    })
+  );
 }
 
 const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] =
   process.platform === "win32" ? ["SIGINT"] : ["SIGINT", "SIGTERM"];
 const liveJobs = new Set<ManagedBackgroundJob>();
-let hostHooksRegistered = false;
 
 function killAllLiveJobs() {
   for (const job of liveJobs) job.forceKill();
 }
 
 function unregisterHostHooks() {
-  if (!hostHooksRegistered) return;
   process.removeListener("exit", killAllLiveJobs);
   for (const [signal, handler] of shutdownHandlers) process.removeListener(signal, handler);
-  hostHooksRegistered = false;
 }
 
 const shutdownHandlers = new Map<NodeJS.Signals, () => void>(
@@ -192,16 +171,15 @@ const shutdownHandlers = new Map<NodeJS.Signals, () => void>(
 );
 
 function trackLiveJob(job: ManagedBackgroundJob) {
+  if (liveJobs.size === 0) {
+    process.on("exit", killAllLiveJobs);
+    for (const [signal, handler] of shutdownHandlers) process.on(signal, handler);
+  }
   liveJobs.add(job);
-  if (hostHooksRegistered) return;
-  process.on("exit", killAllLiveJobs);
-  for (const [signal, handler] of shutdownHandlers) process.on(signal, handler);
-  hostHooksRegistered = true;
 }
 
 function untrackLiveJob(job: ManagedBackgroundJob) {
-  liveJobs.delete(job);
-  if (liveJobs.size === 0) unregisterHostHooks();
+  if (liveJobs.delete(job) && liveJobs.size === 0) unregisterHostHooks();
 }
 
 export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOptions = {}): {
@@ -237,10 +215,6 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     }
   };
 
-  const ensureOpen = () => {
-    if (managerClosed) throw new Error("Background command manager is closed");
-  };
-
   const lookupJob = (
     jobId: string
   ):
@@ -261,7 +235,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
-    ensureOpen();
+    if (managerClosed) throw new Error("Background command manager is closed");
     const waitMs = resolveWaitMs(input.waitMs, 0);
     if (activeJobs.size >= settings.maxConcurrent) {
       throw new ToolError(
@@ -309,7 +283,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
-    ensureOpen();
+    if (managerClosed) throw new Error("Background command manager is closed");
     const waitMs = resolveWaitMs(input.waitMs, 1);
     const entry = lookupJob(input.jobId);
     return entry.kind === "retained" ? entry.result : waitForJob(entry.job, waitMs, context.signal);
@@ -320,7 +294,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
-    ensureOpen();
+    if (managerClosed) throw new Error("Background command manager is closed");
     const entry = lookupJob(input.jobId);
     if (entry.kind === "retained") return entry.result;
     entry.job.stop("cancelled");
@@ -337,9 +311,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
       discardedJobs.add(job.jobId);
       job.stop("cancelled");
     }
-    closing = Promise.all(jobs.map((job) => job.done)).then(() => {
-      for (const job of jobs) untrackLiveJob(job);
-    });
+    closing = Promise.all(jobs.map((job) => job.done)).then(() => undefined);
     return closing;
   };
 
