@@ -10,6 +10,8 @@ import {
   type HumanApprovalRequest,
   type HumanApprovalStore,
 } from "../pipeline.js";
+import { CHILD_PLACEMENT, type ChildPlacement } from "../child-placement.js";
+import { decodeRunnerReport } from "../../hosting/runner-protocol.js";
 import { retainedJournal } from "../execution-journal.test-support.js";
 import { defineAgentLoop, defineTool, pipelineTool } from "../../agent/agent.js";
 import { emptyInput, numberSchema } from "../../agent/agent.test-support.js";
@@ -389,5 +391,74 @@ describe("human wait timing", () => {
     );
     expect(replayed.humanWaitMs).toBe(0);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates humanWaitMs and activeDurationMs from a placed remote child report", async () => {
+    let clock = 2_000;
+    const { step: childStep, waitForInput } = createSteps();
+    const childWork = childStep("remote-work", {
+      run: () => {
+        clock += 35;
+        return "prepared";
+      },
+    });
+    const childWait = waitForInput("remote-wait", {
+      dependsOn: [childWork],
+      read: () => {
+        clock += 4_000;
+        return "approved";
+      },
+    });
+    const remoteChild = definePipeline({
+      id: "remote-child",
+      implementationVersion: "1",
+      steps: [childWork, childWait],
+      finalize: childWait,
+    });
+
+    const { step, fromPipeline } = createSteps();
+    const before = step("before", {
+      run: () => {
+        clock += 15;
+        return "ready";
+      },
+    });
+    const placed = fromPipeline("placed", {
+      dependsOn: [before],
+      pipeline: remoteChild,
+    });
+    const parent = definePipeline({
+      id: "parent-with-placed-child",
+      implementationVersion: "1",
+      steps: [before, placed],
+      finalize: placed,
+    });
+
+    const placeChild: ChildPlacement = ({ pipeline, options, controls, context }) =>
+      (async () => {
+        // Run the child isolated without sharing the parent's in-process wait recorder,
+        // then round-trip its report through the remote runner protocol decoder.
+        const raw = await pipeline.run(options, controls, {
+          log: quiet,
+          now: () => clock,
+          parentRunId: context.parentRunId,
+        });
+        return decodeRunnerReport(JSON.parse(JSON.stringify(raw)));
+      })();
+
+    const run = await parent.run({}, {}, {
+      log: quiet,
+      now: () => clock,
+      [CHILD_PLACEMENT]: placeChild,
+    } as Record<PropertyKey, unknown>);
+
+    expect(run.status).toBe("completed");
+    expect(run.finalized && run.value).toBe("approved");
+    expect(run.humanWaitMs).toBe(4_000);
+    expect(run.activeDurationMs).toBe(50);
+    expect(run.steps.find((s) => s.id === "placed")).toMatchObject({
+      humanWaitMs: 4_000,
+      activeDurationMs: 35,
+    });
   });
 });

@@ -29,34 +29,40 @@ export function createApprovedDeployPipeline(
 ) {
   const { step, waitForInput } = createSteps<DeployChange>();
 
-  const request = (options: DeployChange) => ({
-    requestId: `deploy:${options.account}:${options.service}`,
-    revision: 1,
-    account: options.account,
-    action: { kind: "deploy", service: options.service, tag: options.tag },
-    preview: {
-      title: `Deploy ${options.service} ${options.tag}`,
-      summary: `Roll out ${options.service} (${options.tag}) in ${options.account}`,
-    },
-  });
+  const request = (
+    options: DeployChange,
+    context: { readonly executionJournal?: { readonly key: string }; readonly runId: string }
+  ) => {
+    const executionKey = context.executionJournal?.key ?? context.runId;
+    return {
+      requestId: `deploy:${executionKey}:${options.account}:${options.service}`,
+      revision: 1,
+      account: options.account,
+      action: { kind: "deploy", service: options.service, tag: options.tag },
+      preview: {
+        title: `Deploy ${options.service} ${options.tag}`,
+        summary: `Roll out ${options.service} (${options.tag}) in ${options.account}`,
+      },
+    };
+  };
 
   const approval = waitForInput("approval", {
     description: "Wait for a request-bound one-time approval for this exact account and deploy.",
     dryRun: (_inputs, context): HumanApprovalReceipt<{ readonly note?: string }> => ({
       receiptId: "preview",
-      requestId: request(context.options).requestId,
+      requestId: request(context.options, context).requestId,
       revision: 1,
       binding: "preview",
       execution: { kind: "run", runId: context.runId },
       account: context.options.account,
-      action: request(context.options).action,
-      preview: request(context.options).preview,
+      action: request(context.options, context).action,
+      preview: request(context.options, context).preview,
       decision: "approved",
       decidedAtMs: context.now(),
       grantScope: "one-time",
     }),
     read: (_inputs, context) =>
-      waitForHumanApproval(approvalStore, request(context.options), context),
+      waitForHumanApproval(approvalStore, request(context.options, context), context),
   });
 
   const deploy = step("deploy", {
@@ -67,7 +73,7 @@ export function createApprovedDeployPipeline(
       const consumed = await consumeHumanApproval(
         approvalStore,
         receipt,
-        { ...request(context.options), execution: receipt.execution },
+        { ...request(context.options, context), execution: receipt.execution },
         `deploy:${context.executionJournalPath?.join("/") ?? context.runId}`,
         context
       );

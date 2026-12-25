@@ -143,3 +143,31 @@ export async function measureHumanWait<T>(
     if (endMs > startMs) recorder.record([{ startMs, endMs }]);
   }
 }
+
+/** Propagate serialized human wait and active duration from a placed remote child into the parent step. */
+export async function recordPlacedChildTiming<
+  TReport extends { readonly humanWaitMs?: number; readonly activeDurationMs?: number },
+>(
+  context: object & { readonly now?: () => number },
+  startMs: number,
+  placed: Promise<TReport>
+): Promise<TReport> {
+  const recorder = humanWaitRecorder(context);
+  if (!recorder) return placed;
+  const now = context.now ?? Date.now;
+  const report = await placed;
+  const endMs = Math.max(startMs, now());
+  if (report.humanWaitMs !== undefined && Number.isFinite(report.humanWaitMs)) {
+    const wallMs = endMs - startMs;
+    const waitMs = Math.min(wallMs, Math.max(0, report.humanWaitMs));
+    const activeMs =
+      report.activeDurationMs !== undefined && Number.isFinite(report.activeDurationMs)
+        ? Math.min(wallMs, Math.max(0, report.activeDurationMs))
+        : Math.max(0, wallMs - waitMs);
+    recorder.record(
+      waitMs > 0 ? [{ startMs, endMs: startMs + waitMs }] : [],
+      activeMs > 0 ? [{ startMs: endMs - activeMs, endMs }] : []
+    );
+  }
+  return report;
+}

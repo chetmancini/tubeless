@@ -114,15 +114,28 @@ export async function waitForHumanApprovalGroup<TAnswer = unknown>(
   }
 
   if (pendingIndexes.length > 0) {
-    const waitAll = () =>
-      Promise.all(
-        pendingIndexes.map(async (index) => {
-          const request = bound[index];
-          const receipt = await store.wait(request, context?.signal);
-          verifyHumanApprovalReceipt(receipt, request);
-          receipts[index] = receipt;
-        })
-      );
+    const groupAbort = new AbortController();
+    const callerSignal = context?.signal;
+    const onCallerAbort = () => groupAbort.abort(callerSignal?.reason);
+    if (callerSignal) {
+      if (callerSignal.aborted) groupAbort.abort(callerSignal.reason);
+      else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const waitAll = async () => {
+      try {
+        await Promise.all(
+          pendingIndexes.map(async (index) => {
+            const request = bound[index];
+            const receipt = await store.wait(request, groupAbort.signal);
+            verifyHumanApprovalReceipt(receipt, request);
+            receipts[index] = receipt;
+          })
+        );
+      } finally {
+        callerSignal?.removeEventListener("abort", onCallerAbort);
+        if (!groupAbort.signal.aborted) groupAbort.abort();
+      }
+    };
     if (context) await measureHumanWait(context, waitAll);
     else await waitAll();
   }

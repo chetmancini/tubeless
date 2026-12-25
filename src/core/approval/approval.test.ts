@@ -719,4 +719,67 @@ describe("persistent request-bound human approvals", () => {
     const reloaded = await store.get("iso-req");
     expect(reloaded?.request.action).toEqual({ nested: { count: 1 } });
   });
+
+  it("cancels remaining sibling waits when one item in a grouped review is invalidated", async () => {
+    const baseStore = createMemoryHumanApprovalStore();
+    const ctx = { runId: "run-group-abort" };
+    const signals = new Map<string, AbortSignal | undefined>();
+    const waitPromises = new Map<string, Promise<unknown>>();
+    let waitCount = 0;
+    const bothWaiting = deferred();
+    const observedStore: HumanApprovalStore = {
+      ...baseStore,
+      wait: (request, signal) => {
+        signals.set(request.requestId, signal);
+        const pending = baseStore.wait(request, signal);
+        waitPromises.set(request.requestId, pending);
+        waitCount += 1;
+        if (waitCount === 2) bothWaiting.resolve();
+        return pending;
+      },
+    };
+
+    const groupWait = waitForHumanApprovalGroup(
+      observedStore,
+      "group-cleanup",
+      [
+        {
+          requestId: "g-item-1",
+          account: "acct:a",
+          action: { op: "one" },
+          preview: { summary: "First action" },
+        },
+        {
+          requestId: "g-item-2",
+          account: "acct:b",
+          action: { op: "two" },
+          preview: { summary: "Second action" },
+        },
+      ],
+      ctx
+    );
+
+    await bothWaiting.promise;
+    const siblingSignal = signals.get("g-item-2");
+    const siblingWait = waitPromises.get("g-item-2");
+    expect(siblingSignal?.aborted).toBe(false);
+
+    // Supersede item 1 with revision 2, invalidating the active revision-1 wait.
+    const v2 = await bindHumanApprovalRequest(
+      {
+        requestId: "g-item-1",
+        revision: 2,
+        account: "acct:a",
+        action: { op: "one-changed" },
+        preview: { summary: "Updated first action" },
+        groupId: "group-cleanup",
+      },
+      ctx
+    );
+    await baseStore.open(v2);
+
+    await expect(groupWait).rejects.toMatchObject({ code: "TUBELESS_APPROVAL_INVALIDATED" });
+    expect(siblingSignal?.aborted).toBe(true);
+    await expect(siblingWait).rejects.toThrow();
+  });
 });

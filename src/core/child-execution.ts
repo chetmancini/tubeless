@@ -1,5 +1,5 @@
 import { childExecutionScope } from "./execution-scope.js";
-import { inheritHumanWait } from "./approval/human-wait.js";
+import { inheritHumanWait, recordPlacedChildTiming } from "./approval/human-wait.js";
 import {
   assertJournalHealthy,
   bindExecutionJournal,
@@ -319,6 +319,7 @@ async function runChildPipeline(
     );
   }
 
+  const placedStartedAtMs = (context.now ?? Date.now)();
   const placed =
     placement && (!context.executionJournal || placement.journalPath !== undefined)
       ? childPlacement(context)?.({
@@ -331,7 +332,7 @@ async function runChildPipeline(
         })
       : undefined;
   const result = placed
-    ? await placed
+    ? await recordPlacedChildTiming(context, placedStartedAtMs, placed)
     : await executeCompiledChild(pipeline, plan, domainOptions, controls, { ...context, hooks });
   if (result.status !== "completed") {
     const { failureLocation, message } = firstChildFailure(result);
