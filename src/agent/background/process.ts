@@ -8,12 +8,12 @@ export type BackgroundJobOutcome =
   | { readonly ok: true; readonly result: AgentBackgroundCommandResult }
   | { readonly ok: false; readonly error: ToolError };
 
+type ReadyOutcome = { readonly ok: true } | { readonly ok: false; readonly error: ToolError };
+
 export interface ManagedBackgroundJob {
   readonly jobId: string;
   /** Resolves once the process has spawned, closed, or failed startup without rejecting. */
-  readonly ready: Promise<
-    { readonly ok: true } | { readonly ok: false; readonly error: ToolError }
-  >;
+  readonly ready: Promise<ReadyOutcome>;
   /** Resolves once the process has closed or failed startup without rejecting. */
   readonly done: Promise<BackgroundJobOutcome>;
   snapshot(): AgentBackgroundCommandResult;
@@ -32,17 +32,12 @@ export function spawnBackgroundJob(options: {
 
   let spawned = false;
   let settled = false;
-  let readySettled = false;
   let stopReason: BackgroundStopReason | undefined;
   let runtimeTimer: ReturnType<typeof setTimeout> | undefined;
   let terminalResult: AgentBackgroundCommandResult | undefined;
 
-  let resolveReady!: (
-    value: { readonly ok: true } | { readonly ok: false; readonly error: ToolError }
-  ) => void;
-  const ready = new Promise<
-    { readonly ok: true } | { readonly ok: false; readonly error: ToolError }
-  >((resolve) => {
+  let resolveReady!: (value: ReadyOutcome) => void;
+  const ready = new Promise<ReadyOutcome>((resolve) => {
     resolveReady = resolve;
   });
 
@@ -51,41 +46,25 @@ export function spawnBackgroundJob(options: {
     resolveDone = resolve;
   });
 
-  const settleReady = (
-    value: { readonly ok: true } | { readonly ok: false; readonly error: ToolError }
-  ) => {
-    if (readySettled) return;
-    readySettled = true;
-    resolveReady(value);
-  };
-
-  const clearRuntimeTimer = () => {
-    if (runtimeTimer !== undefined) {
-      clearTimeout(runtimeTimer);
-      runtimeTimer = undefined;
-    }
-  };
-
   const stop = (reason: BackgroundStopReason) => {
     if (settled || stopReason !== undefined) return;
     stopReason = reason;
-    clearRuntimeTimer();
+    clearTimeout(runtimeTimer);
     proc.stop();
   };
 
   const fail = (error: Error) => {
     if (settled) return;
     settled = true;
-    clearRuntimeTimer();
-    proc.clearTimers();
+    clearTimeout(runtimeTimer);
     const failure = new ToolError("BASH_FAILED", error.message.slice(0, 4096));
-    settleReady({ ok: false, error: failure });
+    resolveReady({ ok: false, error: failure });
     resolveDone({ ok: false, error: failure });
   };
 
   proc.child.once("spawn", () => {
     spawned = true;
-    settleReady({ ok: true });
+    resolveReady({ ok: true });
     if (stopReason !== undefined) {
       proc.stop();
       return;
@@ -102,8 +81,7 @@ export function spawnBackgroundJob(options: {
 
   proc.child.once("close", (exitCode, signal) => {
     if (settled) return;
-    clearRuntimeTimer();
-    proc.clearTimers();
+    clearTimeout(runtimeTimer);
     // Stop any remaining background children in the owned process group before releasing the job.
     proc.cleanupAfterClose();
     const error = proc.getError();
@@ -112,7 +90,7 @@ export function spawnBackgroundJob(options: {
       return;
     }
     settled = true;
-    settleReady({ ok: true });
+    resolveReady({ ok: true });
     const status = stopReason ?? "completed";
     const result: AgentBackgroundCommandResult = Object.freeze({
       jobId,
