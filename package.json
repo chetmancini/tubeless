@@ -103,7 +103,7 @@
     "preact": "11.3.0",
     "preact-render-to-string": "6.8.4",
     "railway": "3.26.0",
-    "tla": "0.0.25",
+    "tla": "3.0.0",
     "tsrs": "7.1.0",
     "typescript": "7.1.2",
     "typescript-floor": "npm:typescript@5.4.5",
