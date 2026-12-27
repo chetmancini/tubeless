@@ -11,14 +11,11 @@ export interface AgentProjectInstruction {
   readonly content: string;
 }
 
-/** Status of a managed background command owned by an agent environment. */
-export type AgentBackgroundCommandStatus = "running" | "completed" | "timed_out" | "cancelled";
-
 /** Bounded snapshot or terminal outcome for a managed background command. */
 export interface AgentBackgroundCommandResult {
   /** Stable identifier owned by the environment for waiting or cancelling without relaunching. */
   readonly jobId: string;
-  readonly status: AgentBackgroundCommandStatus;
+  readonly status: "running" | "completed" | "timed_out" | "cancelled";
   readonly cwd: string;
   readonly stdout: string;
   readonly stderr: string;
@@ -26,27 +23,7 @@ export interface AgentBackgroundCommandResult {
   readonly signal: string | null;
   /** True only when a terminal job ended without reporting either an exit code or a signal. */
   readonly exitStatusMissing: boolean;
-  readonly timedOut: boolean;
-  readonly cancelled: boolean;
   readonly truncated: boolean;
-}
-
-/** Input to start a managed background command in a capable environment. */
-export interface AgentBackgroundCommandStartInput {
-  readonly command: string;
-  readonly cwd?: string | null;
-  readonly waitMs?: number | null;
-}
-
-/** Input to wait for an existing managed background command by ID. */
-export interface AgentBackgroundCommandWaitInput {
-  readonly jobId: string;
-  readonly waitMs?: number | null;
-}
-
-/** Input to cancel an owned managed background command by ID. */
-export interface AgentBackgroundCommandCancelInput {
-  readonly jobId: string;
 }
 
 /** Opt-in environment capability that owns background command jobs, waits, limits and cleanup. */
@@ -56,7 +33,11 @@ export interface AgentBackgroundCommands {
    * Return at most 16 KiB of combined UTF-8 stdout/stderr.
    */
   start(
-    input: AgentBackgroundCommandStartInput,
+    input: {
+      readonly command: string;
+      readonly cwd?: string | null;
+      readonly waitMs?: number | null;
+    },
     context: AgentEnvironmentContext
   ): Awaitable<AgentBackgroundCommandResult>;
   /**
@@ -64,7 +45,7 @@ export interface AgentBackgroundCommands {
    * cancels only this wait and leaves the job owned by the environment.
    */
   wait(
-    input: AgentBackgroundCommandWaitInput,
+    input: { readonly jobId: string; readonly waitMs?: number | null },
     context: AgentEnvironmentContext
   ): Awaitable<AgentBackgroundCommandResult>;
   /**
@@ -72,7 +53,7 @@ export interface AgentBackgroundCommands {
    * its terminal outcome. Already-terminal retained jobs return their recorded outcome.
    */
   cancel(
-    input: AgentBackgroundCommandCancelInput,
+    input: { readonly jobId: string },
     context: AgentEnvironmentContext
   ): Awaitable<AgentBackgroundCommandResult>;
 }

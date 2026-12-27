@@ -84,8 +84,6 @@ describe("node background commands", () => {
       exitCode: null,
       signal: null,
       exitStatusMissing: false,
-      timedOut: false,
-      cancelled: false,
       truncated: false,
     });
     expect(started.jobId).toMatch(/^bg_/);
@@ -116,8 +114,6 @@ describe("node background commands", () => {
       exitCode: 3,
       signal: null,
       exitStatusMissing: false,
-      timedOut: false,
-      cancelled: false,
       truncated: false,
     });
     expect(secondResult).toEqual(firstResult);
@@ -141,8 +137,6 @@ describe("node background commands", () => {
       exitCode: 0,
       signal: null,
       exitStatusMissing: false,
-      timedOut: false,
-      cancelled: false,
       truncated: false,
     });
 
@@ -198,8 +192,6 @@ describe("node background commands", () => {
     expect(cancelled).toMatchObject({
       jobId: first.jobId,
       status: "cancelled",
-      timedOut: false,
-      cancelled: true,
       signal: "SIGKILL",
       exitStatusMissing: false,
     });
@@ -253,16 +245,12 @@ describe("node background commands", () => {
     );
     expect(started).toMatchObject({
       status: "running",
-      timedOut: false,
-      cancelled: false,
     });
 
     const finished = await background.wait({ jobId: started.jobId, waitMs: 5000 }, context);
     expect(finished).toMatchObject({
       jobId: started.jobId,
       status: "timed_out",
-      timedOut: true,
-      cancelled: false,
     });
 
     // Timed-out job also released capacity.
@@ -316,8 +304,6 @@ describe("node background commands", () => {
       expect(cancelled).toMatchObject({
         jobId: escaped.jobId,
         status: "cancelled",
-        cancelled: true,
-        timedOut: false,
         stdout: "held stdout",
         stderr: "held stderr",
         truncated: true,

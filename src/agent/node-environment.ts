@@ -5,28 +5,12 @@ import { runConcurrent } from "../utilities/batch.js";
 import { MAX_READ_LINES } from "./default-tool-limits.js";
 import { bashTool } from "./default-tool-bash.js";
 import { readTool, writeTool, editTool, listTool, searchTool } from "./default-tool-files.js";
-import {
-  createNodeBackgroundCommands,
-  type NodeBackgroundCommandsOptions,
-} from "./background/node.js";
+import { createNodeBackgroundCommands } from "./background/node.js";
 import type {
   AgentEnvironment,
   AgentEnvironmentContext,
   AgentProjectInstruction,
 } from "./environment.js";
-
-export type { NodeBackgroundCommandsOptions } from "./background/node.js";
-
-/** Options for `createNodeAgentEnvironment`. */
-export interface NodeAgentEnvironmentOptions {
-  /** Stable workspace authority identifier; defaults to `"node:local"`. */
-  readonly id?: string;
-  /**
-   * Opt in to managed background bash commands owned by this environment.
-   * Omission or `false` keeps timeout-and-stop `bash` only.
-   */
-  readonly backgroundCommands?: boolean | NodeBackgroundCommandsOptions;
-}
 
 /** Local workspace environment with explicit cleanup for any opted-in background jobs. */
 export interface NodeAgentEnvironment extends AgentEnvironment {
@@ -87,7 +71,17 @@ async function projectInstructions(
  * environment, and call `close()` (or `await using`) when done to clean up active jobs.
  */
 export function createNodeAgentEnvironment(
-  options: NodeAgentEnvironmentOptions = {}
+  options: {
+    readonly id?: string;
+    readonly backgroundCommands?:
+      | boolean
+      | {
+          readonly maxConcurrent?: number;
+          readonly maxRuntimeMs?: number;
+          readonly retentionMs?: number;
+          readonly maxRetainedJobs?: number;
+        };
+  } = {}
 ): NodeAgentEnvironment {
   const setting = options.backgroundCommands;
   let background: ReturnType<typeof createNodeBackgroundCommands> | undefined;

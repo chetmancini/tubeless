@@ -41,20 +41,12 @@ const backgroundResultSchema = toolObject(
     exitCode: wireUnion([toolCount, toolNull]),
     signal: wireUnion([toolPath, toolNull]),
     exitStatusMissing: wireBoolean(),
-    timedOut: wireBoolean(),
-    cancelled: wireBoolean(),
     truncated: wireBoolean(),
   },
   (result) => {
     checkToolOutputBytes([result.stdout, result.stderr]);
     if (result.status === "running") {
-      if (
-        result.exitCode !== null ||
-        result.signal !== null ||
-        result.exitStatusMissing ||
-        result.timedOut ||
-        result.cancelled
-      )
+      if (result.exitCode !== null || result.signal !== null || result.exitStatusMissing)
         throw new Error("Running background command result must not report terminal exit fields");
       return;
     }
@@ -67,10 +59,6 @@ const backgroundResultSchema = toolObject(
       throw new Error(
         "Terminal background command result exitStatusMissing must match whether both exitCode and signal are null"
       );
-    if (result.timedOut !== (result.status === "timed_out"))
-      throw new Error("Background command result timedOut must match status");
-    if (result.cancelled !== (result.status === "cancelled"))
-      throw new Error("Background command result cancelled must match status");
   }
 );
 
@@ -140,6 +128,3 @@ export const backgroundCommandTools = Object.freeze({
     summarize: summarizeJobResult,
   }),
 });
-
-/** Opt-in `bash_start`, `bash_wait` and `bash_cancel` tool registry. */
-export type BackgroundCommandTools = typeof backgroundCommandTools;

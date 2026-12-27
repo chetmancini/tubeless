@@ -1,9 +1,4 @@
-export {
-  createNodeAgentEnvironment,
-  type NodeAgentEnvironment,
-  type NodeAgentEnvironmentOptions,
-  type NodeBackgroundCommandsOptions,
-} from "./node-environment.js";
+export { createNodeAgentEnvironment, type NodeAgentEnvironment } from "./node-environment.js";
 export { createNodeCodemodeExecutor } from "./codemode-node.js";
 export { openSqliteAgentCheckpointStore } from "./sqlite-checkpoint-store.js";
 export type { SqliteAgentCheckpointStore } from "./sqlite-checkpoint-store.js";

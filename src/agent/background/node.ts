@@ -10,11 +10,8 @@ import {
   MAX_BASH_TIMEOUT_MS,
 } from "../default-tool-limits.js";
 import type {
-  AgentBackgroundCommandCancelInput,
   AgentBackgroundCommandResult,
   AgentBackgroundCommands,
-  AgentBackgroundCommandStartInput,
-  AgentBackgroundCommandWaitInput,
   AgentEnvironmentContext,
 } from "../environment.js";
 import { ToolError } from "../tool-error.js";
@@ -231,7 +228,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   };
 
   const start = async (
-    input: AgentBackgroundCommandStartInput,
+    input: Parameters<AgentBackgroundCommands["start"]>[0],
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
@@ -279,7 +276,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   };
 
   const wait = async (
-    input: AgentBackgroundCommandWaitInput,
+    input: Parameters<AgentBackgroundCommands["wait"]>[0],
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");
@@ -290,7 +287,7 @@ export function createNodeBackgroundCommands(options: NodeBackgroundCommandsOpti
   };
 
   const cancel = async (
-    input: AgentBackgroundCommandCancelInput,
+    input: Parameters<AgentBackgroundCommands["cancel"]>[0],
     context: AgentEnvironmentContext
   ): Promise<AgentBackgroundCommandResult> => {
     throwIfAborted(context.signal, "Background command");

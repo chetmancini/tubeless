@@ -6,16 +6,19 @@
         "createNodeAgentEnvironment",
         "createNodeCodemodeExecutor",
         "NdjsonAgentTranscriptWriter",
+        "NodeAgentEnvironment",
         "openNdjsonAgentTranscriptWriter",
         "openSqliteAgentCheckpointStore",
         "SqliteAgentCheckpointStore"
       ],
-      "sha256": "05bc0c5b036c7a30c7e91f869d293a83864bc9f526fbffb7a58e95ed733cf1c9",
+      "sha256": "044e780cbce9df020af0aac46ef47867a04ee359199d9fe88ce9b8e4a2adba99",
       "specifier": "tubeless/agent/node"
     },
     {
       "declaration": "./dist/agent/agent.d.ts",
       "exports": [
+        "AgentBackgroundCommandResult",
+        "AgentBackgroundCommands",
         "AgentCall",
         "AgentCheckpointCodec",
         "AgentCheckpointLease",
@@ -43,6 +46,7 @@
         "AgentTranscriptEvent",
         "AgentTranscriptOptions",
         "AgentTranscriptRecord",
+        "backgroundCommandTools",
         "CodemodeExecution",
         "CodemodeExecutionResult",
         "CodemodeExecutor",
@@ -61,7 +65,7 @@
         "plainAgentCheckpointCodec",
         "ToolError"
       ],
-      "sha256": "039eea4529cccb843a8ba745dd75161dad09d43876d8d4fd00ce19d5784934cd",
+      "sha256": "9f610f84e313772958153e04a04be4d02d1a4d1efc22045b5f434b2b0eb1ded3",
       "specifier": "tubeless/agent"
     },
     {
@@ -211,7 +215,7 @@
         "ReporterSymbolMode",
         "ReporterTerminalCapabilities"
       ],
-      "sha256": "5bee90baaa08810a0efa1e0fb9e97e98ef5da6371fa68805d9a7f46f010a1ee4",
+      "sha256": "9652962a6810fe42ce90606e38d2282efddfaebc82dc8d5bfee8fbfe32cc3b07",
       "specifier": "tubeless/cli"
     },
     {
@@ -323,7 +327,7 @@
     {
       "declaration": "./dist/agent/openai.d.ts",
       "exports": ["openaiModel", "OpenAIModelOptions"],
-      "sha256": "dbc37ee0ea1b6cc76a97e34a8685353f404a7740ce025924c40fe9357ea4b890",
+      "sha256": "b0b0e37ba4c714969673f9fc7e921d57438a2679c07a79094f73f2d0a1f3d4f8",
       "specifier": "tubeless/agent/openai"
     },
     {
@@ -337,13 +341,13 @@
         "McpTool",
         "McpToolResult"
       ],
-      "sha256": "8fb1ac9f9e1a3c69a471c8b5f919414741729ae125ea4eb1812be78aca78aafc",
+      "sha256": "495ba680fa7f3b5391364562e83bc1b0e294fd4e545df19d19d16d4dd5c81d8e",
       "specifier": "tubeless/agent/mcp"
     },
     {
       "declaration": "./dist/agent/anthropic.d.ts",
       "exports": ["anthropicModel", "AnthropicModelOptions"],
-      "sha256": "96599dd606544499fef6e3345a8d0fba37df247a0f6a62c945db7df08c20c710",
+      "sha256": "f134ce9c3fef70a452af1196686f2a7a633dae8c5b1c0d5a3128c1c7320e4437",
       "specifier": "tubeless/agent/anthropic"
     },
     {
@@ -372,7 +376,7 @@
         "WorkerLoaderCodemodeOptions",
         "WorkerLoaderLike"
       ],
-      "sha256": "a0556cd90cc17a7e3df8ecf79e26b6d1d392fdf567fe16ac16d614b3ba252282",
+      "sha256": "a7362cd06ddd8b754c895784f6436ddffdd31f3e3e2251a0e9b1638a018a3207",
       "specifier": "tubeless/cloudflare"
     },
     {

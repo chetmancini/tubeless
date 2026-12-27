@@ -100,8 +100,6 @@ export function spawnBackgroundJob(options: {
       exitCode,
       signal,
       exitStatusMissing: exitCode === null && signal === null,
-      timedOut: status === "timed_out",
-      cancelled: status === "cancelled",
     });
     terminalResult = result;
     resolveDone({ ok: true, result });
@@ -121,8 +119,6 @@ export function spawnBackgroundJob(options: {
         exitCode: null,
         signal: null,
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
       });
     },
     stop,

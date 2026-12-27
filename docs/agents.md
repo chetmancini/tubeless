@@ -1074,9 +1074,8 @@ const agent = defineAgent({
   `SIGINT`/`SIGTERM` or process exit sends `SIGKILL` to owned process groups.
 - **Result distinctions.** Every result reports `status` (`running`, `completed`,
   `timed_out` or `cancelled`), `exitCode`, `signal`, `exitStatusMissing` (true when a
-  terminal job reports neither exit code nor signal), `timedOut`, `cancelled`, and
-  `truncated`. Contradictory or oversized adapter results fail output validation before
-  state commits.
+  terminal job reports neither exit code nor signal), and `truncated`. Contradictory or
+  oversized adapter results fail output validation before state commits.
 - **Batch scheduling.** With `defineAgent` and `maxConcurrency > 1`, built-in `bash_start`
   and `bash_cancel` run exclusively like `bash`, while independent `bash_wait` calls may
   overlap.

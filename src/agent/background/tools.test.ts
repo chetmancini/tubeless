@@ -119,8 +119,6 @@ describe("background command tools", () => {
         exitCode: null,
         signal: null,
         exitStatusMissing: true,
-        timedOut: false,
-        cancelled: false,
         truncated: false,
       },
       {
@@ -132,8 +130,6 @@ describe("background command tools", () => {
         exitCode: null,
         signal: "SIGKILL",
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
         truncated: true,
       },
       {
@@ -145,8 +141,6 @@ describe("background command tools", () => {
         exitCode: null,
         signal: "SIGTERM",
         exitStatusMissing: false,
-        timedOut: true,
-        cancelled: false,
         truncated: false,
       },
       {
@@ -158,8 +152,6 @@ describe("background command tools", () => {
         exitCode: null,
         signal: null,
         exitStatusMissing: true,
-        timedOut: false,
-        cancelled: true,
         truncated: false,
       },
     ];
@@ -189,8 +181,17 @@ describe("background command tools", () => {
         exitCode: 0,
         signal: null,
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
+        truncated: false,
+      },
+      {
+        jobId: "bad-running-missing-flag",
+        status: "running",
+        cwd: "/remote/project",
+        stdout: "",
+        stderr: "",
+        exitCode: null,
+        signal: null,
+        exitStatusMissing: true,
         truncated: false,
       },
       {
@@ -202,8 +203,6 @@ describe("background command tools", () => {
         exitCode: null,
         signal: null,
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
         truncated: false,
       },
       {
@@ -215,21 +214,6 @@ describe("background command tools", () => {
         exitCode: 0,
         signal: "SIGKILL",
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
-        truncated: false,
-      },
-      {
-        jobId: "bad-cancel-flag",
-        status: "cancelled",
-        cwd: "/remote/project",
-        stdout: "",
-        stderr: "",
-        exitCode: null,
-        signal: "SIGTERM",
-        exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
         truncated: false,
       },
       {
@@ -241,8 +225,6 @@ describe("background command tools", () => {
         exitCode: 0,
         signal: null,
         exitStatusMissing: false,
-        timedOut: false,
-        cancelled: false,
         truncated: true,
       },
     ];
@@ -371,8 +353,6 @@ describe("background command tools", () => {
             exitCode: null,
             signal: null,
             exitStatusMissing: false,
-            timedOut: false,
-            cancelled: false,
             truncated: false,
           };
         }),
@@ -390,8 +370,6 @@ describe("background command tools", () => {
             exitCode: 0,
             signal: null,
             exitStatusMissing: false,
-            timedOut: false,
-            cancelled: false,
             truncated: false,
           };
         }),
