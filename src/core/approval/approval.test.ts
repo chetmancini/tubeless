@@ -1,21 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
+import { createSteps, definePipeline, type PipelineExecutionJournal } from "../pipeline.js";
 import {
-  authorizeHumanAction,
-  bindHumanApprovalRequest,
   consumeHumanApproval,
   createMemoryHumanApprovalStore,
-  createMemoryStandingPermissionStore,
-  createSteps,
-  definePipeline,
   HumanApprovalError,
-  verifyHumanApprovalReceipt,
   waitForHumanApproval,
   waitForHumanApprovalGroup,
   type HumanApprovalRecord,
   type HumanApprovalRequest,
   type HumanApprovalStore,
-  type PipelineExecutionJournal,
-} from "../pipeline.js";
+} from "./index.js";
+import { bindHumanApprovalRequest, verifyHumanApprovalReceipt } from "./binding.js";
 import { retainedJournal } from "../execution-journal.test-support.js";
 import {
   createMemoryAgentCheckpointStore,
@@ -501,10 +496,9 @@ describe("persistent request-bound human approvals", () => {
     );
   });
 
-  it("keeps one-time grants strictly separate from standing permissions", async () => {
+  it("keeps one-time approval grants single-use and distinct from reusable permissions", async () => {
     const clock = 5_000;
     const approvalStore = createMemoryHumanApprovalStore({ now: () => clock });
-    const standingStore = createMemoryStandingPermissionStore({ now: () => clock });
     const ctx = { runId: "run-auth-1", now: () => clock };
 
     const actionRequest = {
@@ -514,18 +508,13 @@ describe("persistent request-bound human approvals", () => {
       preview: { summary: "Read api metrics in staging" },
     };
 
-    // Without a standing permission, authorizeHumanAction requires a one-time approval.
-    const firstOpened = deferred<HumanApprovalRecord>();
-    const firstAuthPromise = authorizeHumanAction({
-      store: observeOpen(approvalStore, firstOpened.resolve),
-      request: actionRequest,
-      context: ctx,
-      consumerKey: "action-1",
-      standingPermissions: standingStore,
-      matchesStandingPermission: (permission, action) =>
-        (action as { kind?: string }).kind === permission.scope.kind,
-    });
-    const pending = await firstOpened.promise;
+    const opened = deferred<HumanApprovalRecord>();
+    const waiting = waitForHumanApproval(
+      observeOpen(approvalStore, opened.resolve),
+      actionRequest,
+      ctx
+    );
+    const pending = await opened.promise;
     await approvalStore.respond({
       requestId: pending.request.requestId,
       revision: pending.request.revision,
@@ -533,70 +522,31 @@ describe("persistent request-bound human approvals", () => {
       decision: "approved",
       decidedBy: "alice",
     });
-    const firstAuth = await firstAuthPromise;
-    expect(firstAuth).toMatchObject({
-      kind: "one-time",
-      receipt: { grantScope: "one-time", consumedBy: "action-1" },
-    });
+    const receipt = await waiting;
+    expect(receipt.grantScope).toBe("one-time");
 
-    // Approving a one-time request NEVER creates a standing permission!
-    expect(await standingStore.list()).toEqual([]);
+    const consumed = await consumeHumanApproval(
+      approvalStore,
+      receipt,
+      actionRequest,
+      "action-1",
+      ctx
+    );
+    expect(consumed.consumedBy).toBe("action-1");
 
-    // Granting an explicit standing permission for acct:staging authorizes matching staging actions without waiting.
-    const permission = await standingStore.grant({
-      permissionId: "perm-staging-metrics",
-      account: "acct:staging",
-      scope: { kind: "read-metrics" },
-      grantedBy: "admin",
-      expiresAtMs: clock + 60_000,
-    });
-
-    const standingAuth = await authorizeHumanAction({
-      store: approvalStore,
-      request: { ...actionRequest, requestId: "read-metrics-2" },
-      context: ctx,
-      standingPermissions: standingStore,
-      matchesStandingPermission: (perm, action) =>
-        (action as { kind?: string }).kind === perm.scope.kind,
-    });
-    expect(standingAuth).toEqual({ kind: "standing", permission });
-
-    // Standing permission for acct:staging NEVER authorizes acct:prod.
-    const prodController = new AbortController();
-    const prodOpened = deferred<HumanApprovalRecord>();
-    const prodAttempt = authorizeHumanAction({
-      store: observeOpen(approvalStore, prodOpened.resolve),
-      request: { ...actionRequest, requestId: "read-metrics-prod", account: "acct:prod" },
-      context: { ...ctx, signal: prodController.signal },
-      standingPermissions: standingStore,
-      matchesStandingPermission: (perm, action) =>
-        (action as { kind?: string }).kind === perm.scope.kind,
-    });
-    const prodPending = await prodOpened.promise;
-    expect(prodPending.status).toBe("pending");
-    prodController.abort();
-    await expect(prodAttempt).rejects.toThrow();
-
-    // requireOneTimeApproval bypasses standing permissions even on the matching account.
-    const forcedController = new AbortController();
-    const forcedOpened = deferred<HumanApprovalRecord>();
-    const forcedAttempt = authorizeHumanAction({
-      store: observeOpen(approvalStore, forcedOpened.resolve),
-      request: { ...actionRequest, requestId: "read-metrics-forced" },
-      context: { ...ctx, signal: forcedController.signal },
-      standingPermissions: standingStore,
-      matchesStandingPermission: (perm, action) =>
-        (action as { kind?: string }).kind === perm.scope.kind,
-      requireOneTimeApproval: true,
-    });
-    const forcedPending = await forcedOpened.promise;
-    expect(forcedPending.status).toBe("pending");
-    forcedController.abort();
-    await expect(forcedAttempt).rejects.toThrow();
-
-    // Revoking or expiring the standing permission stops it from matching.
-    await standingStore.revoke("perm-staging-metrics");
-    expect(await standingStore.list({ activeOnly: true })).toEqual([]);
+    // A consumed one-time grant cannot authorize a second action on the same or another account.
+    await expect(
+      consumeHumanApproval(approvalStore, receipt, actionRequest, "action-2", ctx)
+    ).rejects.toMatchObject({ code: "TUBELESS_APPROVAL_ALREADY_CONSUMED" });
+    await expect(
+      consumeHumanApproval(
+        approvalStore,
+        receipt,
+        { ...actionRequest, requestId: "read-metrics-2" },
+        "action-2",
+        ctx
+      )
+    ).rejects.toMatchObject({ code: "TUBELESS_APPROVAL_NOT_FOUND" });
   });
 
   it("recovers an agent approval across checkpoint restarts using durable AgentExecutionIdentity", async () => {

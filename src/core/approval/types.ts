@@ -1,19 +1,15 @@
 import { brandTubelessError } from "../../utilities/tubeless-error.js";
 
-/** Machine-readable error codes for request-bound human approvals and standing permissions. */
-export const HUMAN_APPROVAL_ERROR_CODES = Object.freeze([
-  "TUBELESS_APPROVAL_INVALID_REQUEST",
-  "TUBELESS_APPROVAL_NOT_FOUND",
-  "TUBELESS_APPROVAL_STALE",
-  "TUBELESS_APPROVAL_CONFLICT",
-  "TUBELESS_APPROVAL_INVALIDATED",
-  "TUBELESS_APPROVAL_DENIED",
-  "TUBELESS_APPROVAL_ALREADY_CONSUMED",
-  "TUBELESS_APPROVAL_DRY_RUN_UNSUPPORTED",
-] as const);
-
 /** Stable error code identifying why a human approval operation was rejected. */
-export type HumanApprovalErrorCode = (typeof HUMAN_APPROVAL_ERROR_CODES)[number];
+export type HumanApprovalErrorCode =
+  | "TUBELESS_APPROVAL_INVALID_REQUEST"
+  | "TUBELESS_APPROVAL_NOT_FOUND"
+  | "TUBELESS_APPROVAL_STALE"
+  | "TUBELESS_APPROVAL_CONFLICT"
+  | "TUBELESS_APPROVAL_INVALIDATED"
+  | "TUBELESS_APPROVAL_DENIED"
+  | "TUBELESS_APPROVAL_ALREADY_CONSUMED"
+  | "TUBELESS_APPROVAL_DRY_RUN_UNSUPPORTED";
 
 /** Structured error thrown when a human approval request, receipt, or grant check fails. */
 export class HumanApprovalError extends Error {
@@ -95,7 +91,7 @@ export interface HumanApprovalReceipt<TAnswer = unknown> {
   readonly answer?: TAnswer;
   readonly decidedBy?: string;
   readonly decidedAtMs: number;
-  /** One-time approval grants are always distinct from standing permissions. */
+  /** One-time approval grants are always distinct from host-owned standing permissions. */
   readonly grantScope: "one-time";
   /** Timestamp when this single-use grant was consumed to authorize its bound action. */
   readonly consumedAtMs?: number;
@@ -186,50 +182,3 @@ export interface HumanApprovalStore<TAnswer = unknown> {
     readonly consumerKey: string;
   }): Promise<HumanApprovalReceipt<TAnswer>>;
 }
-
-/** Explicitly granted reusable permission, stored separately from one-time approval receipts. */
-export interface StandingPermission {
-  readonly permissionId: string;
-  /** Exact account this permission applies to; never crosses accounts. */
-  readonly account: string;
-  /** Plain-JSON scope describing the allowed actions or constraints. */
-  readonly scope: Readonly<Record<string, unknown>>;
-  readonly grantedBy: string;
-  readonly grantedAtMs: number;
-  readonly expiresAtMs?: number;
-  readonly revokedAtMs?: number;
-}
-
-/** Input required to explicitly grant a reusable account-scoped standing permission. */
-export interface StandingPermissionInput {
-  readonly permissionId: string;
-  readonly account: string;
-  readonly scope: Readonly<Record<string, unknown>>;
-  readonly grantedBy: string;
-  readonly expiresAtMs?: number;
-}
-
-/** Separate policy store for explicit standing permissions, isolated from one-time human approvals. */
-export interface StandingPermissionStore {
-  grant(input: StandingPermissionInput): Promise<StandingPermission>;
-  revoke(permissionId: string): Promise<StandingPermission>;
-  list(filter?: {
-    readonly account?: string;
-    readonly activeOnly?: boolean;
-  }): Promise<readonly StandingPermission[]>;
-  findMatch(
-    query: { readonly account: string; readonly action: unknown; readonly nowMs?: number },
-    matches: (permission: StandingPermission, action: unknown) => boolean
-  ): Promise<StandingPermission | undefined>;
-}
-
-/** Explicit authorization outcome distinguishing single-use human approvals from standing permissions. */
-export type HumanActionAuthorization<TAnswer = unknown> =
-  | {
-      readonly kind: "one-time";
-      readonly receipt: HumanApprovalReceipt<TAnswer>;
-    }
-  | {
-      readonly kind: "standing";
-      readonly permission: StandingPermission;
-    };

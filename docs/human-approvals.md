@@ -2,9 +2,10 @@
 
 Tubeless builds persistent human approvals on top of `waitForInput`,
 `PipelineExecutionJournal`, and durable `AgentExecutionIdentity`. A host owns
-durable storage, authentication, UI presentation, and wakeups; Tubeless owns
-canonical request binding, invalidation rules, single-use grant verification,
-separate standing-permission boundaries, and human wait timing.
+durable storage, standing permissions, authentication, UI presentation, and
+wakeups; `tubeless/approvals` provides canonical request binding, invalidation
+rules, single-use grant consumption, and grouped review waits, while core
+tracks human wait time separately from active execution.
 
 See the executable recipe in [`examples/approvals/human-approvals.ts`](../examples/approvals/human-approvals.ts).
 
@@ -15,24 +16,24 @@ See the executable recipe in [`examples/approvals/human-approvals.ts`](../exampl
     waits as orchestration boundaries).
   - Stable logical identities (`context.executionJournalPath` for journaled
     pipelines, `context.execution` for durable agents).
-  - Host-owned durable storage, reviewer authentication, HTTP endpoints, and UI.
-- **Tubeless adds:**
+  - Host-owned durable storage, standing permission policies, reviewer
+    authentication, HTTP endpoints, and UI.
+- **Core `tubeless` adds:**
   - Separately observable `humanWaitMs` and `activeDurationMs` on step reports,
     pipeline runs, trace events, and run-store projections.
-  - Lossless canonical SHA-256 request binding (`bindHumanApprovalRequest` and
-    `verifyHumanApprovalReceipt`) across `requestId`, `revision`, `execution`,
-    `account`, `action`, and `preview`.
-  - Host storage contract (`HumanApprovalStore`) plus dependency-free in-memory
-    reference stores (`createMemoryHumanApprovalStore`,
-    `createMemoryStandingPermissionStore`).
-  - Wait, grouped review, single-use consumption, and standing-permission
-    authorization helpers (`waitForHumanApproval`, `waitForHumanApprovalGroup`,
-    `consumeHumanApproval`, `authorizeHumanAction`).
+- **`tubeless/approvals` adds:**
+  - Host storage contract (`HumanApprovalStore`) plus a dependency-free in-memory
+    reference store (`createMemoryHumanApprovalStore`).
+  - Wait, grouped review, and single-use consumption helpers
+    (`waitForHumanApproval`, `waitForHumanApprovalGroup`,
+    `consumeHumanApproval`) with canonical SHA-256 request binding and receipt
+    verification under the hood.
 
 ## Persisting and recovering answers across refreshes
 
 1. Open and await an approval inside `waitForInput` (or a `replay: "safe"` agent
-   tool) with `waitForHumanApproval(store, request, context)`.
+   tool) with `waitForHumanApproval(store, request, context)` from
+   `tubeless/approvals`.
 2. The store persists `{ requestId, revision, execution, account, action, preview, binding }`.
 3. Reviewer decisions submit `{ requestId, revision, binding, decision, answer?, decidedBy? }`
    via `store.respond(...)`, producing a persisted `HumanApprovalReceipt` with
@@ -73,14 +74,11 @@ Pass a shared `groupId` or call `waitForHumanApprovalGroup(store, groupId, items
 
 ## One-time grants vs. standing permissions
 
-One-time approval receipts live in `HumanApprovalStore` and are never promoted
-to standing permissions. Reusable standing permissions live in a separate
-`StandingPermissionStore`, scoped explicitly to one exact `account`, with
-explicit revocation and optional expiration.
-
-Use `authorizeHumanAction({ store, request, context, standingPermissions, matchesStandingPermission, requireOneTimeApproval, consumerKey })`
-to distinguish `{ kind: "standing", permission }` from
-`{ kind: "one-time", receipt }`.
+One-time approval receipts live in `HumanApprovalStore`, always carry
+`grantScope: "one-time"`, and are never promoted to standing permissions. Keep
+reusable standing permissions in your own host authorization or policy layer,
+scoped explicitly to one account, and check that policy before calling
+`waitForHumanApproval`.
 
 ## Human wait time vs. active runtime
 

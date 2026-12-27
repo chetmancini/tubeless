@@ -174,10 +174,11 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
   Do not combine a live journal with nonempty `suppliedOutputs`.
 - For persistent human approvals across refreshes or restarts, build on
   `waitForInput` with `waitForHumanApproval`, `waitForHumanApprovalGroup`, and
-  `consumeHumanApproval` against a host-owned `HumanApprovalStore`. Bind every
-  request to its `requestId`, `revision`, execution identity, `account`, `action`,
-  and `preview`; keep single-use grants separate from `StandingPermissionStore`.
-  Read `humanWaitMs` and `activeDurationMs` on reports, traces, and history to
+  `consumeHumanApproval` from `tubeless/approvals` against a host-owned
+  `HumanApprovalStore`. Bind every request to its `requestId`, `revision`,
+  execution identity, `account`, `action`, and `preview`; keep host-owned
+  standing permissions separate from one-time approval receipts. Read
+  `humanWaitMs` and `activeDurationMs` on reports, traces, and history to
   exclude human wait time from active runtime. See
   [human approvals](./human-approvals.md) and
   [the approval recipe](../examples/approvals/human-approvals.ts).

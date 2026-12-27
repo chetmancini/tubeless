@@ -7,15 +7,12 @@ import {
 } from "./binding.js";
 import {
   HumanApprovalError,
-  type HumanActionAuthorization,
   type HumanApprovalContext,
   type HumanApprovalReceipt,
   type HumanApprovalRecord,
   type HumanApprovalRequest,
   type HumanApprovalRequestInput,
   type HumanApprovalStore,
-  type StandingPermission,
-  type StandingPermissionStore,
 } from "./types.js";
 
 function assertLiveApprovalContext(context?: HumanApprovalContext): void {
@@ -45,29 +42,6 @@ function resolveOpenedReceipt<TAnswer>(
   return undefined;
 }
 
-async function awaitBoundHumanApproval<TAnswer>(
-  store: HumanApprovalStore<TAnswer>,
-  request: HumanApprovalRequest,
-  context?: HumanApprovalContext
-): Promise<HumanApprovalReceipt<TAnswer>> {
-  const existing = resolveOpenedReceipt(await store.open(request), request);
-  if (existing) return existing;
-  const receipt = await measureHumanWait(context, () => store.wait(request, context?.signal));
-  verifyHumanApprovalReceipt(receipt, request);
-  return receipt;
-}
-
-async function consumeBoundHumanApproval<TAnswer>(
-  store: HumanApprovalStore<TAnswer>,
-  receiptId: string,
-  request: HumanApprovalRequest,
-  consumerKey: string
-): Promise<HumanApprovalReceipt<TAnswer>> {
-  const consumed = await store.consume({ receiptId, request, consumerKey });
-  verifyHumanApprovalReceipt(consumed, request);
-  return consumed;
-}
-
 /**
  * Persist and await one request-bound human approval or answer.
  * Re-entering after a page refresh or lost acknowledgement restores the persisted receipt without asking twice.
@@ -79,7 +53,12 @@ export async function waitForHumanApproval<TAnswer = unknown>(
   context?: HumanApprovalContext
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   assertLiveApprovalContext(context);
-  return awaitBoundHumanApproval(store, await bindHumanApprovalRequest(input, context), context);
+  const request = await bindHumanApprovalRequest(input, context);
+  const existing = resolveOpenedReceipt(await store.open(request), request);
+  if (existing) return existing;
+  const receipt = await measureHumanWait(context, () => store.wait(request, context?.signal));
+  verifyHumanApprovalReceipt(receipt, request);
+  return receipt;
 }
 
 /**
@@ -161,61 +140,11 @@ export async function consumeHumanApproval<TAnswer = unknown>(
 ): Promise<HumanApprovalReceipt<TAnswer>> {
   assertLiveApprovalContext(context);
   const request = await bindHumanApprovalRequest(input, context);
-  return consumeBoundHumanApproval(store, receipt.receiptId, request, consumerKey);
-}
-
-/**
- * Authorize an action using either an explicit separate standing permission or a request-bound one-time approval.
- * One-time approvals are never promoted to standing permissions.
- */
-export async function authorizeHumanAction<TAnswer = unknown>(options: {
-  readonly store: HumanApprovalStore<TAnswer>;
-  readonly request: HumanApprovalRequestInput;
-  readonly context?: HumanApprovalContext;
-  /** When provided, atomically consumes the one-time approval grant under this consumer key. */
-  readonly consumerKey?: string;
-  /** Optional separate standing permission policy store. */
-  readonly standingPermissions?: StandingPermissionStore;
-  /** Explicit scope matcher for standing permissions; required when `standingPermissions` is supplied. */
-  readonly matchesStandingPermission?: (permission: StandingPermission, action: unknown) => boolean;
-  /** Force a fresh one-time human approval even when a standing permission would match. */
-  readonly requireOneTimeApproval?: boolean;
-}): Promise<HumanActionAuthorization<TAnswer>> {
-  assertLiveApprovalContext(options.context);
-  const bound = await bindHumanApprovalRequest(options.request, options.context);
-
-  if (!options.requireOneTimeApproval && options.standingPermissions) {
-    if (typeof options.matchesStandingPermission !== "function") {
-      throw new HumanApprovalError(
-        "TUBELESS_APPROVAL_INVALID_REQUEST",
-        "matchesStandingPermission predicate is required when checking standingPermissions"
-      );
-    }
-    const nowMs = (options.context?.now ?? Date.now)();
-    const matched = await options.standingPermissions.findMatch(
-      { account: bound.account, action: bound.action, nowMs },
-      options.matchesStandingPermission
-    );
-    if (matched) return { kind: "standing", permission: matched };
-  }
-
-  const receipt = await awaitBoundHumanApproval(options.store, bound, options.context);
-  if (receipt.decision !== "approved") {
-    throw new HumanApprovalError(
-      "TUBELESS_APPROVAL_DENIED",
-      `Approval request ${bound.requestId} was denied`
-    );
-  }
-  if (options.consumerKey !== undefined) {
-    return {
-      kind: "one-time",
-      receipt: await consumeBoundHumanApproval(
-        options.store,
-        receipt.receiptId,
-        bound,
-        options.consumerKey
-      ),
-    };
-  }
-  return { kind: "one-time", receipt };
+  const consumed = await store.consume({
+    receiptId: receipt.receiptId,
+    request,
+    consumerKey,
+  });
+  verifyHumanApprovalReceipt(consumed, request);
+  return consumed;
 }

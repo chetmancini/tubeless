@@ -2,14 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { createSteps, definePipeline } from "../pipeline.js";
 import {
   createMemoryHumanApprovalStore,
-  createSteps,
-  definePipeline,
   waitForHumanApproval,
   type HumanApprovalRequest,
   type HumanApprovalStore,
-} from "../pipeline.js";
+} from "./index.js";
 import { CHILD_PLACEMENT, type ChildPlacement } from "../child-placement.js";
 import { decodeRunnerReport } from "../../hosting/runner-protocol.js";
 import { retainedJournal } from "../execution-journal.test-support.js";

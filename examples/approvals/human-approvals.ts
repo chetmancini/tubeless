@@ -1,17 +1,13 @@
+import { createSteps, definePipeline, type PipelineExecutionJournal } from "tubeless";
 import {
-  authorizeHumanAction,
   consumeHumanApproval,
   createMemoryHumanApprovalStore,
-  createMemoryStandingPermissionStore,
-  createSteps,
-  definePipeline,
   waitForHumanApproval,
   waitForHumanApprovalGroup,
   type HumanApprovalReceipt,
   type HumanApprovalRecord,
   type HumanApprovalStore,
-  type PipelineExecutionJournal,
-} from "tubeless";
+} from "tubeless/approvals";
 
 export interface DeployChange {
   readonly account: string;
@@ -111,13 +107,12 @@ function observeOpened<TAnswer>(
   };
 }
 
-/** Demonstrates grouped reviews, one-time vs standing permissions, and separate human wait time. */
+/** Demonstrates grouped reviews, host-owned standing policy separation, and separate human wait time. */
 export async function runHumanApprovalExample(journal?: PipelineExecutionJournal) {
   let clock = 1_000;
   const baseStore = createMemoryHumanApprovalStore<{ readonly note?: string }>({
     now: () => clock,
   });
-  const standingStore = createMemoryStandingPermissionStore({ now: () => clock });
 
   // 1. Single approval bound to exact account, action and execution, tracking humanWaitMs separately.
   let resolveOpened!: (record: HumanApprovalRecord<{ readonly note?: string }>) => void;
@@ -191,26 +186,9 @@ export async function runHumanApprovalExample(journal?: PipelineExecutionJournal
   });
   const groupDecisions = await groupWait;
 
-  // 3. Separate standing permission scoped strictly to one account.
-  await standingStore.grant({
-    permissionId: "perm-staging-read",
-    account: "acct:staging",
-    scope: { kind: "read-status" },
-    grantedBy: "admin@example.com",
-  });
-  const standingAuth = await authorizeHumanAction({
-    store: baseStore,
-    request: {
-      requestId: "read-staging-status",
-      account: "acct:staging",
-      action: { kind: "read-status" },
-      preview: { summary: "Read staging status" },
-    },
-    context: { runId: run.runId, now: () => clock },
-    standingPermissions: standingStore,
-    matchesStandingPermission: (permission, action) =>
-      (action as { kind?: string }).kind === permission.scope.kind,
-  });
+  // 3. Standing permissions stay host-owned and separate from one-time approval receipts.
+  const standingAllowlist = new Set(["acct:staging:read-status"]);
+  const standingAllowed = standingAllowlist.has("acct:staging:read-status");
 
-  return { run, group, groupDecisions, standingAuth };
+  return { run, group, groupDecisions, standingAllowed };
 }

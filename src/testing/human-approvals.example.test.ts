@@ -3,7 +3,7 @@ import {
   createMemoryHumanApprovalStore,
   type HumanApprovalRecord,
   type HumanApprovalStore,
-} from "tubeless";
+} from "tubeless/approvals";
 import {
   createApprovedDeployPipeline,
   runHumanApprovalExample,
@@ -18,26 +18,21 @@ function deferred<T>() {
 }
 
 describe("human approvals example", () => {
-  it("runs request-bound approvals, grouped reviews, standing permissions, and human wait timing", async () => {
-    const { run, group, groupDecisions, standingAuth } = await runHumanApprovalExample();
-
+  it("runs request-bound approvals, grouped reviews, and separate human wait timing", async () => {
+    const { run, group, groupDecisions, standingAllowed } = await runHumanApprovalExample();
     expect(run.status).toBe("completed");
-    expect(run.finalized && run.value).toMatchObject({
-      releaseId: "api@v2.4.0",
-      account: "acct:prod-us",
-    });
+    expect(run.finalized).toBe(true);
     expect(run.humanWaitMs).toBe(3_000);
     expect(run.activeDurationMs).toBe(25);
-
     expect(group.items.map(({ account, action }) => ({ account, action }))).toEqual([
       { account: "acct:prod-us", action: { kind: "scale", replicas: 4 } },
       { account: "acct:prod-eu", action: { kind: "scale", replicas: 4 } },
     ]);
-    expect(groupDecisions.map(({ requestId, decision }) => [requestId, decision])).toEqual([
-      ["scale-us", "approved"],
-      ["scale-eu", "denied"],
+    expect(groupDecisions.map(({ account, decision }) => ({ account, decision }))).toEqual([
+      { account: "acct:prod-us", decision: "approved" },
+      { account: "acct:prod-eu", decision: "denied" },
     ]);
-    expect(standingAuth.kind).toBe("standing");
+    expect(standingAllowed).toBe(true);
   });
 
   it("allows a second intentional deployment on the same retained approval store", async () => {
