@@ -3,6 +3,7 @@ import { sha256Hex } from "../utilities/sha256.js";
 import { encodePlainJson } from "../utilities/plain-json.js";
 
 import { executionJournalPrefix } from "../core/journal/path.js";
+import { attachPlacedChildTiming, placedChildTiming } from "../core/approval/human-wait.js";
 import { isAuthoredPipelineId, RUN_MODEL_VERSION } from "../core/pipeline-ids.js";
 import type {
   PipelineChildRunControls,
@@ -163,6 +164,8 @@ const stepShape = {
   description: text,
   finishedAtMs: time,
   startedAtMs: optionalTime,
+  humanWaitMs: optionalTime,
+  activeDurationMs: optionalTime,
   attemptId: wireOptional(traceId),
   outputSource: wireOptional(stepOutputSourceSchema),
 };
@@ -187,6 +190,14 @@ const stepReport = wireDiscriminatedUnion("status", {
     dependencyId: wireOptional(authoredId),
   }),
 });
+const relativeInterval = wireObject({
+  startMs: wireNumber({ minimum: 0 }),
+  endMs: wireNumber({ minimum: 0 }),
+});
+const stageTiming = wireObject({
+  wait: wireArray(relativeInterval),
+  active: wireArray(relativeInterval),
+});
 const stageReport = wireObject({
   version: wireLiteral(RUN_MODEL_VERSION),
   pipelineId: authoredId,
@@ -198,15 +209,30 @@ const stageReport = wireObject({
   status: wireEnum(["completed", "failed", "cancelled"]),
   startedAtMs: time,
   finishedAtMs: time,
+  humanWaitMs: optionalTime,
+  activeDurationMs: optionalTime,
+  timing: wireOptional(stageTiming),
   definitionIdentity: pipelineDefinitionIdentitySchema,
   errors: wireArray(pipelineTraceErrorSchema),
   steps: wireArray(stepReport),
 });
 
+export function encodeRunnerReport(report: PipelineRun<unknown>): Record<string, unknown> {
+  const timing = placedChildTiming(report);
+  return timing ? { ...report, timing } : { ...report };
+}
+
+export function encodeStageResult(result: RunnerStageResult): Record<string, unknown> {
+  return "report" in result ? { report: encodeRunnerReport(result.report) } : { ...result };
+}
+
 export function decodeRunnerReport(value: unknown): PipelineRun<unknown> {
   try {
     if (!isJsonObject(value)) throw new TypeError();
-    const { finalized, steps, ...identity } = stageReport.decode(value, "Remote stage result");
+    const { finalized, steps, timing, ...identity } = stageReport.decode(
+      value,
+      "Remote stage result"
+    );
     const report = {
       ...identity,
       steps: steps.map((step) => ({ name: step.name, description: step.description, ...step })),
@@ -214,13 +240,15 @@ export function decodeRunnerReport(value: unknown): PipelineRun<unknown> {
     const { value: result } = value;
     if (!finalized && Object.hasOwn(value, "value")) throw new TypeError();
     // The in-process report has an explicit value field even when finalization returns void.
-    return finalized
+    const decoded: PipelineRun<unknown> = finalized
       ? {
           ...report,
           finalized,
           value: result === undefined ? undefined : runnerValue(result, "Remote stage result"),
         }
       : { ...report, finalized, value: undefined };
+    if (timing) attachPlacedChildTiming(decoded, timing);
+    return decoded;
   } catch {
     throw new TypeError("Invalid remote stage result.");
   }

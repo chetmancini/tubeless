@@ -64,6 +64,11 @@ const openString = wireString({ allowEmpty: true });
 const requiredString = wireString();
 const boundedString = wireString({ allowEmpty: true, maxLength: PIPELINE_TRACE_STRING_LIMIT });
 const nonnegativeInteger = wireNumber({ integer: true, minimum: 0 });
+const nonnegativeFiniteNumber = wireNumber({ minimum: 0 });
+const optionalTimingFields = {
+  activeDurationMs: wireOptional(nonnegativeFiniteNumber),
+  humanWaitMs: wireOptional(nonnegativeFiniteNumber),
+};
 const finiteNumber = wireNumber();
 const stringList = wireArray(requiredString);
 const boundedStringList = wireArray(requiredString, {
@@ -538,6 +543,7 @@ const pipelineTraceEventSchemas = {
     error: wireOptional(pipelineTraceErrorRefSchema),
     name: wireLiteral("pipeline.completed"),
     payload: wireObject({
+      ...optionalTimingFields,
       dryRun: wireBoolean(),
       errorCount: nonnegativeInteger,
       finalized: wireBoolean(),
@@ -617,6 +623,7 @@ const pipelineTraceEventSchemas = {
     error: pipelineTraceErrorRefSchema,
     name: wireLiteral("step.cancelled"),
     payload: wireObject({
+      ...optionalTimingFields,
       status: wireLiteral("cancelled"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -627,6 +634,7 @@ const pipelineTraceEventSchemas = {
     ...traceStepShape,
     name: wireLiteral("step.complete"),
     payload: wireObject({
+      ...optionalTimingFields,
       status: wireLiteral("completed"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -638,6 +646,7 @@ const pipelineTraceEventSchemas = {
     error: pipelineTraceErrorRefSchema,
     name: wireLiteral("step.failed"),
     payload: wireObject({
+      ...optionalTimingFields,
       status: wireLiteral("failed"),
       outputSource: optionalOutputSourceSchema,
     }),
@@ -679,6 +688,7 @@ const pipelineTraceEventSchemas = {
     ...traceStepShape,
     name: wireLiteral("step.skipped"),
     payload: wireObject({
+      ...optionalTimingFields,
       dependencyId: wireOptional(openString),
       message: wireOptional(openString),
       reason: wireEnum(PIPELINE_STEP_SKIP_REASONS),

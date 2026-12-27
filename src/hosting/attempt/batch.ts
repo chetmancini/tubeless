@@ -1,5 +1,6 @@
 import { decodeStoredTraceEvent } from "../../run-store/run-store-event-decoder.js";
 import { PIPELINE_TRACE_VERSION } from "../../tracing/tracing-constants.js";
+import { placedChildTiming } from "../../core/approval/human-wait.js";
 import { sha256Hex } from "../../utilities/sha256.js";
 import {
   wireArray,
@@ -83,8 +84,11 @@ export function encodeRunnerCompletion(
   event: PipelineTraceEvent,
   report: unknown
 ): Uint8Array {
+  const timing = placedChildTiming(report);
+  const wireReport =
+    timing && typeof report === "object" && report !== null ? { ...report, timing } : report;
   const body = new TextEncoder().encode(
-    JSON.stringify({ attemptId, sequence, events: [event], report })
+    JSON.stringify({ attemptId, sequence, events: [event], report: wireReport })
   );
   if (body.byteLength > ATTEMPT_BATCH_BYTE_LIMIT) throw new HostedInputError(413);
   return body;

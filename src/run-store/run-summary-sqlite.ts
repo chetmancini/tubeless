@@ -70,7 +70,9 @@ export function listSqliteRunSummaries(
          COALESCE(start.timestamp_ms, first.timestamp_ms) AS started_at_ms,
          json_valid(first.payload_json) AND (start.id IS NULL OR json_valid(start.payload_json)) AS inputs_valid,
          completion.id AS completion_id,
-         json_extract(completion.payload_json, '$.status') AS terminal_status, completion.duration_ms
+         json_extract(completion.payload_json, '$.status') AS terminal_status, completion.duration_ms,
+         json_extract(completion.payload_json, '$.humanWaitMs') AS human_wait_ms,
+         json_extract(completion.payload_json, '$.activeDurationMs') AS active_duration_ms
   FROM runs
   CROSS JOIN pipeline_run_events first ON first.id = runs.first_id
   LEFT JOIN pipeline_run_events start ON start.id = runs.start_id
@@ -96,6 +98,12 @@ export function listSqliteRunSummaries(
       ...(row.duration_ms === null
         ? {}
         : { durationMs: number.decode(row.duration_ms, "durationMs") }),
+      ...(row.human_wait_ms == null
+        ? {}
+        : { humanWaitMs: number.decode(row.human_wait_ms, "humanWaitMs") }),
+      ...(row.active_duration_ms == null
+        ? {}
+        : { activeDurationMs: number.decode(row.active_duration_ms, "activeDurationMs") }),
     };
   });
 }

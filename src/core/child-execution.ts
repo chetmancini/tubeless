@@ -1,4 +1,5 @@
 import { childExecutionScope } from "./execution-scope.js";
+import { inheritHumanWait, recordPlacedChildTiming } from "./approval/human-wait.js";
 import {
   assertJournalHealthy,
   bindExecutionJournal,
@@ -92,21 +93,23 @@ async function failedPublicChildPlanRun(
 ): Promise<PipelineRun<unknown>> {
   const runtime = publicChildRuntime(context);
   const startedAtMs = runtime.now();
+  const finishedAtMs = runtime.now();
   const result: PipelineRun<unknown> = {
+    activeDurationMs: Math.max(0, finishedAtMs - startedAtMs),
     pipelineId: pipeline.id,
     dryRun: controls.dryRun === true,
     errors: [...plan.errors],
     finalized: false,
-    finishedAtMs: runtime.now(),
+    finishedAtMs,
+    humanWaitMs: 0,
     runId: createRunId(pipeline.id),
     startedAtMs,
     status: "failed",
     steps: [],
     version: RUN_MODEL_VERSION,
+    ...(context.correlationId !== undefined ? { correlationId: context.correlationId } : {}),
+    ...(context.parentRunId ? { parentRunId: context.parentRunId } : {}),
   };
-  const correlationId = context.correlationId;
-  if (correlationId !== undefined) result.correlationId = correlationId;
-  if (context.parentRunId) result.parentRunId = context.parentRunId;
   await emitRejectedPlanLifecycle(pipeline.id, pipeline.targetIds, plan, runtime, result);
   return result;
 }
@@ -119,10 +122,9 @@ async function rejectedChildPlanResult(
   context: PipelineContext
 ): Promise<PipelineRun<unknown>> {
   const execute = compiledPipelineOperations(pipeline)?.run;
-  if (execute === undefined) {
-    return failedPublicChildPlanRun(pipeline, plan, controls, context);
-  }
-  return execute({ plan, options: domainOptions, controls, context });
+  return execute
+    ? execute({ plan, options: domainOptions, controls, context })
+    : failedPublicChildPlanRun(pipeline, plan, controls, context);
 }
 
 type ChildInputs = Record<string, unknown>;
@@ -209,12 +211,11 @@ function childContext(
   dryRun: boolean,
   traceItemKey = context.trace?.itemKey
 ): PipelineContext {
-  return childExecutionScope(
+  const runtime = childExecutionScope(
     context,
     inheritExecutionJournal(
       context,
       {
-        // A previewed child records into a copy, so its dry run cannot mark parent work done.
         checkpoint:
           dryRun && context.checkpoint
             ? inMemoryCheckpointStore(context.checkpoint.entries())
@@ -234,6 +235,7 @@ function childContext(
     ),
     identity
   );
+  return inheritHumanWait(context, runtime, dryRun);
 }
 
 /** Internal full-report boundary for dispatchers that classify failed child runs. */
@@ -317,17 +319,15 @@ async function runChildPipeline(
     );
   }
 
-  const placed =
+  const place =
     placement && (!context.executionJournal || placement.journalPath !== undefined)
-      ? childPlacement(context)?.({
-          pipeline,
-          plan,
-          options: domainOptions,
-          controls,
-          context,
-          ...placement,
-        })
+      ? childPlacement(context)
       : undefined;
+  const placed =
+    place &&
+    recordPlacedChildTiming(context, () =>
+      place({ pipeline, plan, options: domainOptions, controls, context, ...placement! })
+    );
   const result = placed
     ? await placed
     : await executeCompiledChild(pipeline, plan, domainOptions, controls, { ...context, hooks });

@@ -129,6 +129,11 @@
       "import": "./dist/core/pipeline.js",
       "default": "./dist/core/pipeline.js"
     },
+    "./approvals": {
+      "types": "./dist/core/approval/index.d.ts",
+      "import": "./dist/core/approval/index.js",
+      "default": "./dist/core/approval/index.js"
+    },
     "./cli": {
       "types": "./dist/cli/cli.d.ts",
       "import": "./dist/cli/cli.js",

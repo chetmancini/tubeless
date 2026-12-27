@@ -50,6 +50,7 @@ Guides:
 - Child pipelines and fan-out: ./child-pipeline-composition.md
 - Remote steps and worker threads: ./remote-step-composition.md
 - In-process agents: ./agents.md
+- Request-bound human approvals and wait timing: ./human-approvals.md
 - Correct a rejected tool batch: ./agents.md#correct-a-rejected-batch
 - Comparison with other job runners: ./comparison.md
 

@@ -438,6 +438,14 @@ describe("module runtime boundaries", () => {
         ["core", "utilities"].includes(moduleName(file)) || tracingInternals.has(name),
         `Root entrypoint reaches optional module: ${name}`
       ).toBe(true);
+      expect(name, `Root entrypoint reaches optional approval module: ${name}`).not.toMatch(
+        /^core\/approval\/(?!human-wait\.js$)/
+      );
+    }
+    for (const file of reachableFiles(["core/approval/index.js"])) {
+      const name = relative(dist, file).split(sep).join("/");
+      expect(["core", "utilities"]).toContain(moduleName(file));
+      expect(externalSpecifiers(file), name).toEqual([]);
     }
   });
 });

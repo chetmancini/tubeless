@@ -17,6 +17,8 @@ export interface AgentCallHistory {
   pipelineId?: string;
   status: StoredPipelineRunStatus | "unknown";
   durationMs?: number;
+  humanWaitMs?: number;
+  activeDurationMs?: number;
   error?: PipelineTraceError;
   childAgentRunIds: string[];
 }
@@ -26,6 +28,9 @@ export interface AgentTurnHistory {
   index: number;
   attemptId: string;
   status: StoredPipelineRunStatus;
+  durationMs?: number;
+  humanWaitMs?: number;
+  activeDurationMs?: number;
   decision?: StoredAgentTurnMetadata["decision"];
   stateVersion?: number;
   nextStateVersion?: number;
@@ -40,6 +45,9 @@ export interface AgentRunHistory {
   runId: string;
   pipelineId: string;
   status: StoredPipelineRunStatus;
+  durationMs?: number;
+  humanWaitMs?: number;
+  activeDurationMs?: number;
   termination: "running" | "finish" | "completed" | "limit" | "cancelled" | "failed" | "skipped";
   definition?: StoredAgentDefinition;
   error?: PipelineTraceError;
@@ -56,6 +64,18 @@ export interface AgentHistory {
   agents: AgentRunHistory[];
   /** Every agent's own usage, merged once; subtree sums would double count here. */
   usage?: StoredAgentModelUsage[];
+}
+
+function optionalTimingFields(source: {
+  durationMs?: number;
+  humanWaitMs?: number;
+  activeDurationMs?: number;
+}): { durationMs?: number; humanWaitMs?: number; activeDurationMs?: number } {
+  return {
+    ...(source.durationMs !== undefined ? { durationMs: source.durationMs } : {}),
+    ...(source.humanWaitMs !== undefined ? { humanWaitMs: source.humanWaitMs } : {}),
+    ...(source.activeDurationMs !== undefined ? { activeDurationMs: source.activeDurationMs } : {}),
+  };
 }
 
 function limited(error: PipelineTraceError | undefined): boolean {
@@ -150,7 +170,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
             runId: child.runId,
             pipelineId: child.pipelineId,
             status: child.status,
-            durationMs: child.durationMs,
+            ...optionalTimingFields(child),
             error: child.error,
             childAgentRunIds: [],
           };
@@ -183,6 +203,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
           index: turn.iteration!.index,
           attemptId: turn.iteration!.attemptId,
           status: turn.status,
+          ...optionalTimingFields(turn),
           decision: metadata?.decision,
           stateVersion: metadata?.stateVersion,
           nextStateVersion: metadata?.nextStateVersion,
@@ -212,6 +233,7 @@ export function projectAgentHistory(runs: readonly StoredPipelineRun[]): AgentHi
       runId: id,
       pipelineId: run.pipelineId,
       status: run.status,
+      ...optionalTimingFields(run),
       termination,
       definition: run.agent,
       error: run.error,
