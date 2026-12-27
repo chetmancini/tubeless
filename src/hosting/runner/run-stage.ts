@@ -1,3 +1,4 @@
+import { attachPlacedChildTiming, placedChildTiming } from "../../core/approval/human-wait.js";
 import { setExecutionScope } from "../../core/execution-scope.js";
 import { awaitWithAbort, throwIfAborted } from "../../utilities/abort.js";
 import type { PipelineRun } from "../../core/pipeline-types.js";
@@ -5,7 +6,12 @@ import type { AnyProjectPipeline } from "../../project/pipeline-project.js";
 import type { PipelineTraceEvent, PipelineTraceExporterOptions } from "../../tracing/tracing.js";
 import { createLaunchTracing } from "../launch-tracing.js";
 import type { HostedRunTraceContext } from "../run-contract.js";
-import { boundedRunnerJson, runnerValue, type RunnerStageJob } from "../runner-protocol.js";
+import {
+  boundedRunnerJson,
+  encodeRunnerReport,
+  runnerValue,
+  type RunnerStageJob,
+} from "../runner-protocol.js";
 import type { BatchingTraceExporter } from "../trace-batching.js";
 
 /** Leave the child completion out of progress batches so it can commit with the result. */
@@ -90,6 +96,8 @@ export async function executeHostedStage(options: {
     report.finalized && report.value !== undefined
       ? { ...report, value: runnerValue(report.value, "Remote stage result") }
       : report;
-  boundedRunnerJson({ report: transferable }, "Remote stage result");
+  const timing = placedChildTiming(report);
+  if (timing && transferable !== report) attachPlacedChildTiming(transferable, timing);
+  boundedRunnerJson({ report: encodeRunnerReport(transferable) }, "Remote stage result");
   return { completion, report: transferable };
 }

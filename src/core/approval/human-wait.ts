@@ -4,14 +4,22 @@ export interface TimeInterval {
   readonly endMs: number;
 }
 
+/** Internal relative wait/active intervals carried across placed-child boundaries. */
+export interface PlacedChildTiming {
+  readonly wait: readonly TimeInterval[];
+  readonly active: readonly TimeInterval[];
+}
+
 /** Internal collector for human wait and concurrent active intervals within a step or run. */
 export interface HumanWaitRecorder {
   record(waitIntervals: readonly TimeInterval[], activeIntervals?: readonly TimeInterval[]): void;
 }
 
 export const HUMAN_WAIT_RECORDER: unique symbol = Symbol("tubeless.humanWaitRecorder");
+const HUMAN_WAIT_TIMING: unique symbol = Symbol("tubeless.humanWaitTiming");
 
 type HumanWaitScoped = { readonly [HUMAN_WAIT_RECORDER]?: HumanWaitRecorder };
+type TimingCarrying = { readonly [HUMAN_WAIT_TIMING]?: PlacedChildTiming };
 
 export function humanWaitRecorder(context: object): HumanWaitRecorder | undefined {
   return (context as HumanWaitScoped)[HUMAN_WAIT_RECORDER];
@@ -20,6 +28,20 @@ export function humanWaitRecorder(context: object): HumanWaitRecorder | undefine
 export function inheritHumanWait<T extends object>(context: object, target: T, dryRun: boolean): T {
   const recorder = dryRun ? undefined : humanWaitRecorder(context);
   return recorder ? Object.assign(target, { [HUMAN_WAIT_RECORDER]: recorder }) : target;
+}
+
+export function attachPlacedChildTiming<T extends object>(target: T, timing: PlacedChildTiming): T {
+  Object.defineProperty(target, HUMAN_WAIT_TIMING, {
+    value: timing,
+    enumerable: false,
+    configurable: true,
+  });
+  return target;
+}
+
+export function placedChildTiming(report: unknown): PlacedChildTiming | undefined {
+  if (typeof report !== "object" || report === null) return undefined;
+  return (report as TimingCarrying)[HUMAN_WAIT_TIMING];
 }
 
 function mergeIntervals(
@@ -65,6 +87,13 @@ function invertIntervals(
   }
   if (cursor < endMs) gaps.push({ startMs: cursor, endMs });
   return gaps;
+}
+
+function shiftIntervals(intervals: readonly TimeInterval[], deltaMs: number): TimeInterval[] {
+  return intervals.map(({ startMs, endMs }) => ({
+    startMs: startMs + deltaMs,
+    endMs: endMs + deltaMs,
+  }));
 }
 
 function computeTiming(
@@ -128,10 +157,25 @@ export class RunTimingTracker {
     return { activeDurationMs: timing.activeDurationMs, humanWaitMs: timing.humanWaitMs };
   }
 
-  finishRun(finishedAtMs: number): { activeDurationMs: number; humanWaitMs: number } {
+  finishRun(finishedAtMs: number): {
+    activeDurationMs: number;
+    humanWaitMs: number;
+    relativeTiming?: PlacedChildTiming;
+  } {
     const timing = computeTiming(this.startedAtMs, finishedAtMs, this.#runWait, this.#runActive);
     this.parentRecorder?.record(timing.waitIntervals, timing.activeIntervals);
-    return { activeDurationMs: timing.activeDurationMs, humanWaitMs: timing.humanWaitMs };
+    const relativeTiming =
+      timing.waitIntervals.length > 0
+        ? {
+            wait: shiftIntervals(timing.waitIntervals, -this.startedAtMs),
+            active: shiftIntervals(timing.activeIntervals, -this.startedAtMs),
+          }
+        : undefined;
+    return {
+      activeDurationMs: timing.activeDurationMs,
+      humanWaitMs: timing.humanWaitMs,
+      relativeTiming,
+    };
   }
 }
 
@@ -152,10 +196,56 @@ export async function measureHumanWait<T>(
   }
 }
 
-/** Propagate serialized human wait and active duration from a placed remote child into the parent step. */
-export function recordPlacedChildTiming<
-  TReport extends { readonly humanWaitMs?: number; readonly activeDurationMs?: number },
->(
+interface PlacedReportShape {
+  readonly startedAtMs?: number;
+  readonly humanWaitMs?: number;
+  readonly activeDurationMs?: number;
+  readonly steps?: readonly {
+    readonly startedAtMs?: number;
+    readonly finishedAtMs?: number;
+    readonly humanWaitMs?: number;
+    readonly activeDurationMs?: number;
+  }[];
+}
+
+function stepDerivedRelativeTiming(report: PlacedReportShape): PlacedChildTiming | undefined {
+  if (
+    report.startedAtMs === undefined ||
+    !Number.isFinite(report.startedAtMs) ||
+    !Array.isArray(report.steps) ||
+    report.humanWaitMs === undefined
+  ) {
+    return undefined;
+  }
+  const wait: TimeInterval[] = [];
+  const active: TimeInterval[] = [];
+  for (const step of report.steps) {
+    if (
+      step.startedAtMs === undefined ||
+      step.finishedAtMs === undefined ||
+      !Number.isFinite(step.startedAtMs) ||
+      !Number.isFinite(step.finishedAtMs) ||
+      step.finishedAtMs <= step.startedAtMs
+    ) {
+      continue;
+    }
+    const interval = {
+      startMs: step.startedAtMs - report.startedAtMs,
+      endMs: step.finishedAtMs - report.startedAtMs,
+    };
+    const stepWait = step.humanWaitMs ?? 0;
+    const stepActive = step.activeDurationMs ?? 0;
+    if (stepWait > 0 && stepActive === 0) wait.push(interval);
+    else if (stepWait === 0) active.push(interval);
+    else return undefined;
+  }
+  const mergedWait = mergeIntervals(wait, 0);
+  if (sumIntervals(mergedWait) !== report.humanWaitMs) return undefined;
+  return { wait: mergedWait, active: mergeIntervals(active, 0) };
+}
+
+/** Propagate relative wait/active intervals (or fallback totals) from a placed remote child into the parent step. */
+export function recordPlacedChildTiming<TReport extends PlacedReportShape>(
   context: object & { readonly now?: () => number },
   invoke: () => Promise<TReport> | undefined
 ): Promise<TReport> | undefined {
@@ -167,6 +257,14 @@ export function recordPlacedChildTiming<
   if (!placed) return undefined;
   return placed.then((report) => {
     const endMs = Math.max(startMs, now());
+    const relative = placedChildTiming(report) ?? stepDerivedRelativeTiming(report);
+    if (relative) {
+      recorder.record(
+        mergeIntervals(shiftIntervals(relative.wait, startMs), startMs, endMs),
+        mergeIntervals(shiftIntervals(relative.active, startMs), startMs, endMs)
+      );
+      return report;
+    }
     if (report.humanWaitMs !== undefined && Number.isFinite(report.humanWaitMs)) {
       const wallMs = endMs - startMs;
       const waitMs = Math.min(wallMs, Math.max(0, report.humanWaitMs));

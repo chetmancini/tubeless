@@ -11,6 +11,7 @@ import type { SqliteHostedLaunchStore } from "../../hosting/launch-store-sqlite.
 import {
   boundedRunnerJson,
   decodeStageResult,
+  encodeStageResult,
   RUNNER_INTERRUPTED,
   type RunnerJob,
   type RunnerStageResult,
@@ -241,7 +242,9 @@ export class CloudflareRunnerQueue {
        lease_digest = CASE WHEN ? THEN lease_digest END, result_json = ? WHERE id = ?`,
       sealed ? 1 : 0,
       sealed ? 1 : 0,
-      result === undefined ? null : boundedRunnerJson(result, "Remote stage result"),
+      result === undefined
+        ? null
+        : boundedRunnerJson(encodeStageResult(result), "Remote stage result"),
       id
     );
   }

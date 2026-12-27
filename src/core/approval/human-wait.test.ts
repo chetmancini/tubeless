@@ -10,7 +10,7 @@ import {
   type HumanApprovalStore,
 } from "./index.js";
 import { CHILD_PLACEMENT, type ChildPlacement } from "../child-placement.js";
-import { decodeRunnerReport } from "../../hosting/runner-protocol.js";
+import { decodeRunnerReport, encodeRunnerReport } from "../../hosting/runner-protocol.js";
 import { retainedJournal } from "../execution-journal.test-support.js";
 import { defineAgentLoop, defineTool, pipelineTool } from "../../agent/agent.js";
 import { emptyInput, numberSchema } from "../../agent/agent.test-support.js";
@@ -442,7 +442,7 @@ describe("human wait timing", () => {
           now: () => clock,
           parentRunId: context.parentRunId,
         });
-        return decodeRunnerReport(JSON.parse(JSON.stringify(raw)));
+        return decodeRunnerReport(JSON.parse(JSON.stringify(encodeRunnerReport(raw))));
       })();
 
     const run = await parent.run({}, {}, {
@@ -458,6 +458,94 @@ describe("human wait timing", () => {
     expect(run.steps.find((s) => s.id === "placed")).toMatchObject({
       humanWaitMs: 4_000,
       activeDurationMs: 35,
+    });
+  });
+
+  it("preserves exact relative wait intervals for a placed child running alongside an active sibling", async () => {
+    let clock = 1_000;
+    const baseStore = createMemoryHumanApprovalStore<string>({ now: () => clock });
+    const siblingStarted = deferred();
+    const siblingCanFinish = deferred();
+    const childWaiting =
+      deferred<Pick<HumanApprovalRequest, "requestId" | "revision" | "binding">>();
+
+    const { step: childStep } = createSteps();
+    const workThenWait = childStep("work-then-wait", {
+      run: async (_inputs, context) => {
+        // Active work for the first 4 seconds alongside the parent's sibling step.
+        await siblingStarted.promise;
+        clock = 5_000;
+        siblingCanFinish.resolve();
+        // Then wait 1 second for human approval while no other step is active.
+        const receipt = await waitForHumanApproval(
+          observeWait(baseStore, childWaiting.resolve),
+          {
+            requestId: "remote-tail-wait",
+            account: "acct:prod",
+            action: { kind: "confirm" },
+            preview: { summary: "Confirm remote work" },
+          },
+          context
+        );
+        return receipt.answer ?? "ok";
+      },
+    });
+    const remoteChild = definePipeline({
+      id: "remote-work-then-wait",
+      implementationVersion: "1",
+      steps: [workThenWait],
+      finalize: workThenWait,
+    });
+
+    const { step, fromPipeline } = createSteps();
+    const sibling = step("sibling-work", {
+      run: async () => {
+        siblingStarted.resolve();
+        await siblingCanFinish.promise;
+        return "done";
+      },
+    });
+    const placed = fromPipeline("placed", { pipeline: remoteChild });
+    const parent = definePipeline({
+      id: "parent-concurrent-placed",
+      implementationVersion: "1",
+      steps: [sibling, placed],
+    });
+
+    const placeChild: ChildPlacement = ({ pipeline, options, controls, context }) =>
+      (async () => {
+        const raw = await pipeline.run(options, controls, {
+          log: quiet,
+          now: () => clock,
+          parentRunId: context.parentRunId,
+        });
+        return decodeRunnerReport(JSON.parse(JSON.stringify(encodeRunnerReport(raw))));
+      })();
+
+    const running = parent.run({}, { maxConcurrency: 2 }, {
+      log: quiet,
+      now: () => clock,
+      [CHILD_PLACEMENT]: placeChild,
+    } as Record<PropertyKey, unknown>);
+
+    const pending = await childWaiting.promise;
+    clock = 6_000;
+    await baseStore.respond({
+      requestId: pending.requestId,
+      revision: pending.revision,
+      binding: pending.binding,
+      decision: "approved",
+      answer: "confirmed",
+    });
+
+    const run = await running;
+    expect(run.status).toBe("completed");
+    expect(run.finalized && run.value).toBe("confirmed");
+    expect(run.humanWaitMs).toBe(1_000);
+    expect(run.activeDurationMs).toBe(4_000);
+    expect(run.steps.find((s) => s.id === "placed")).toMatchObject({
+      humanWaitMs: 1_000,
+      activeDurationMs: 4_000,
     });
   });
 });

@@ -1,5 +1,6 @@
 import type { PipelineStepOutputSource } from "../tracing/tracing-constants.js";
 import {
+  attachPlacedChildTiming,
   RunTimingTracker,
   type HumanWaitRecorder,
   type TimeInterval,
@@ -357,6 +358,7 @@ export class PipelineRunState<TResult> {
       result.correlationId = this.identity.correlationId;
     }
     if (this.identity.parentRunId) result.parentRunId = this.identity.parentRunId;
+    if (timing.relativeTiming) attachPlacedChildTiming(result, timing.relativeTiming);
     this.lifecycle.pipelineComplete(result);
     await this.lifecycle.flush();
     return result;
