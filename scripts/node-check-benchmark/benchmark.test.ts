@@ -10,7 +10,7 @@ import { summarize } from "./summary.ts";
 import { parseCliRun } from "../../dist/workbench/cloud/protocol.js";
 import { checkOutcome, selectWorkload, workload, type Variant } from "./workload.ts";
 
-const tools = { driverBun: "1.4.4", driverTubeless: "0.4.7" };
+const tools = { driverBun: "1.5.0", driverTubeless: "0.4.7" };
 const token = "tlc_ci_v1.fixture-only-bearer";
 const workspace = "automation-workspace";
 const principalId = "fixture-principal";
@@ -29,7 +29,7 @@ function localSample(variant: Variant, ms: number) {
     null
   );
   sample.tools.node = "24.22.3";
-  sample.tools.bun = "1.4.4";
+  sample.tools.bun = "1.5.0";
   sample.observation.stage = "execute";
   sample.observation.state = "observed";
   sample.observation.terminalMs = ms;

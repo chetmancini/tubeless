@@ -3,7 +3,7 @@
   "recipe": "node-check-v1",
   "toolchain": {
     "node": "24",
-    "bun": "1.4.4"
+    "bun": "1.5.0"
   },
   "lockfile": "bun.lock",
   "maxConcurrency": 1,

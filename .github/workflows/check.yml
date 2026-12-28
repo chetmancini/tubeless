@@ -32,8 +32,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          # Package floor and Node-check host Bun are both 1.5.0; the portable
-          # node-check recipe still documents consumer toolchain Bun 1.4.4.
+          # Package floor and portable node-check recipe both require Bun 1.5.0.
           bun-version: "1.5.0"
       - name: Cache Bun package cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

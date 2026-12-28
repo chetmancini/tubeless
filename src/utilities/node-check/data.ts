@@ -1,6 +1,6 @@
 import { isJsonObject } from "../canonical-json.js";
 
-export const NODE_CHECK_TOOLCHAIN = Object.freeze({ node: "24", bun: "1.4.4" } as const);
+export const NODE_CHECK_TOOLCHAIN = Object.freeze({ node: "24", bun: "1.5.0" } as const);
 export const NODE_CHECK_VITEST_VERSION = "5.1.0";
 
 export function exactFields(

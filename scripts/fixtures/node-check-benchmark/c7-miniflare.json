@@ -40,7 +40,7 @@
           "recipe": "node-check-v1",
           "toolchain": {
             "node": "24",
-            "bun": "1.4.4"
+            "bun": "1.5.0"
           },
           "lockfile": "bun.lock",
           "maxConcurrency": 1,
@@ -87,7 +87,7 @@
             }
           ]
         },
-        "digest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+        "digest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
         "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "networkPolicy": "public-npm-tarballs-v1",
         "networkDenials": []
@@ -104,7 +104,7 @@
           "sourceCommit": "ddf11a75a87c4d18af8675dcf889204f0cd15faa",
           "sourceTree": "a5fad0c320f808b3991870301c91e24134b5bcf2",
           "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo",
-          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "planDigest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
           "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "toolchain": null,
           "resources": {
@@ -185,7 +185,7 @@
           "recipe": "node-check-v1",
           "toolchain": {
             "node": "24",
-            "bun": "1.4.4"
+            "bun": "1.5.0"
           },
           "lockfile": "bun.lock",
           "maxConcurrency": 1,
@@ -232,7 +232,7 @@
             }
           ]
         },
-        "digest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+        "digest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
         "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "networkPolicy": "public-npm-tarballs-v1",
         "networkDenials": ["request-outside-policy"]
@@ -293,11 +293,11 @@
           "sourceCommit": "ddf11a75a87c4d18af8675dcf889204f0cd15faa",
           "sourceTree": "a5fad0c320f808b3991870301c91e24134b5bcf2",
           "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo",
-          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "planDigest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
           "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "toolchain": {
             "node": "24.22.1",
-            "bun": "1.4.4",
+            "bun": "1.5.0",
             "runtime": "0.3.8"
           },
           "resources": {
@@ -402,7 +402,7 @@
           "recipe": "node-check-v1",
           "toolchain": {
             "node": "24",
-            "bun": "1.4.4"
+            "bun": "1.5.0"
           },
           "lockfile": "bun.lock",
           "maxConcurrency": 1,
@@ -449,7 +449,7 @@
             }
           ]
         },
-        "digest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+        "digest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
         "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "networkPolicy": "public-npm-tarballs-v1",
         "networkDenials": []
@@ -466,7 +466,7 @@
           "sourceCommit": "ddf11a75a87c4d18af8675dcf889204f0cd15faa",
           "sourceTree": "a5fad0c320f808b3991870301c91e24134b5bcf2",
           "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo",
-          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "planDigest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
           "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "toolchain": null,
           "resources": {
@@ -550,7 +550,7 @@
           "recipe": "node-check-v1",
           "toolchain": {
             "node": "24",
-            "bun": "1.4.4"
+            "bun": "1.5.0"
           },
           "lockfile": "bun.lock",
           "maxConcurrency": 1,
@@ -597,7 +597,7 @@
             }
           ]
         },
-        "digest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+        "digest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
         "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "networkPolicy": "public-npm-tarballs-v1",
         "networkDenials": ["request-outside-policy"]
@@ -664,11 +664,11 @@
           "sourceCommit": "ddf11a75a87c4d18af8675dcf889204f0cd15faa",
           "sourceTree": "a5fad0c320f808b3991870301c91e24134b5bcf2",
           "lockfileDigest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo",
-          "planDigest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+          "planDigest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
           "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "toolchain": {
             "node": "24.22.1",
-            "bun": "1.4.4",
+            "bun": "1.5.0",
             "runtime": "0.3.8"
           },
           "resources": {

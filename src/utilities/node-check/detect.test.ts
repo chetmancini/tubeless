@@ -30,7 +30,7 @@ describe("zero-config Node check detection", () => {
   });
 
   it.each([
-    ["bun@1.4.4", ["bun", "x", "--no-install"]],
+    ["bun@1.5.0", ["bun", "x", "--no-install"]],
     ["yarn@1.22.22", ["yarn", "exec", "--"]],
   ])("dispatches inferred %s tools past same-named scripts", (packageManager, prefix) => {
     const plan = detectNodeCheckPlan({

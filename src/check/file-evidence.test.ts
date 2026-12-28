@@ -31,10 +31,10 @@ async function fixture(): Promise<string> {
 const plan = resolveNodeCheckPlan(
   {
     version: 1,
-    toolchain: { node: "24", bun: "1.4.4" },
+    toolchain: { node: "24", bun: "1.5.0" },
     checks: [{ id: "test", vitest: { report: ".tubeless-reports/vitest.json" } }],
   },
-  { packageManager: "bun@1.4.4", devDependencies: { vitest: "5.1.0" } }
+  { packageManager: "bun@1.5.0", devDependencies: { vitest: "5.1.0" } }
 );
 const command = plan.commands.find(
   (candidate): candidate is VitestCommand => candidate.kind === "vitest"
@@ -72,7 +72,7 @@ function inventory(overrides: Partial<NodeCheckFileInventory> = {}): NodeCheckFi
     stepId: "test",
     planDigest,
     source: { commit: null, treeSha: null, lockfileDigest: "A".repeat(43) },
-    toolchain: { node: "24.0.0", bun: "1.4.4", vitest: "5.1.0", platform: "linux", arch: "x64" },
+    toolchain: { node: "24.0.0", bun: "1.5.0", vitest: "5.1.0", platform: "linux", arch: "x64" },
     configuration: null,
     ...overrides,
   };

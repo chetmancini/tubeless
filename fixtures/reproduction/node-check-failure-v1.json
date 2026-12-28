@@ -9,8 +9,8 @@
     "fullName": "fixture-org/portable-node-check"
   },
   "source": {
-    "commit": "ddf11a75a87c4d18af8675dcf889204f0cd15faa",
-    "treeSha": "a5fad0c320f808b3991870301c91e24134b5bcf2",
+    "commit": "187a129ffc36d2fe09e37d247379932a66e732b3",
+    "treeSha": "11064a27dc0618ce4ee90af4e826b8a07c014655",
     "lockfile": {
       "path": "bun.lock",
       "digest": "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo"
@@ -22,7 +22,7 @@
       "recipe": "node-check-v1",
       "toolchain": {
         "node": "24",
-        "bun": "1.4.4"
+        "bun": "1.5.0"
       },
       "lockfile": "bun.lock",
       "maxConcurrency": 1,
@@ -69,7 +69,7 @@
         }
       ]
     },
-    "digest": "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70"
+    "digest": "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg"
   },
   "runtime": {
     "imageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",

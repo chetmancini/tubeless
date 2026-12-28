@@ -1,6 +1,6 @@
 # Portable Node check benchmark
 
-The O7 harness runs the supported Node 24, Bun 1.4.4 and Vitest 5.1.0 check locally or through the existing authenticated Tubeless Cloud CLI. Schedule trials serially and give each campaign its own directory under `logs/`, which Git ignores.
+The O7 harness runs the supported Node 24, Bun 1.5.0 and Vitest 5.1.0 check locally or through the existing authenticated Tubeless Cloud CLI. Schedule trials serially and give each campaign its own directory under `logs/`, which Git ignores.
 
 ## Tiny control
 
@@ -11,7 +11,7 @@ The fixture-only [benchmark branch](https://github.com/chetmancini/tubeless/tree
 | Pass              | `115e87716d640e313e4481ac442a1096a7d0bf69` | `4fcc46d81391f63b1c8be22b2db5f8855c5095f7` |
 | Assertion failure | `d49bf983f9b36d5987ed9dd0f87636ef01f9c158` | `a5fad0c320f808b3991870301c91e24134b5bcf2` |
 
-The second revision changes only `app.js` from `42` to `41`. Both have lockfile digest `o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo` and resolved plan digest `sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70` (SHA-256, unpadded base64url). Both run the same dependency-ordered commands with concurrency one.
+The second revision changes only `app.js` from `42` to `41`. Both have lockfile digest `o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo` and the Bun 1.4.4-era resolved plan digest `sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70` (SHA-256, unpadded base64url). The portable recipe now admits Bun 1.5.0 (`_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg`). Both run the same dependency-ordered commands with concurrency one.
 
 1. `bun install --frozen-lockfile`
 2. `bun run --silent types`, which invokes `node --check app.js`
@@ -35,7 +35,8 @@ a complete report and a clean exit.
 | `vitepress-docs-v1`     | `l5pRMLCS7CMSdYAolyEwaeUaRDXMv8isFaHVI2h-49M` | `g50eExgXIvjF69dkB3T8zdQmPD3O1lXf_5l0QXPlHMA` |
 | `esbuild-source-map-v1` | `kW8NqiSb2vsgadMEZkGbUoLyqPXHwUXMVwtYrgpoYfw` | `8fpNpcEvoXCXJBREmTRMHmKuewEm_vbBQS9chxf83sI` |
 
-Both use Node 24, Bun 1.4.4, and Vitest 5.1.0. The VitePress workload pins
+Both remote snapshots were recorded on Node 24, Bun 1.4.4, and Vitest 5.1.0.
+Local replay fixtures now admit Bun 1.5.0. The VitePress workload pins
 version 1.6.4 and builds one upstream English guide page with the default
 theme. It installed 155 packages in the local macOS preflight, including the
 Vue and Vite build graph and platform-selected optional dependencies. The
@@ -51,7 +52,7 @@ the original suite's exit and success marker. The macOS preflight installed
 
 ## Run and recover
 
-Run these commands from the Tubeless checkout with Git, Node 24 and Bun 1.4.4 on PATH.
+Run these commands from the Tubeless checkout with Git, Node 24 and Bun 1.5.0 on PATH.
 
 ```sh
 bun install --frozen-lockfile

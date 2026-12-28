@@ -88,7 +88,7 @@ Set up pipelines in the Cloud dashboard. Cloud runs use the admitted GitHub sour
 
 Artifact metadata and manifests need read scope. Artifact bytes also need artifacts:read.
 Downloads require a new output path. Manifest download only validates and saves the file.
-Reproduce emits JSON and requires Git. Host execution also needs Node 24 and Bun 1.4.4.
+Reproduce emits JSON and requires Git. Host execution also needs Node 24 and Bun 1.5.0.
 --docker uses Docker or Podman with the pinned image and emits resource samples on stderr.
 Use --image to name a registry repository when the digest is absent from the local cache.
 `,
