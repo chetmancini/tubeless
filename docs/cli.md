@@ -937,7 +937,7 @@ interruption. A remotely interrupted run keeps
 ### Reproduce a Node check locally
 
 Run `tubeless cloud reproduce --execute <manifest.json>` with Git, Node 24
-and Bun 1.4.4 on PATH. It uses the saved manifest and your Git permissions
+and Bun 1.5.0 on PATH. It uses the saved manifest and your Git permissions
 without Cloud login. It verifies the original commit, tree, lockfile and plan
 in a temporary checkout, then runs the check and emits JSON with native
 outcomes and normalized reports.

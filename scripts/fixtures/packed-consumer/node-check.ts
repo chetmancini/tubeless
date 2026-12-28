@@ -26,11 +26,11 @@ import {
 } from "tubeless/node/check";
 const config: NodeCheckConfig = {
   version: 1,
-  toolchain: { node: "24", bun: "1.4.4" },
+  toolchain: { node: "24", bun: "1.5.0" },
   checks: [{ id: "lint", script: "lint" }],
 };
 const plan: NodeCheckPlan = resolveNodeCheckPlan(config, {
-  packageManager: "bun@1.4.4",
+  packageManager: "bun@1.5.0",
   scripts: { lint: "node --check app.js" },
 });
 const decoded: NodeCheckPlan | undefined = decodeNodeCheckPlan(plan);

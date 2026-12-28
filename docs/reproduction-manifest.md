@@ -7,7 +7,7 @@ tubeless cloud manifest <run-id> --workspace <workspace-id> --output reproductio
 ```
 
 The CLI validates the manifest before saving it to a new file. To execute the
-check on Linux or macOS, put Git, Node 24 and Bun 1.4.4 on PATH, then run:
+check on Linux or macOS, put Git, Node 24 and Bun 1.5.0 on PATH, then run:
 
 ```sh
 tubeless cloud reproduce --execute reproduction.json
@@ -31,7 +31,7 @@ By default, checks run with your host filesystem and network permissions using
 the tools on PATH. Recipe subprocesses get a fresh home and temporary directory
 and run with `CI=true`, `CF_SEND_TELEMETRY=false` and `NO_COLOR=1`. The result
 records the execution OS, architecture and exact tool versions, along with any
-differences from recorded versions. The plan enforces Node major 24 and Bun 1.4.4.
+differences from recorded versions. The plan enforces Node major 24 and Bun 1.5.0.
 
 ### Run in Docker or Podman
 
@@ -148,7 +148,7 @@ The OSS CLI test creates the exact Git commit from `scripts/fixtures/node-check/
 moves `main` forward, and serves the pinned revision over a test Git transport.
 It expects the failed `test` check and its normalized `app.test.js` diagnostic.
 
-With Node 24 and Bun 1.4.4 on PATH, verify the contract and CLI locally:
+With Node 24 and Bun 1.5.0 on PATH, verify the contract and CLI locally:
 
 ```sh
 bun run test:run src/utilities/reproduction-manifest.test.ts src/workbench/workbench-reproduce.test.ts

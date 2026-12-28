@@ -1,17 +1,17 @@
 # Portable Node check benchmark
 
-The O7 harness runs the supported Node 24, Bun 1.4.4 and Vitest 5.1.0 check locally or through the existing authenticated Tubeless Cloud CLI. Schedule trials serially and give each campaign its own directory under `logs/`, which Git ignores.
+The O7 harness runs the supported Node 24, Bun 1.5.0 and Vitest 5.1.0 check locally or through the existing authenticated Tubeless Cloud CLI. Schedule trials serially and give each campaign its own directory under `logs/`, which Git ignores.
 
 ## Tiny control
 
-The fixture-only [benchmark branch](https://github.com/chetmancini/tubeless/tree/benchmark/node-check-v1) contains the five files from [the portable Node fixture](../fixtures/node-check). Configure the Cloud pipeline to use this branch so both pinned commits are reachable. Treat the branch as an immutable fixture.
+The fixture-only [benchmark branch](https://github.com/chetmancini/tubeless/tree/cursor/benchmark-node-check-v1-b8ec) contains the five files from [the portable Node fixture](../fixtures/node-check). Configure the Cloud pipeline to use this branch so both pinned commits are reachable. Treat the branch as an immutable fixture.
 
 | Variant           | Git commit                                 | Git tree                                   |
 | ----------------- | ------------------------------------------ | ------------------------------------------ |
-| Pass              | `115e87716d640e313e4481ac442a1096a7d0bf69` | `4fcc46d81391f63b1c8be22b2db5f8855c5095f7` |
-| Assertion failure | `d49bf983f9b36d5987ed9dd0f87636ef01f9c158` | `a5fad0c320f808b3991870301c91e24134b5bcf2` |
+| Pass              | `8c889d61991772b2942353a266197e11a79ec5b8` | `5a3cdc705eb48116d6dff2788373c06e76989842` |
+| Assertion failure | `a5b9b094c99476be6c19e8b8d34c0022370a1b5a` | `11064a27dc0618ce4ee90af4e826b8a07c014655` |
 
-The second revision changes only `app.js` from `42` to `41`. Both have lockfile digest `o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo` and resolved plan digest `sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70` (SHA-256, unpadded base64url). Both run the same dependency-ordered commands with concurrency one.
+The second revision changes only `app.js` from `42` to `41`. Both have lockfile digest `o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo` and resolved plan digest `_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg` (SHA-256, unpadded base64url). Both run the same dependency-ordered commands with concurrency one.
 
 1. `bun install --frozen-lockfile`
 2. `bun run --silent types`, which invokes `node --check app.js`
@@ -19,7 +19,7 @@ The second revision changes only `app.js` from `42` to `41`. Both have lockfile 
 
 ## Representative workloads
 
-The [representative branch](https://github.com/chetmancini/tubeless/tree/benchmark/node-check-representative-v1)
+The [representative branch](https://github.com/chetmancini/tubeless/tree/cursor/benchmark-node-check-representative-v1-b8ec)
 contains both immutable snapshots and the tiny control history. Select the
 workload by ID and pass the `pass` variant. The default workload still accepts
 both control variants. A representative pass requires its named Vitest test,
@@ -27,15 +27,15 @@ a complete report and a clean exit.
 
 | Workload ID             | Git commit                                 | Git tree                                   |
 | ----------------------- | ------------------------------------------ | ------------------------------------------ |
-| `vitepress-docs-v1`     | `40d9273a74c36cc69c848827641c08992fb74bee` | `bb31ab12efb7971bc3f074f7be2c5cffbb2854cd` |
-| `esbuild-source-map-v1` | `ed5c9fee3590a4452c5f0e570c2520af4965b4ed` | `33b7a2ee66d9ecccc00b7073b4359e7ed7e7bc77` |
+| `vitepress-docs-v1`     | `9b4a4a751e712b013035523d8e93ab207b49a79a` | `008e598bf36acad7358af3eae0c15112704aeb0e` |
+| `esbuild-source-map-v1` | `ed2ae81046c20d2ddd0723f425d6291cd70cd93f` | `aabb5df08501427dd848dad6222aff411be20e7c` |
 
 | Workload ID             | Bun lock digest                               | Resolved plan digest                          |
 | ----------------------- | --------------------------------------------- | --------------------------------------------- |
-| `vitepress-docs-v1`     | `l5pRMLCS7CMSdYAolyEwaeUaRDXMv8isFaHVI2h-49M` | `g50eExgXIvjF69dkB3T8zdQmPD3O1lXf_5l0QXPlHMA` |
-| `esbuild-source-map-v1` | `kW8NqiSb2vsgadMEZkGbUoLyqPXHwUXMVwtYrgpoYfw` | `8fpNpcEvoXCXJBREmTRMHmKuewEm_vbBQS9chxf83sI` |
+| `vitepress-docs-v1`     | `l5pRMLCS7CMSdYAolyEwaeUaRDXMv8isFaHVI2h-49M` | `8JGSzlVogpqdjDu9b_0JE9jRMjueqRnSNWEdTOE1Hog` |
+| `esbuild-source-map-v1` | `kW8NqiSb2vsgadMEZkGbUoLyqPXHwUXMVwtYrgpoYfw` | `JjDSmeNsxrxXpRfdKWdGIdPyfKf2FMiL-V1nJoNCNuY` |
 
-Both use Node 24, Bun 1.4.4, and Vitest 5.1.0. The VitePress workload pins
+Both use Node 24, Bun 1.5.0, and Vitest 5.1.0. The VitePress workload pins
 version 1.6.4 and builds one upstream English guide page with the default
 theme. It installed 155 packages in the local macOS preflight, including the
 Vue and Vite build graph and platform-selected optional dependencies. The
@@ -51,7 +51,7 @@ the original suite's exit and success marker. The macOS preflight installed
 
 ## Run and recover
 
-Run these commands from the Tubeless checkout with Git, Node 24 and Bun 1.4.4 on PATH.
+Run these commands from the Tubeless checkout with Git, Node 24 and Bun 1.5.0 on PATH.
 
 ```sh
 bun install --frozen-lockfile

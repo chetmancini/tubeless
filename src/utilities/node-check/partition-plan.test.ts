@@ -24,7 +24,7 @@ const inventory: NodeCheckFileInventory = {
   stepId: "test",
   planDigest: hash("a"),
   source: { commit: null, treeSha: null, lockfileDigest: hash("b") },
-  toolchain: { node: "24.22.3", bun: "1.4.4", vitest: "5.1.0", platform: "linux", arch: "x64" },
+  toolchain: { node: "24.22.3", bun: "1.5.0", vitest: "5.1.0", platform: "linux", arch: "x64" },
   configuration: { path: "vite.config.ts", digest: hash("c") },
 };
 const full = { version: 1, mode: "full", stepId: "test" } as const;

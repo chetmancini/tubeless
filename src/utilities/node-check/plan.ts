@@ -10,7 +10,7 @@ type NodeCheckToolchain = {
   bun: typeof NODE_CHECK_TOOLCHAIN.bun;
 };
 
-/** Portable, deliberately restricted Node 24 / Bun 1.4.4 check recipe. */
+/** Portable, deliberately restricted Node 24 / Bun 1.5.0 check recipe. */
 export interface NodeCheckConfig {
   version: 1;
   toolchain: NodeCheckToolchain;

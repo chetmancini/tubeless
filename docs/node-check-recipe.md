@@ -64,18 +64,18 @@ reports, file selection, or Cloud reproduction.
 
 ## Run the explicit Node/Bun recipe
 
-The portable recipe supports a single-package Node 24 / Bun 1.4.4 check
+The portable recipe supports a single-package Node 24 / Bun 1.5.0 check
 with Vitest 5.1.0 reports on Linux and macOS. Cloud pins the recipe to
 Tubeless 0.4.3 and has qualified the wrapper in a disposable hosted proof.
 Customer enrollment remains disabled.
 
-Commit `package.json` with `"packageManager": "bun@1.4.4"`, `bun.lock`, and
+Commit `package.json` with `"packageManager": "bun@1.5.0"`, `bun.lock`, and
 `tubeless.check.json`:
 
 ```json
 {
   "version": 1,
-  "toolchain": { "node": "24", "bun": "1.4.4" },
+  "toolchain": { "node": "24", "bun": "1.5.0" },
   "checks": [
     { "id": "types", "script": "typecheck" },
     {
@@ -168,8 +168,8 @@ The paired representative fixture is `scripts/fixtures/node-check`: a JavaScript
 syntax gate and a real Vitest test. Changing `answer` from 42 to 41 exercises the
 original failing invocation and available source location. It is not the package's
 own CI suite and does not replace its Node 22/24/26 verification matrix.
-The full Node 24 CI and release gates provision Bun 1.5.0 for this recipe;
-the Node 22/26 lanes also run on Bun 1.5.0 for the package's runtime floor.
+The full Node 24 CI and release gates provision Bun 1.5.0 for this recipe and
+the package floor; the Node 22/26 lanes use the same Bun for the runtime floor.
 
 OSS owns the data contract, resolver, scheduler composition and adapter. Cloud
 owns source verification, plan hashing, approved images/commands, isolation,
@@ -338,7 +338,7 @@ requirements for hosted support.
 ## Plan and run local Vitest partitions
 
 Use the [same trusted checkout](#discover-and-select-vitest-files) for discovery
-and execution. The packed fixture uses Node 24, Bun 1.4.4, and Vitest 5.1.0.
+and execution. The packed fixture uses Node 24, Bun 1.5.0, and Vitest 5.1.0.
 This example plans two partitions for the full inventory of the check named
 `test`. Each partition runs serially inside that one check step.
 

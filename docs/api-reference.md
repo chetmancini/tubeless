@@ -29,9 +29,9 @@ Package: `tubeless`
 | `tubeless/cloudflare/cache`      | `./dist/cloudflare/cloudflare-cache.d.ts`      | `35a001ddcd0ed27c076f67bcb77882257a2fca7bbb281d72841d5b11a1237e47` |                4 |
 | `tubeless/cloudflare/transcript` | `./dist/cloudflare/cloudflare-transcript.d.ts` | `16d1ce9f7867b6aa9285c2611f924133fbc5cfd1038180591280ff4f602cdfc5` |                2 |
 | `tubeless/check-report`          | `./dist/utilities/check-report.d.ts`           | `6989662cb629990ce51f4c93c9e40bdce958a543f0107b1de574c09aa666cb19` |               25 |
-| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `a86a733608fa51a6aeab789375efc1a6e73c409dfc3f8562419c3ee3b31aa0ff` |               38 |
-| `tubeless/reproduction-manifest` | `./dist/utilities/reproduction-manifest.d.ts`  | `f26763a5d2e48c10b6501fd3301aa2dee9168780caf8324dfd2ccfe8e8b630ea` |                5 |
-| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `886e5c2d5145e1ee66bd061cec822077b52e11b8495af19f1e56dec4cac84688` |               12 |
+| `tubeless/check-plan`            | `./dist/utilities/node-check-plan.d.ts`        | `0465f9e61a6fd51f05d42690767505fcfd7faf3098fbe4cffc64c60005186b20` |               38 |
+| `tubeless/reproduction-manifest` | `./dist/utilities/reproduction-manifest.d.ts`  | `7e09cd6783dd01cc840749d770e3642ff1e9521470559437be3d7387ae1f7e8c` |                5 |
+| `tubeless/node/check`            | `./dist/check/node-check.d.ts`                 | `5e4d1e8e8bf9366165d409558221831b8233d62a080717cfcdb29aa4f5c8726c` |               12 |
 
 ## Symbols
 
@@ -457,7 +457,7 @@ Package: `tubeless`
 | [`NodeCheckBisectRunner`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/bisect.ts#L7)                          | Execute the same regression predicate against a full Git commit ID.                                  |
 | [`NodeCheckBisectVerdict`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/bisect.ts#L4)                         | One verified predicate result for an exact commit, or an unavailable verdict.                        |
 | [`NodeCheckCommand`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L31)                                | One resolved native command, with metadata appropriate to its execution kind.                        |
-| [`NodeCheckConfig`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L14)                                 | Portable, deliberately restricted Node 24 / Bun 1.4.4 check recipe.                                  |
+| [`NodeCheckConfig`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/plan.ts#L14)                                 | Portable, deliberately restricted Node 24 / Bun 1.5.0 check recipe.                                  |
 | [`NodeCheckDetectionInput`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/detect.ts#L50)                       | Decoded package metadata and repository-relative names of regular root files.                        |
 | [`NodeCheckFileCompletion`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L41)                        | One Vitest module completion.                                                                        |
 | [`NodeCheckFileInventory`](https://github.com/chetmancini/tubeless/blob/main/src/utilities/node-check/files.ts#L28)                         | Complete configured specifications for one Vitest step.                                              |
