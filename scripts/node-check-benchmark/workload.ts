@@ -7,12 +7,12 @@ export const variants = ["pass", "assertion-failure"] as const;
 export type Variant = (typeof variants)[number];
 const revisions = {
   pass: {
-    commit: "115e87716d640e313e4481ac442a1096a7d0bf69",
-    treeSha: "4fcc46d81391f63b1c8be22b2db5f8855c5095f7",
+    commit: "8c889d61991772b2942353a266197e11a79ec5b8",
+    treeSha: "5a3cdc705eb48116d6dff2788373c06e76989842",
   },
   "assertion-failure": {
-    commit: "d49bf983f9b36d5987ed9dd0f87636ef01f9c158",
-    treeSha: "a5fad0c320f808b3991870301c91e24134b5bcf2",
+    commit: "a5b9b094c99476be6c19e8b8d34c0022370a1b5a",
+    treeSha: "11064a27dc0618ce4ee90af4e826b8a07c014655",
   },
 };
 
@@ -26,25 +26,25 @@ export function workload(variant: Variant) {
     repository,
     ...revisions[variant],
     lockfileDigest: "o6aigou_MMjFfEGoQYWUPbCeo0pHl3K73p-sP5qJkvo",
-    planDigest: "sPrELDQ3XiH-aOApNno0cgz96krMppsK4_iavG71y70",
+    planDigest: "_EqTgmOsifwfbNwGxCbj7PK-iXNVK9eXXbTsRRggRrg",
   };
 }
 
 const representativeWorkloads = [
   {
     id: "vitepress-docs-v1",
-    commit: "40d9273a74c36cc69c848827641c08992fb74bee",
-    treeSha: "bb31ab12efb7971bc3f074f7be2c5cffbb2854cd",
+    commit: "9b4a4a751e712b013035523d8e93ab207b49a79a",
+    treeSha: "008e598bf36acad7358af3eae0c15112704aeb0e",
     lockfileDigest: "l5pRMLCS7CMSdYAolyEwaeUaRDXMv8isFaHVI2h-49M",
-    planDigest: "g50eExgXIvjF69dkB3T8zdQmPD3O1lXf_5l0QXPlHMA",
+    planDigest: "8JGSzlVogpqdjDu9b_0JE9jRMjueqRnSNWEdTOE1Hog",
     test: { file: "docs-build.test.js", title: "renders the upstream VitePress guide" },
   },
   {
     id: "esbuild-source-map-v1",
-    commit: "ed5c9fee3590a4452c5f0e570c2520af4965b4ed",
-    treeSha: "33b7a2ee66d9ecccc00b7073b4359e7ed7e7bc77",
+    commit: "ed2ae81046c20d2ddd0723f425d6291cd70cd93f",
+    treeSha: "aabb5df08501427dd848dad6222aff411be20e7c",
     lockfileDigest: "kW8NqiSb2vsgadMEZkGbUoLyqPXHwUXMVwtYrgpoYfw",
-    planDigest: "8fpNpcEvoXCXJBREmTRMHmKuewEm_vbBQS9chxf83sI",
+    planDigest: "JjDSmeNsxrxXpRfdKWdGIdPyfKf2FMiL-V1nJoNCNuY",
     test: { file: "source-map.test.mjs", title: "passes upstream esbuild source-map verification" },
   },
 ] as const;
