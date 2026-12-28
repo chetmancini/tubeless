@@ -71,7 +71,7 @@ const composition = readFileSync(join(__REPO_ROOT__, "examples/agent-pipeline.ts
         </div>
         <div class="code-panel"><CodeBlock code={starter} lang="ts" /></div>
         <div class="run-it">
-          <p>Install Tubeless and set <code>OPENAI_API_KEY</code> in your environment. From a disposable workspace, run with Bun 1.3.14+:</p>
+          <p>Install Tubeless and set <code>OPENAI_API_KEY</code> in your environment. From a disposable workspace, run with Bun 1.5.0+:</p>
           <CodeBlock code={'npm install tubeless\nbunx tubeless run --trace agent.ndjson ./agent.ts -- \\\n  --task "Find and fix the failing test, then verify the change."\nbunx tubeless history --trace agent.ndjson'} lang="sh" />
           <p class="fine">This makes paid model calls and uses your machine’s file and shell permissions. Run it in a workspace you are comfortable letting it change.</p>
         </div>

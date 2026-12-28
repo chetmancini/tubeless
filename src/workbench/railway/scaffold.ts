@@ -10,7 +10,7 @@ const dockerfile = "railway/Dockerfile";
  * supported Bun floor, which the runtime lanes in CI exercise.
  */
 export const RAILWAY_IAC_VERSION = "3.26.0";
-export const RAILWAY_BUN_VERSION = "1.3.14";
+export const RAILWAY_BUN_VERSION = "1.5.0";
 
 export const railwayScaffold: DeployTargetScaffold = {
   ...RAILWAY_TARGET,

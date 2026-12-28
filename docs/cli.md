@@ -4,7 +4,7 @@ Use the `tubeless` CLI to list project pipelines, inspect and plan them, run the
 and read recorded results. To [preview JavaScript checks](./node-check-recipe.md#detect-checks-from-a-checkout)
 in the current directory, run `tubeless check plan` with Node.js 22.18 or later.
 
-Other commands need Bun 1.3.14 or later on `PATH` even when npm or `npx` installs
+Other commands need Bun 1.5.0 or later on `PATH` even when npm or `npx` installs
 the package. If Bun is missing the CLI says what to install and exits 1.
 
 ```sh

@@ -101,13 +101,13 @@ describe("native Cloud credential store", () => {
     });
   });
 
-  it("uses supported Bun 1.3.14's native defaults without an unsupported persistence option", async () => {
+  it("omits persist on Bun before 1.4.2, which does not support that option", async () => {
     const secrets = {
       get: vi.fn(async () => null),
       set: vi.fn(async () => {}),
       delete: vi.fn(async () => true),
     };
-    vi.stubGlobal("Bun", { version: "1.3.14", secrets });
+    vi.stubGlobal("Bun", { version: "1.4.1", secrets });
     await createNativeCredentialStore().set("https://cloud.example", {
       token: "stored",
       expiresAt: 999,

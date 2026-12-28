@@ -17,7 +17,7 @@ a built-in provider.
 ## Setup
 
 1. From a checkout, run `bun ci && bun run build`. Airflow workers need Bun
-   1.3.14 or later and this built project; set `TUBELESS_EXAMPLE_ROOT` to its
+   1.5.0 or later and this built project; set `TUBELESS_EXAMPLE_ROOT` to its
    absolute path in the worker environment. For distributed workers, install the
    project in every worker image (a path on the UI machine is not enough).
 2. Copy [`tubeless_example.py`](../examples/airflow/tubeless_example.py) into

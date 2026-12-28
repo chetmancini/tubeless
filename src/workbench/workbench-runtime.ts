@@ -1,7 +1,7 @@
 /** Runtime requirements shared by the CLI launcher and the workbench. Imports nothing. */
 
 /** Minimum Bun the workbench needs. A test ties this to `engines.bun` in package.json. */
-export const MINIMUM_BUN_VERSION = "1.3.14";
+export const MINIMUM_BUN_VERSION = "1.5.0";
 
 /** True when `current` (for example "22.11.0") is at least `minimum` ("22.12.0"); prerelease tags are ignored. */
 export function versionAtLeast(current: string, minimum: string): boolean {

@@ -17,7 +17,7 @@ README quick start is a complete first program.
 Add `tubeless/cli` for terminal commands and `tubeless/project` for pipeline
 projects; neither loads storage or Studio. Node alone can [preview JavaScript
 checks](./node-check-recipe.md#detect-checks-from-a-checkout) with `tubeless check plan`.
-Use Bun 1.3.14 or later for other CLI commands.
+Use Bun 1.5.0 or later for other CLI commands.
 
 ```sh
 bunx tubeless --help
