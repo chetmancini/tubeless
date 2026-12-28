@@ -5,7 +5,7 @@ Plan a pipeline on a pull request. The action calls `tubeless plan` and
 summary and, on a pull request, in one sticky comment. `dry-run` and `run`
 also call `tubeless run`. The action does not reimplement planning or diagrams.
 
-It installs Node.js and Bun 1.3.14, then runs `tubeless` from
+It installs Node.js and Bun 1.5.0, then runs `tubeless` from
 `node_modules/.bin` when this checkout has it, from
 `dist/workbench/workbench-launcher.js` when that build exists, and otherwise
 with `bunx tubeless`. A file that imports `tubeless` still needs the package
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.3.14"
+          bun-version: "1.5.0"
       - run: bun install
       - uses: chetmancini/tubeless@v0.4.13
         with:

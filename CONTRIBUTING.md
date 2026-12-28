@@ -7,7 +7,7 @@ before a large or public-API change. Report vulnerabilities privately via
 
 ## Prerequisites
 
-- Bun 1.3.14 or later
+- Bun 1.5.0 or later
 - Node.js 22.18 or later
 - GNU Make
 

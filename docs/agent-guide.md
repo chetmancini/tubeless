@@ -343,7 +343,7 @@ inspection. See the [reproduction guide](./reproduction-manifest.md).
 ## Runtime rules
 
 - Library entrypoints are ESM-only and need Node.js 22.18+. Node also runs
-  `tubeless check plan`. Other CLI commands need Bun 1.3.14+ on `PATH`.
+  `tubeless check plan`. Other CLI commands need Bun 1.5.0+ on `PATH`.
 - Inside steps use `context.log` (never `console`), pass `context.signal` to
   network, retry, and long waits, use `context.sleep` for delays, and call
   `context.reportProgress` and `context.reportAttempt` for long work. Resolve

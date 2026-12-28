@@ -58,7 +58,7 @@ function nativeSecrets(): NativeSecrets {
     typeof secrets.delete !== "function"
   ) {
     throw new Error(
-      "The OS credential store requires Bun 1.3.14 or later and an available native credential service. Headless clients can supply TUBELESS_TOKEN."
+      "The OS credential store requires Bun 1.5.0 or later and an available native credential service. Headless clients can supply TUBELESS_TOKEN."
     );
   }
   // SAFETY: Bun's three native credential operations were narrowed above.
@@ -80,7 +80,7 @@ function localPersistenceOption(): { persist?: "local" } {
   const major = Number(version[1]);
   const minor = Number(version[2]);
   const patch = Number(version[3]);
-  // Bun 1.3.14 does not expose persist. Use the option only on a documented
+  // Bun before 1.4.2 does not expose persist. Use the option only on a documented
   // supporting runtime; older runtimes retain their native platform default.
   return major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 2)))
     ? { persist: "local" }
