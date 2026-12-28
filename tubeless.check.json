@@ -2,9 +2,10 @@
   "version": 1,
   "toolchain": { "node": "24", "bun": "1.5.0" },
   "checks": [
+    { "id": "types", "script": "types" },
     {
       "id": "test",
-      "timeoutMs": 120000,
+      "dependsOn": ["types"],
       "vitest": { "report": ".tubeless-reports/vitest.json" }
     }
   ]
