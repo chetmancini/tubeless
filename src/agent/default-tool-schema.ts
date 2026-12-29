@@ -1,6 +1,61 @@
 import type { PipelineBoundaryValidationError } from "../core/pipeline-validation.js";
 import type { StandardSchemaV1 } from "../core/pipeline-types.js";
-import { wireCustom, wireObject, wireOptional, type WireSchema } from "../tracing/wire-schema.js";
+import {
+  wireCustom,
+  wireNumber,
+  wireObject,
+  wireOptional,
+  wireRefine,
+  wireString,
+  type WireSchema,
+} from "../tracing/wire-schema.js";
+import { MAX_OUTPUT_BYTES } from "./default-tool-limits.js";
+
+const encoder = new TextEncoder();
+
+export function boundedText(
+  maxLength: number,
+  unit: "code units" | "UTF-8 bytes",
+  allowEmpty = false
+) {
+  const string = wireString({ allowEmpty });
+  return wireRefine(
+    string,
+    (value, path) => {
+      const size = unit === "code units" ? value.length : encoder.encode(value).length;
+      if (size > maxLength)
+        throw new Error(`${path} exceeds ${maxLength} ${unit} by ${size - maxLength}`);
+    },
+    { ...string.jsonSchema, maxLength }
+  );
+}
+
+export const toolPath = boundedText(4096, "code units");
+export const toolCount = wireNumber({ integer: true, minimum: 0 });
+export const toolNull = wireCustom<null>({ type: "null" }, (value) => {
+  if (value !== null) throw new Error("Expected null");
+  return null;
+});
+
+export function boundedInt(minimum: number, maximum: number) {
+  const number = wireNumber({ integer: true, minimum });
+  return wireRefine(
+    number,
+    (value, path) => {
+      if (value > maximum) throw new Error(`${path} exceeds ${maximum} by ${value - maximum}`);
+    },
+    { ...number.jsonSchema, maximum }
+  );
+}
+
+export function checkToolOutputBytes(parts: readonly string[]) {
+  let bytes = 0;
+  for (const part of parts) {
+    bytes += encoder.encode(part).length;
+    if (bytes > MAX_OUTPUT_BYTES)
+      throw new Error(`Tool output content exceeds ${MAX_OUTPUT_BYTES} UTF-8 bytes`);
+  }
+}
 
 export function optionalToolField<T>(schema: WireSchema<T>) {
   return wireOptional(

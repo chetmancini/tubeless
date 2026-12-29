@@ -3,7 +3,10 @@ import { AgentPipeline } from "../../examples/agent-pipeline.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { ScriptedAgent, runAgentExample } from "../../examples/agent.js";
 import { WorkspaceAgent } from "../../examples/agent-workspace.js";
-import { EnvironmentWorkspaceAgent } from "../../examples/agent-environment.js";
+import {
+  EnvironmentWorkspaceAgent,
+  runBackgroundCommandExample,
+} from "../../examples/agent-environment.js";
 import { CodemodeAgent } from "../../examples/agent-codemode.js";
 import { ExtractTriagePipeline } from "../../examples/agent-extract.js";
 import { createDurableWorkspaceAgent } from "../../examples/agent-durable.js";
@@ -30,6 +33,16 @@ describe("public agent recipe", () => {
         .map((line) => JSON.parse(line));
       expect(records.map((record) => record.event.kind)).toEqual(["call", "outcome", "end"]);
       expect(records.map((record) => record.sequence)).toEqual([1, 2, 3]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+  it("manages a background bash job through an opt-in Node environment without relaunching", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "tubeless-background-recipe-"));
+    try {
+      expect(await runBackgroundCommandExample(cwd)).toEqual({
+        answer: "completed:0:build passed",
+      });
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

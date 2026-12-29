@@ -11,6 +11,7 @@ import { compileAgent } from "./compile-agent.js";
 export { pipelineTool } from "./pipeline-tool.js";
 export { defineTool } from "./tools.js";
 export { ToolError } from "./tool-error.js";
+export { backgroundCommandTools } from "./background/tools.js";
 export type { DefaultAgentTools } from "./default-tools.js";
 export type {
   AgentCall,
@@ -34,6 +35,8 @@ export type {
 } from "./codemode-executor.js";
 
 export type {
+  AgentBackgroundCommandResult,
+  AgentBackgroundCommands,
   AgentEnvironment,
   AgentEnvironmentContext,
   AgentEnvironmentProvider,
