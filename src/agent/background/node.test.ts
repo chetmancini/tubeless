@@ -397,50 +397,134 @@ describe("node background commands", () => {
 
   it("stops active jobs on unhandled host SIGTERM while preserving native signal termination", async () => {
     const context = await workspace();
-    const moduleUrl = pathToFileURL(join(process.cwd(), "dist/agent/node.js")).href;
-    const hostScript = `
-      import { writeFile } from "node:fs/promises";
-      import { createNodeAgentEnvironment } from ${JSON.stringify(moduleUrl)};
-      const env = createNodeAgentEnvironment({ backgroundCommands: true });
-      await env.backgroundCommands.start(
-        { command: "echo $$ > job.pid; sleep 30", waitMs: 0 },
-        { cwd: ${JSON.stringify(context.cwd)} }
-      );
-      await writeFile(${JSON.stringify(join(context.cwd, "host-ready"))}, "ready");
-      setInterval(() => {}, 1000);
-    `;
-    const host = spawn(process.execPath, ["--input-type=module", "-e", hostScript], {
-      cwd: context.cwd,
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    const hostClosed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-      (resolve) => {
-        host.once("close", (code, signal) => resolve({ code, signal }));
-      }
-    );
-    let jobPid = 0;
+    const { host, closed, jobPid, cleanup } = await spawnShutdownHost(context.cwd, "");
     try {
-      await vi.waitFor(
-        async () => {
-          expect(await readFile(join(context.cwd, "host-ready"), "utf8")).toBe("ready");
-          expect((await readFile(join(context.cwd, "job.pid"), "utf8")).trim()).toMatch(/^\d+$/);
-        },
-        { timeout: 4000 }
-      );
-      jobPid = Number((await readFile(join(context.cwd, "job.pid"), "utf8")).trim());
       host.kill("SIGTERM");
-      const exit = await hostClosed;
+      const exit = await closed;
       expect(exit.signal).toBe("SIGTERM");
       await vi.waitFor(() => expect(() => process.kill(jobPid, 0)).toThrow(), { timeout: 2000 });
     } finally {
-      host.kill("SIGKILL");
-      if (jobPid > 0) {
-        try {
-          process.kill(-jobPid, "SIGKILL");
-        } catch {
-          // Already terminated.
-        }
-      }
+      cleanup();
+    }
+  });
+
+  it.each([
+    ["process.once before job start", `process.once("SIGTERM", () => void handleSignal());`, ""],
+    [
+      "onFirstProcessSignal before job start",
+      `onFirstProcessSignal(["SIGINT", "SIGTERM"], () => void handleSignal());`,
+      "",
+    ],
+    [
+      "process.prependOnceListener after job start",
+      "",
+      `process.prependOnceListener("SIGTERM", () => void handleSignal());`,
+    ],
+  ])("preserves async host cleanup for %s on SIGTERM", async (_label, beforeStart, afterStart) => {
+    const context = await workspace();
+    const { host, closed, jobPid, cleanup } = await spawnShutdownHost(
+      context.cwd,
+      beforeStart,
+      afterStart
+    );
+    try {
+      host.kill("SIGTERM");
+      await vi.waitFor(
+        async () => expect(await readFile(join(context.cwd, "cleanup-started"), "utf8")).toBe("1"),
+        { timeout: 4000 }
+      );
+      expect(host.exitCode).toBeNull();
+      expect(host.signalCode).toBeNull();
+      host.stdin.end();
+      const exit = await closed;
+      expect(exit).toEqual({ code: 0, signal: null });
+      expect(await readFile(join(context.cwd, "cleanup-done"), "utf8")).toBe("1");
+      await vi.waitFor(() => expect(() => process.kill(jobPid, 0)).toThrow(), { timeout: 2000 });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("re-raises a second SIGTERM after a one-shot host handler has fired", async () => {
+    const context = await workspace();
+    const { host, closed, jobPid, cleanup } = await spawnShutdownHost(
+      context.cwd,
+      `process.once("SIGTERM", () => void handleSignal());`
+    );
+    try {
+      host.kill("SIGTERM");
+      await vi.waitFor(
+        async () => expect(await readFile(join(context.cwd, "cleanup-started"), "utf8")).toBe("1"),
+        { timeout: 4000 }
+      );
+      host.kill("SIGTERM");
+      const exit = await closed;
+      expect(exit.signal).toBe("SIGTERM");
+      await vi.waitFor(() => expect(() => process.kill(jobPid, 0)).toThrow(), { timeout: 2000 });
+    } finally {
+      cleanup();
     }
   });
 });
+
+async function spawnShutdownHost(cwd: string, beforeStart: string, afterStart = "") {
+  const nodeModuleUrl = pathToFileURL(join(process.cwd(), "dist/agent/node.js")).href;
+  const signalModuleUrl = pathToFileURL(join(process.cwd(), "dist/cli/cli-signal.js")).href;
+  const hostScript = `
+    import { writeFile } from "node:fs/promises";
+    import { createNodeAgentEnvironment } from ${JSON.stringify(nodeModuleUrl)};
+    import { onFirstProcessSignal } from ${JSON.stringify(signalModuleUrl)};
+    const env = createNodeAgentEnvironment({ backgroundCommands: true });
+    const handleSignal = async () => {
+      await writeFile(${JSON.stringify(join(cwd, "cleanup-started"))}, "1");
+      await new Promise((resolve) => {
+        process.stdin.resume();
+        process.stdin.once("end", resolve);
+      });
+      await env.close();
+      await writeFile(${JSON.stringify(join(cwd, "cleanup-done"))}, "1");
+      process.exit(0);
+    };
+    ${beforeStart}
+    await env.backgroundCommands.start(
+      { command: "echo $$ > job.pid; sleep 30", waitMs: 0 },
+      { cwd: ${JSON.stringify(cwd)} }
+    );
+    ${afterStart}
+    await writeFile(${JSON.stringify(join(cwd, "host-ready"))}, "ready");
+    setInterval(() => {}, 1000);
+  `;
+  const host = spawn(process.execPath, ["--input-type=module", "-e", hostScript], {
+    cwd,
+    stdio: ["pipe", "ignore", "pipe"],
+  });
+  const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+    host.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  try {
+    await vi.waitFor(
+      async () => {
+        expect(await readFile(join(cwd, "host-ready"), "utf8")).toBe("ready");
+        expect((await readFile(join(cwd, "job.pid"), "utf8")).trim()).toMatch(/^\d+$/);
+      },
+      { timeout: 4000 }
+    );
+  } catch (error) {
+    host.kill("SIGKILL");
+    throw error;
+  }
+  const jobPid = Number((await readFile(join(cwd, "job.pid"), "utf8")).trim());
+  return {
+    host,
+    closed,
+    jobPid,
+    cleanup() {
+      host.kill("SIGKILL");
+      try {
+        process.kill(-jobPid, "SIGKILL");
+      } catch {
+        // Already terminated.
+      }
+    },
+  };
+}

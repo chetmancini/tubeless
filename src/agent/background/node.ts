@@ -144,6 +144,7 @@ async function waitForJob(
 const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] =
   process.platform === "win32" ? ["SIGINT"] : ["SIGINT", "SIGTERM"];
 const liveJobs = new Set<ManagedBackgroundJob>();
+let movingShutdownListener = false;
 
 function killAllLiveJobs() {
   for (const job of liveJobs) job.forceKill();
@@ -151,6 +152,7 @@ function killAllLiveJobs() {
 
 function unregisterHostHooks() {
   process.removeListener("exit", killAllLiveJobs);
+  process.removeListener("newListener", onNewProcessListener);
   for (const [signal, handler] of shutdownHandlers) process.removeListener(signal, handler);
 }
 
@@ -158,7 +160,8 @@ const shutdownHandlers = new Map<NodeJS.Signals, () => void>(
   SHUTDOWN_SIGNALS.map((signal) => [
     signal,
     () => {
-      // Preserve host-owned signal handling when another listener is installed.
+      // Prepending keeps this handler ahead of one-shot/self-removing host listeners
+      // so listenerCount still reflects them during dispatch.
       if (process.listenerCount(signal) > 1) return;
       killAllLiveJobs();
       unregisterHostHooks();
@@ -167,10 +170,31 @@ const shutdownHandlers = new Map<NodeJS.Signals, () => void>(
   ])
 );
 
+function onNewProcessListener(event: string | symbol, listener: unknown) {
+  if (movingShutdownListener) return;
+  const signal = SHUTDOWN_SIGNALS.find((candidate) => candidate === event);
+  if (!signal) return;
+  const handler = shutdownHandlers.get(signal);
+  if (!handler || listener === handler) return;
+  queueMicrotask(() => {
+    if (liveJobs.size === 0) return;
+    const listeners = process.rawListeners(signal);
+    if (listeners[0] === handler || !listeners.includes(handler)) return;
+    movingShutdownListener = true;
+    try {
+      process.removeListener(signal, handler);
+      process.prependListener(signal, handler);
+    } finally {
+      movingShutdownListener = false;
+    }
+  });
+}
+
 function trackLiveJob(job: ManagedBackgroundJob) {
   if (liveJobs.size === 0) {
     process.on("exit", killAllLiveJobs);
-    for (const [signal, handler] of shutdownHandlers) process.on(signal, handler);
+    for (const [signal, handler] of shutdownHandlers) process.prependListener(signal, handler);
+    process.on("newListener", onNewProcessListener);
   }
   liveJobs.add(job);
 }
